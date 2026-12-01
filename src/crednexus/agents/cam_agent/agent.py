@@ -1,0 +1,86 @@
+"""CAM Generation Agent (AGT_CAM_07)."""
+
+from __future__ import annotations
+
+import time
+from datetime import UTC, datetime
+from typing import Any
+
+from crednexus.agents.agno_runtime import build_agno_specialist
+from crednexus.agents.base import BaseUnderwritingAgent, _hash_payload
+from crednexus.modules.cam_generation.application.services.cam_builder import build_cam_payload
+from crednexus.shared.contracts.agent_contract import (
+    AgentExecutionRequest,
+    AgentExecutionResult,
+    AgentExecutionStatus,
+    SharedCaseBlackboard,
+)
+
+
+class CamGenerationAgent(BaseUnderwritingAgent):
+    agent_id = "AGT_CAM_07"
+    agent_name = "cam_agent"
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.agno_agent = build_agno_specialist(
+            name="CamGenerationAgent",
+            instructions="Prepare an evidence-backed Credit Appraisal Memo executive summary without fabricating facts.",
+        )
+
+    async def execute(
+        self,
+        request: AgentExecutionRequest,
+        blackboard: SharedCaseBlackboard,
+        context: dict[str, Any],
+    ) -> AgentExecutionResult:
+        started_at = datetime.now(UTC)
+        t0 = time.perf_counter()
+        borrower = context["borrower"]
+        det_narrative = (
+            f"Underwriting appraisal for {borrower.get('business_name')} ({borrower.get('sector')}). "
+            f"Risk Grade: {blackboard.risk_assessment.get('risk_grade')} "
+            f"(Score: {blackboard.risk_assessment.get('risk_score')}/100). "
+            f"Bank-verified DSCR: {blackboard.financial_metrics.get('dscr_bank_verified')}x. "
+            f"Proposed structure: INR {float(blackboard.loan_proposal.get('recommended_amount_inr') or 0):,.2f} "
+            f"for {blackboard.loan_proposal.get('recommended_tenure_months')} months."
+        )
+        llm_resp = await self.llm_router.generate_explanation(
+            system_prompt="You are an MSME credit underwriter writing a concise executive summary for a Credit Appraisal Memo.",
+            user_prompt=det_narrative,
+            deterministic_summary=det_narrative,
+        )
+        cam = build_cam_payload(
+            case_id=request.case_id,
+            borrower=borrower,
+            kyc=context.get("kyc"),
+            bureau=context.get("bureau"),
+            metrics=blackboard.financial_metrics,
+            findings=[f.model_dump() for f in blackboard.fraud_findings],
+            policy_evaluations=blackboard.policy_evaluations,
+            risk_assessment=blackboard.risk_assessment,
+            proposal=blackboard.loan_proposal,
+            evidence_gaps=blackboard.evidence_gaps,
+            narrative_summary=llm_resp.content,
+        )
+        blackboard.cam_summary = cam
+        ended_at = datetime.now(UTC)
+        return AgentExecutionResult(
+            agent_id=self.agent_id,
+            agent_name=self.agent_name,
+            case_id=request.case_id,
+            execution_id=request.execution_id,
+            status=AgentExecutionStatus.COMPLETED if llm_resp.fallback_level == "primary" else AgentExecutionStatus.FALLBACK_APPLIED,
+            confidence=0.94,
+            output_payload={"cam_id": cam["cam_id"], "ai_recommendation": cam["ai_recommendation"]},
+            started_at=started_at,
+            ended_at=ended_at,
+            duration_ms=int((time.perf_counter() - t0) * 1000),
+            model_provider=llm_resp.provider,
+            model_name=llm_resp.model,
+            fallback_level=llm_resp.fallback_level,
+            tokens_in=llm_resp.tokens_in,
+            tokens_out=llm_resp.tokens_out,
+            input_hash=_hash_payload(request.input_payload),
+            output_hash=_hash_payload({"cam_id": cam["cam_id"]}),
+        )
