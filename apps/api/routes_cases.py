@@ -1,0 +1,258 @@
+"""Borrower, Loan Application, and Document Intake Routes."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date
+from decimal import Decimal
+
+from litestar import Controller, Request, get, post
+from litestar.datastructures import UploadFile
+from litestar.enums import RequestEncodingType
+from litestar.params import Body
+from pydantic import BaseModel, Field
+from sqlalchemy import desc, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from crednexus.infrastructure.database.models import (
+    BorrowerORM,
+    DocumentORM,
+    LoanApplicationORM,
+    LoanProductORM,
+)
+from crednexus.infrastructure.file_storage.local_storage import store_uploaded_bytes
+from crednexus.modules.approval_audit.application.services.audit_service import append_audit_event
+from crednexus.modules.document_intelligence.application.services.pdf_extractor import (
+    extract_document_content,
+)
+from crednexus.shared.exceptions import AuthorizationError, NotFoundError
+from crednexus.shared.security.rbac import UserRole, require_roles
+
+from .dependencies import get_current_user
+
+
+class CreateApplicationRequest(BaseModel):
+    business_name: str = Field(min_length=2, max_length=200)
+    constitution: str = "Proprietorship"
+    owner_name: str = Field(min_length=2, max_length=120)
+    sector: str = "Manufacturing"
+    state: str = "Tamil Nadu"
+    district: str = "Puducherry"
+    vintage_years: float = Field(ge=0.0, le=100.0)
+    annual_turnover_ttm_inr: float = Field(gt=0)
+    product_code: str = "WORKING_CAPITAL_TERM"
+    requested_amount_inr: float = Field(ge=50000, le=100000000)
+    requested_tenure_months: int = Field(ge=6, le=120)
+    loan_purpose: str = "Working Capital"
+    submit_immediately: bool = True
+
+
+class ApplicationsController(Controller):
+    path = "/api/v1/applications"
+
+    @get("/products")
+    async def list_products(self, db_session: AsyncSession) -> list[dict]:
+        rows = (await db_session.execute(select(LoanProductORM).where(LoanProductORM.is_active.is_(True)))).scalars().all()
+        return [
+            {
+                "product_code": r.product_code,
+                "product_name": r.product_name,
+                "description": r.description,
+                "min_amount_inr": float(r.min_amount_inr),
+                "max_amount_inr": float(r.max_amount_inr),
+                "min_tenure_months": r.min_tenure_months,
+                "max_tenure_months": r.max_tenure_months,
+                "base_interest_rate_pct": float(r.base_interest_rate_pct),
+                "collateral_free_limit_inr": float(r.collateral_free_limit_inr),
+            }
+            for r in rows
+        ]
+
+    @get("/")
+    async def list_applications(
+        self,
+        request: Request,
+        db_session: AsyncSession,
+        page: int = 1,
+        page_size: int = 20,
+        status: str | None = None,
+        search: str | None = None,
+    ) -> dict:
+        user = get_current_user(request)
+        stmt = (
+            select(LoanApplicationORM, BorrowerORM)
+            .join(BorrowerORM, LoanApplicationORM.borrower_id == BorrowerORM.borrower_id)
+        )
+        if user.role_name == UserRole.BORROWER:
+            stmt = stmt.where(BorrowerORM.user_id == user.user_id)
+        if status:
+            stmt = stmt.where(LoanApplicationORM.status == status)
+        if search:
+            like = f"%{search}%"
+            stmt = stmt.where(
+                (BorrowerORM.business_name.ilike(like))
+                | (LoanApplicationORM.case_id.ilike(like))
+                | (BorrowerORM.borrower_id.ilike(like))
+            )
+
+        count_stmt = select(func.count()).select_from(stmt.subquery())
+        total = (await db_session.execute(count_stmt)).scalar() or 0
+
+        stmt = stmt.order_by(desc(LoanApplicationORM.created_at)).offset((page - 1) * page_size).limit(page_size)
+        rows = (await db_session.execute(stmt)).all()
+        items = [
+            {
+                "case_id": app.case_id,
+                "borrower_id": app.borrower_id,
+                "business_name": b.business_name,
+                "sector": b.sector,
+                "state": b.state,
+                "vintage_years": float(b.vintage_years or 0),
+                "requested_amount_inr": float(app.requested_amount_inr),
+                "requested_tenure_months": app.requested_tenure_months,
+                "status": app.status,
+                "current_stage": app.current_stage,
+                "rework_loop_count": app.rework_loop_count,
+                "application_date": str(app.application_date),
+                "is_synthetic_demo": app.is_synthetic_demo,
+            }
+            for app, b in rows
+        ]
+        return {"items": items, "total": total, "page": page, "page_size": page_size}
+
+    @post("/")
+    async def create_application(
+        self, request: Request, data: CreateApplicationRequest, db_session: AsyncSession
+    ) -> dict:
+        user = get_current_user(request)
+        require_roles(user, UserRole.BORROWER, UserRole.CREDIT_OFFICER, UserRole.ADMIN)
+
+        borrower_id = f"MSME_{uuid.uuid4().hex[:8].upper()}"
+        case_id = f"CASE_{uuid.uuid4().hex[:8].upper()}"
+
+        borrower = BorrowerORM(
+            borrower_id=borrower_id,
+            user_id=user.user_id if user.role_name == UserRole.BORROWER else None,
+            business_name=data.business_name.strip(),
+            constitution=data.constitution,
+            owner_name=data.owner_name.strip(),
+            sector=data.sector,
+            state=data.state,
+            district=data.district,
+            vintage_years=Decimal(str(data.vintage_years)),
+            annual_turnover_ttm_inr=Decimal(str(data.annual_turnover_ttm_inr)),
+            application_date=date.today(),
+            loan_product=data.product_code,
+            loan_purpose=data.loan_purpose,
+            requested_amount_inr=Decimal(str(data.requested_amount_inr)),
+            requested_tenure_months=data.requested_tenure_months,
+            data_origin="portal_submission",
+        )
+        db_session.add(borrower)
+        await db_session.flush()
+
+        app = LoanApplicationORM(
+            case_id=case_id,
+            borrower_id=borrower_id,
+            product_code=data.product_code,
+            application_date=date.today(),
+            requested_amount_inr=Decimal(str(data.requested_amount_inr)),
+            requested_tenure_months=data.requested_tenure_months,
+            loan_purpose=data.loan_purpose,
+            status="SUBMITTED" if data.submit_immediately else "DRAFT",
+            current_stage="DOCUMENT_INTAKE",
+            is_synthetic_demo=False,
+        )
+        db_session.add(app)
+        await append_audit_event(
+            db_session,
+            case_id=case_id,
+            borrower_id=borrower_id,
+            actor_type=user.role_name.upper(),
+            actor_id=user.user_id,
+            action="APPLICATION_CREATED",
+            entity_ref=case_id,
+            payload={"status": app.status, "requested_amount_inr": data.requested_amount_inr},
+        )
+        return {"case_id": case_id, "borrower_id": borrower_id, "status": app.status}
+
+
+class DocumentsController(Controller):
+    path = "/api/v1/documents"
+
+    @post("/upload")
+    async def upload_document(
+        self,
+        request: Request,
+        db_session: AsyncSession,
+        case_id: str,
+        doc_type: str,
+        data: UploadFile = Body(media_type=RequestEncodingType.MULTI_PART),
+        linked_gap_id: str | None = None,
+    ) -> dict:
+        user = get_current_user(request)
+        app = (
+            await db_session.execute(select(LoanApplicationORM).where(LoanApplicationORM.case_id == case_id))
+        ).scalar_one_or_none()
+        if not app:
+            raise NotFoundError(f"Case '{case_id}' not found.")
+
+        borrower = (
+            await db_session.execute(select(BorrowerORM).where(BorrowerORM.borrower_id == app.borrower_id))
+        ).scalar_one()
+        if user.role_name == UserRole.BORROWER and borrower.user_id != user.user_id:
+            raise AuthorizationError("Cannot upload documents to another borrower's case.")
+
+        raw_bytes = await data.read()
+        storage_uri, sha256, size_bytes = store_uploaded_bytes(
+            case_id=case_id,
+            file_name=data.filename,
+            content_type=data.content_type or "application/pdf",
+            data=raw_bytes,
+        )
+
+        dup = (
+            await db_session.execute(
+                select(DocumentORM).where(DocumentORM.case_id == case_id, DocumentORM.sha256 == sha256)
+            )
+        ).scalar_one_or_none()
+
+        extraction = extract_document_content(file_path=storage_uri, doc_type=doc_type)
+
+        doc_id = f"DOC_{uuid.uuid4().hex[:10].upper()}"
+        doc = DocumentORM(
+            document_id=doc_id,
+            case_id=case_id,
+            borrower_id=app.borrower_id,
+            doc_type=doc_type,
+            file_name=data.filename,
+            mime_type=data.content_type,
+            file_size_bytes=size_bytes,
+            storage_uri=storage_uri,
+            processing_status="NEEDS_REVIEW" if extraction["needs_manual_review"] else "EXTRACTED",
+            ocr_confidence=Decimal(str(extraction["ocr_confidence"])),
+            sha256=sha256,
+            is_duplicate=dup is not None,
+            linked_gap_id=linked_gap_id,
+            rework_loop=app.rework_loop_count,
+        )
+        db_session.add(doc)
+
+        await append_audit_event(
+            db_session,
+            case_id=case_id,
+            borrower_id=app.borrower_id,
+            actor_type=user.role_name.upper(),
+            actor_id=user.user_id,
+            action="DOCUMENT_UPLOADED",
+            entity_ref=doc_id,
+            payload={"doc_type": doc_type, "sha256": sha256, "is_duplicate": dup is not None},
+        )
+        return {
+            "document_id": doc_id,
+            "case_id": case_id,
+            "doc_type": doc_type,
+            "processing_status": doc.processing_status,
+            "is_duplicate": doc.is_duplicate,
+            "extraction": extraction,
+        }

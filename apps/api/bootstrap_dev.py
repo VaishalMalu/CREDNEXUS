@@ -1,0 +1,201 @@
+"""Local development bootstrapper for SQLite/offline mode.
+
+In Supabase production/POC mode, migrations/001..003 populate PostgreSQL.
+When running locally on SQLite for fast verification, this creates tables and
+seeds roles, policies, sector benchmarks, demo users, and sample cases from dataset/.
+"""
+
+from __future__ import annotations
+
+import csv
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from crednexus.infrastructure.database.models import (
+    BankTransactionORM,
+    BorrowerORM,
+    BureauRecordORM,
+    FinancialStatementORM,
+    GstReturnORM,
+    ItrRecordORM,
+    KycRecordORM,
+    LendingPolicyORM,
+    LoanApplicationORM,
+    LoanProductORM,
+    RoleORM,
+    SectorBenchmarkORM,
+    UdyamRecordORM,
+    UserORM,
+)
+from crednexus.infrastructure.database.session import Base, get_engine, get_session_factory
+from crednexus.shared.config import get_settings
+from crednexus.shared.security.password import hash_password
+
+
+def _dec(v: str | None) -> Decimal | None:
+    if v is None or v == "":
+        return None
+    return Decimal(str(v))
+
+
+def _int(v: str | None) -> int | None:
+    if v is None or v == "":
+        return None
+    return int(float(v))
+
+
+def _date(v: str | None) -> date | None:
+    if not v:
+        return None
+    return date.fromisoformat(v[:10])
+
+
+async def init_dev_database_if_needed() -> None:
+    settings = get_settings()
+    if not settings.database_url.startswith("sqlite"):
+        return
+
+    Path("./data").mkdir(parents=True, exist_ok=True)
+    engine = get_engine()
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    factory = get_session_factory()
+    async with factory() as session:
+        existing_roles = (await session.execute(select(func.count(RoleORM.role_id)))).scalar() or 0
+        if existing_roles == 0:
+            await _seed_core_data(session, settings.dataset_dir)
+            await session.commit()
+
+
+async def _seed_core_data(session: AsyncSession, dataset_dir: Path) -> None:
+    session.add_all(
+        [
+            RoleORM(role_id="ROLE_BORROWER", role_name="borrower", description="MSME Borrower"),
+            RoleORM(role_id="ROLE_OFFICER", role_name="credit_officer", description="Credit Officer"),
+            RoleORM(role_id="ROLE_ADMIN", role_name="admin", description="Administrator"),
+            RoleORM(role_id="ROLE_AGENT", role_name="agent_system", description="Scoped AI Agent"),
+        ]
+    )
+    await session.flush()
+
+    pw = hash_password("CredNexus@2026")
+    session.add_all(
+        [
+            UserORM(user_id="USR_ADMIN_001", email="admin@crednexus.in", full_name="CredNexus Administrator", password_hash=pw, role_id="ROLE_ADMIN", preferred_language="en"),
+            UserORM(user_id="USR_OFFICER_001", email="officer@crednexus.in", full_name="Arvind Krishnan (Credit Officer)", password_hash=pw, role_id="ROLE_OFFICER", preferred_language="en"),
+            UserORM(user_id="USR_BORROWER_001", email="borrower@crednexus.in", full_name="Sri Murugan Auto Components", password_hash=pw, role_id="ROLE_BORROWER", preferred_language="ta"),
+        ]
+    )
+
+    session.add_all(
+        [
+            LoanProductORM(product_code="WORKING_CAPITAL_TERM", product_name="MSME Working Capital Term Loan", description="Cash-flow backed working capital facility", min_amount_inr=Decimal("100000"), max_amount_inr=Decimal("25000000"), min_tenure_months=12, max_tenure_months=60, base_interest_rate_pct=Decimal("10.75")),
+            LoanProductORM(product_code="MSME_TERM_LOAN", product_name="MSME Business Expansion Term Loan", description="Medium-term capex loan", min_amount_inr=Decimal("250000"), max_amount_inr=Decimal("50000000"), min_tenure_months=12, max_tenure_months=84, base_interest_rate_pct=Decimal("10.50")),
+            LoanProductORM(product_code="CGTMSE_MSE_LOAN", product_name="CGTMSE Collateral-Free MSE Loan", description="Collateral-free MSE facility", min_amount_inr=Decimal("100000"), max_amount_inr=Decimal("10000000"), min_tenure_months=12, max_tenure_months=60, base_interest_rate_pct=Decimal("11.25"), collateral_free_limit_inr=Decimal("10000000")),
+        ]
+    )
+
+    if not dataset_dir.exists():
+        return
+
+    # Load 33 lending policies
+    pol_path = dataset_dir / "lending_policies.csv"
+    if pol_path.exists():
+        with pol_path.open("r", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                session.add(LendingPolicyORM(**row, is_active=True))
+
+    # Load 12 sector benchmarks
+    bench_path = dataset_dir / "preprocessed" / "sector_benchmarks.csv"
+    if bench_path.exists():
+        with bench_path.open("r", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                session.add(
+                    SectorBenchmarkORM(
+                        sector=row["sector"],
+                        sample_count=_int(row["n"]),
+                        median_ebitda_margin=_dec(row["median_ebitda_margin"]),
+                        median_current_ratio=_dec(row["median_current_ratio"]),
+                        median_tol_tnw=_dec(row["median_tol_tnw"]),
+                        median_dscr=_dec(row["median_dscr"]),
+                        median_receivable_days=_dec(row["median_receivable_days"]),
+                        median_inventory_days=_dec(row["median_inventory_days"]),
+                        approval_rate=_dec(row["approval_rate"]),
+                        default_rate_on_sanctioned=_dec(row["default_rate_on_sanctioned"]),
+                    )
+                )
+
+    # Load first 15 borrowers from dataset for instant local SQLite demo
+    b_path = dataset_dir / "borrowers.csv"
+    if b_path.exists():
+        sample_ids: set[str] = set()
+        with b_path.open("r", encoding="utf-8") as f:
+            for idx, row in enumerate(csv.DictReader(f)):
+                if idx >= 15:
+                    break
+                bid = row["borrower_id"]
+                sample_ids.add(bid)
+                session.add(
+                    BorrowerORM(
+                        borrower_id=bid,
+                        user_id="USR_BORROWER_001" if idx == 0 else None,
+                        business_name=row["business_name"],
+                        constitution=row["constitution"],
+                        owner_name=row["owner_name"],
+                        owner_age=_int(row["owner_age"]),
+                        sector=row["sector"],
+                        nic_division=_int(row["nic_division"]),
+                        activity_type=row["activity_type"],
+                        state=row["state"],
+                        district=row["district"],
+                        vintage_years=_dec(row["vintage_years"]),
+                        employees=_int(row["employees"]),
+                        msme_category=row["msme_category"],
+                        annual_turnover_ttm_inr=_dec(row["annual_turnover_ttm_inr"]),
+                        application_date=_date(row["application_date"]),
+                        loan_product=row["loan_product"],
+                        loan_purpose=row["loan_purpose"],
+                        requested_amount_inr=_dec(row["requested_amount_inr"]),
+                        requested_tenure_months=_int(row["requested_tenure_months"]),
+                        proposed_rate_pct=_dec(row["proposed_rate_pct"]),
+                        collateral_type=row["collateral_type"],
+                        collateral_value_inr=_dec(row["collateral_value_inr"]),
+                        data_origin="synthetic_dataset",
+                    )
+                )
+                session.add(
+                    LoanApplicationORM(
+                        case_id=f"CASE{bid.replace('MSME', '')}",
+                        borrower_id=bid,
+                        product_code="WORKING_CAPITAL_TERM",
+                        application_date=_date(row["application_date"]) or date.today(),
+                        requested_amount_inr=_dec(row["requested_amount_inr"]) or Decimal("500000"),
+                        requested_tenure_months=_int(row["requested_tenure_months"]) or 36,
+                        loan_purpose=row["loan_purpose"],
+                        status="READY_FOR_REVIEW",
+                        current_stage="OFFICER_REVIEW",
+                        is_synthetic_demo=True,
+                    )
+                )
+        await session.flush()
+
+        for fname, loader in [
+            ("kyc_records.csv", lambda r: KycRecordORM(borrower_id=r["borrower_id"], pan_masked=r["pan_masked"], aadhaar_masked=r["aadhaar_masked"], kyc_mode=r["kyc_mode"], pan_name_match_score=_dec(r["pan_name_match_score"]), address_match_score=_dec(r["address_match_score"]), address_proof_status=r["address_proof_status"], video_kyc_status=r["video_kyc_status"], voice_consent_captured=_int(r["voice_consent_captured"]), sanctions_screen_result=r["sanctions_screen_result"], kyc_overall_status=r["kyc_overall_status"], kyc_date=_date(r["kyc_date"]))),
+            ("bureau_records.csv", lambda r: BureauRecordORM(borrower_id=r["borrower_id"], bureau_report_date=_date(r["bureau_report_date"]), promoter_bureau_score=_dec(r["promoter_bureau_score"]), commercial_cmr_rank=_dec(r["commercial_cmr_rank"]), active_credit_facilities=_int(r["active_credit_facilities"]), total_outstanding_inr=_dec(r["total_outstanding_inr"]), total_sanctioned_inr=_dec(r["total_sanctioned_inr"]), overdue_amount_inr=_dec(r["overdue_amount_inr"]), max_dpd_12m=_int(r["max_dpd_12m"]), enquiries_6m=_int(r["enquiries_6m"]), written_off_flag=_int(r["written_off_flag"]), settled_flag=_int(r["settled_flag"]), suit_filed_flag=_int(r["suit_filed_flag"]))),
+            ("udyam_records.csv", lambda r: UdyamRecordORM(udyam_number=r["udyam_number"], borrower_id=r["borrower_id"], enterprise_name=r["enterprise_name"], category_declared=r["category_declared"], turnover_declared_inr=_dec(r["turnover_declared_inr"]), registration_status=r["registration_status"])),
+            ("gst_returns.csv", lambda r: GstReturnORM(borrower_id=r["borrower_id"], gstin_masked=r["gstin_masked"], tax_period=r["tax_period"], gstr1_outward_taxable_value=_dec(r["gstr1_outward_taxable_value"]), gstr3b_outward_taxable_value=_dec(r["gstr3b_outward_taxable_value"]), output_tax_liability=_dec(r["output_tax_liability"]), itc_available_gstr2b=_dec(r["itc_available_gstr2b"]), itc_claimed_gstr3b=_dec(r["itc_claimed_gstr3b"]), tax_paid_cash=_dec(r["tax_paid_cash"]), tax_paid_itc=_dec(r["tax_paid_itc"]), due_date=_date(r["due_date"]), filing_date=_date(r["filing_date"]), delay_days=_int(r["delay_days"]), filing_status=r["filing_status"], late_fee_inr=_int(r["late_fee_inr"]))),
+            ("itr_records.csv", lambda r: ItrRecordORM(borrower_id=r["borrower_id"], assessment_year=r["assessment_year"], financial_year=r["financial_year"], itr_form=r["itr_form"], presumptive_44ad=_int(r["presumptive_44ad"]), tax_audit_applicable=_int(r["tax_audit_applicable"]), gross_receipts=_dec(r["gross_receipts"]), net_profit_declared=_dec(r["net_profit_declared"]), total_income=_dec(r["total_income"]), tax_paid=_dec(r["tax_paid"]), filing_date=_date(r["filing_date"]), acknowledgement_no=r["acknowledgement_no"], filed_by_due_date=_int(r["filed_by_due_date"]))),
+            ("financial_statements.csv", lambda r: FinancialStatementORM(borrower_id=r["borrower_id"], financial_year=r["financial_year"], statement_type=r["statement_type"], revenue=_dec(r["revenue"]), cogs=_dec(r["cogs"]), gross_profit=_dec(r["gross_profit"]), employee_cost=_dec(r["employee_cost"]), other_opex=_dec(r["other_opex"]), ebitda=_dec(r["ebitda"]), depreciation=_dec(r["depreciation"]), interest_expense=_dec(r["interest_expense"]), pbt=_dec(r["pbt"]), tax_expense=_dec(r["tax_expense"]), pat=_dec(r["pat"]), total_assets=_dec(r["total_assets"]), working_capital_loans=_dec(r["working_capital_loans"]), term_loans=_dec(r["term_loans"]), current_maturities_term_loans=_dec(r["current_maturities_term_loans"]), net_worth=_dec(r["net_worth"]), trade_payables=_dec(r["trade_payables"]), other_current_liabilities=_dec(r["other_current_liabilities"]), inventory=_dec(r["inventory"]), trade_receivables=_dec(r["trade_receivables"]), cash_and_bank=_dec(r["cash_and_bank"]), other_current_assets=_dec(r["other_current_assets"]))),
+            ("bank_transactions.csv", lambda r: BankTransactionORM(txn_id=r["txn_id"], borrower_id=r["borrower_id"], account_no_masked=r["account_no_masked"], bank_name=r["bank_name"], txn_date=_date(r["txn_date"]), narration=r["narration"], mode=r["mode"], debit=_dec(r["debit"]), credit=_dec(r["credit"]), balance=_dec(r["balance"]), txn_category=r["txn_category"], counterparty=r["counterparty"], is_cheque_return=_int(r["is_cheque_return"]))),
+        ]:
+            fpath = dataset_dir / fname
+            if fpath.exists():
+                with fpath.open("r", encoding="utf-8") as f:
+                    for row in csv.DictReader(f):
+                        if row["borrower_id"] in sample_ids:
+                            session.add(loader(row))

@@ -1,0 +1,87 @@
+"""Base A2A-compatible Agent abstraction for CredNexus."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+import uuid
+from abc import ABC, abstractmethod
+from datetime import UTC, datetime
+from typing import Any
+
+from crednexus.infrastructure.llm.provider import LLMProviderRouter
+from crednexus.shared.contracts.agent_contract import (
+    AgentExecutionRequest,
+    AgentExecutionResult,
+    AgentExecutionStatus,
+    SharedCaseBlackboard,
+)
+
+
+def _hash_payload(payload: Any) -> str:
+    raw = json.dumps(payload, sort_keys=True, default=str)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+
+class BaseUnderwritingAgent(ABC):
+    agent_id: str
+    agent_name: str
+
+    def __init__(self, llm_router: LLMProviderRouter | None = None) -> None:
+        self.llm_router = llm_router or LLMProviderRouter()
+
+    @abstractmethod
+    async def execute(
+        self,
+        request: AgentExecutionRequest,
+        blackboard: SharedCaseBlackboard,
+        context: dict[str, Any],
+    ) -> AgentExecutionResult:
+        """Execute the agent's scoped responsibility against the shared blackboard."""
+
+    async def run_with_contract(
+        self,
+        *,
+        case_id: str,
+        borrower_id: str,
+        correlation_id: str,
+        loop_no: int,
+        trigger: str,
+        blackboard: SharedCaseBlackboard,
+        context: dict[str, Any],
+    ) -> AgentExecutionResult:
+        execution_id = f"RUN_{uuid.uuid4().hex[:12].upper()}"
+        req = AgentExecutionRequest(
+            agent_id=self.agent_id,
+            agent_name=self.agent_name,
+            case_id=case_id,
+            borrower_id=borrower_id,
+            execution_id=execution_id,
+            correlation_id=correlation_id,
+            loop_no=loop_no,
+            trigger=trigger,
+            input_payload={"loop_no": loop_no, "trigger": trigger},
+        )
+        started_at = datetime.now(UTC)
+        start_perf = time.perf_counter()
+        try:
+            result = await self.execute(req, blackboard, context)
+            return result
+        except Exception as exc:
+            ended_at = datetime.now(UTC)
+            return AgentExecutionResult(
+                agent_id=self.agent_id,
+                agent_name=self.agent_name,
+                case_id=case_id,
+                execution_id=execution_id,
+                status=AgentExecutionStatus.FAILED,
+                errors=[f"{type(exc).__name__}: {exc}"],
+                started_at=started_at,
+                ended_at=ended_at,
+                duration_ms=int((time.perf_counter() - start_perf) * 1000),
+                model_provider="none",
+                model_name="none",
+                input_hash=_hash_payload(req.input_payload),
+                output_hash="",
+            )
