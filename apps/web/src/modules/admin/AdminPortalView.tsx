@@ -35,42 +35,73 @@ export const AdminPortalView: React.FC<{ role: string }> = ({ role }) => {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex gap-2 border-b border-slate-200 pb-2">
-        <button onClick={() => setSubTab('monitoring')} className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded ${subTab === 'monitoring' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-          <IconActivityHeartbeat className="h-3.5 w-3.5" stroke={1.75} /> Agent & LLM Telemetry
+    <div className="space-y-5">
+      <div
+        className="relative overflow-hidden rounded-xl border border-slate-200 bg-white px-6 py-5 bg-cover bg-right shadow-sm"
+        style={{
+          backgroundImage:
+            "linear-gradient(95deg, rgba(255,255,255,0.98) 48%, rgba(248,250,252,0.82) 78%, rgba(241,245,249,0.55) 100%), url('/assets/ai-solutions.png')",
+        }}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/5 border border-slate-200 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 mb-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+              Admin &amp; Governance Console
+            </div>
+            <h1 className="text-lg font-semibold text-slate-900 tracking-tight">
+              Governance, Policy &amp; Agent Telemetry Console
+            </h1>
+            <p className="text-xs text-slate-600 mt-0.5 max-w-2xl">
+              Monitor Agno agent latency, manage {policies.length} lending policies, inspect Government/RBI benchmarks, and audit SHA-256 logs.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium">
+            <span className="rounded-lg bg-white/90 border border-slate-200 px-3 py-1.5 text-slate-700 shadow-xs tabular-nums">
+              Policies: <strong className="text-slate-900">{policies.length}</strong>
+            </span>
+            <span className="rounded-lg bg-white/90 border border-slate-200 px-3 py-1.5 text-slate-700 shadow-xs tabular-nums">
+              Audit Entries: <strong className="text-slate-900">{auditLogs.length}</strong>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2.5">
+        <button onClick={() => setSubTab('monitoring')} className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors ${subTab === 'monitoring' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'}`}>
+          <IconActivityHeartbeat className="h-3.5 w-3.5" stroke={1.75} /> Agent &amp; LLM Telemetry
         </button>
-        <button onClick={() => setSubTab('policies')} className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded ${subTab === 'policies' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+        <button onClick={() => setSubTab('policies')} className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors ${subTab === 'policies' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'}`}>
           <IconAdjustmentsHorizontal className="h-3.5 w-3.5" stroke={1.75} /> Lending Policies ({policies.length})
         </button>
-        <button onClick={() => setSubTab('intel')} className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded ${subTab === 'intel' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-          <IconWorld className="h-3.5 w-3.5" stroke={1.75} /> Gov & Private Policy Intel
+        <button onClick={() => setSubTab('intel')} className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors ${subTab === 'intel' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'}`}>
+          <IconWorld className="h-3.5 w-3.5" stroke={1.75} /> Gov &amp; Private Policy Intel
         </button>
-        <button onClick={() => setSubTab('audit')} className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded ${subTab === 'audit' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+        <button onClick={() => setSubTab('audit')} className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors ${subTab === 'audit' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'}`}>
           <IconShieldLock className="h-3.5 w-3.5" stroke={1.75} /> Audit Hash Chain
         </button>
       </div>
 
-      {notice && <div className="p-2.5 rounded bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">{notice}</div>}
+      {notice && <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">{notice}</div>}
 
       {subTab === 'monitoring' && monitoring && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-white border border-slate-200 rounded p-3">
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs">
               <div className="text-[11px] text-slate-500">Primary LLM (Ollama)</div>
               <div className="text-sm font-semibold text-slate-900 mt-0.5">
                 {monitoring.llm_primary_health?.model} ({monitoring.llm_primary_health?.available ? 'Online' : 'Fallback Active'})
               </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded p-3">
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs">
               <div className="text-[11px] text-slate-500">Total Agent Runs</div>
               <div className="text-sm font-semibold tabular-nums mt-0.5">{monitoring.total_agent_runs}</div>
             </div>
-            <div className="bg-white border border-slate-200 rounded p-3">
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs">
               <div className="text-[11px] text-slate-500">Avg Latency</div>
               <div className="text-sm font-semibold tabular-nums mt-0.5">{monitoring.avg_duration_ms} ms</div>
             </div>
-            <div className="bg-white border border-slate-200 rounded p-3">
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs">
               <div className="text-[11px] text-slate-500">Total Tokens</div>
               <div className="text-sm font-semibold tabular-nums mt-0.5">{monitoring.total_tokens}</div>
             </div>

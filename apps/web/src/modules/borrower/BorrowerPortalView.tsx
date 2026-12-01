@@ -237,57 +237,131 @@ export const BorrowerPortalView: React.FC<{
   };
 
   return (
-    <div className="space-y-4">
-      {error && <div className="p-2.5 rounded bg-rose-50 border border-rose-200 text-xs text-rose-800">{error}</div>}
-      {feedback && <div className="p-2.5 rounded bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">{feedback}</div>}
+    <div className="space-y-5">
+      {/* Hero Banner */}
+      <div
+        className="relative overflow-hidden rounded-xl border border-slate-200 bg-white px-6 py-5 bg-cover bg-right shadow-sm"
+        style={{
+          backgroundImage:
+            "linear-gradient(95deg, rgba(255,255,255,0.98) 48%, rgba(248,250,252,0.82) 78%, rgba(241,245,249,0.55) 100%), url('/assets/finance.png')",
+        }}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/5 border border-slate-200 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 mb-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              MSME Digital Onboarding
+            </div>
+            <h1 className="text-lg font-semibold text-slate-900 tracking-tight">
+              MSME Borrower Onboarding & Verification Portal
+            </h1>
+            <p className="text-xs text-slate-600 mt-0.5 max-w-2xl">
+              Submit loan applications, upload statements, connect Account Aggregator / DigiLocker, and complete Voice or Video KYC.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium">
+            <span className="rounded-lg bg-white/90 border border-slate-200 px-3 py-1.5 text-slate-700 shadow-xs tabular-nums">
+              Active Cases: <strong className="text-slate-900">{cases.length}</strong>
+            </span>
+            <span className="rounded-lg bg-white/90 border border-slate-200 px-3 py-1.5 text-slate-700 shadow-xs">
+              AA + DigiLocker Ready
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {error && <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">{error}</div>}
+      {feedback && <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">{feedback}</div>}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* New Application */}
-        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <IconCirclePlus className="h-4 w-4" stroke={1.75} />
-            {t.newApplication}
+        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-xs">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2.5">
+              <img src="/assets/square-01.png" alt="" className="h-8 w-8 rounded-lg object-cover border border-slate-200" />
+              <div>
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                  <IconCirclePlus className="h-4 w-4 text-slate-700" stroke={1.75} />
+                  {t.newApplication}
+                </div>
+                <p className="text-[11px] text-slate-500">Create and submit a new MSME credit case</p>
+              </div>
+            </div>
           </div>
-          <form onSubmit={handleCreateApp} className="space-y-2.5 text-xs">
-            <input required placeholder="MSME Business Name" value={businessName} onChange={(e) => setBusinessName(e.target.value)} className="w-full border border-slate-300 rounded px-2.5 py-2" />
-            <input required placeholder="Promoter / Owner Name" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} className="w-full border border-slate-300 rounded px-2.5 py-2" />
-            <div className="grid grid-cols-2 gap-2">
-              <input type="number" value={turnover} onChange={(e) => setTurnover(Number(e.target.value))} placeholder="Annual Turnover (INR)" className="border border-slate-300 rounded px-2.5 py-2" />
-              <input type="number" value={amount} onChange={(e) => setAmount(Number(e.target.value))} placeholder="Requested Loan (INR)" className="border border-slate-300 rounded px-2.5 py-2" />
+          <form onSubmit={handleCreateApp} className="space-y-3 text-xs">
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">MSME Business Name</label>
+              <input required placeholder="e.g. Sri Murugan Precision Works" value={businessName} onChange={(e) => setBusinessName(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400" />
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input value={sector} onChange={(e) => setSector(e.target.value)} placeholder="Sector" className="border border-slate-300 rounded px-2.5 py-2" />
-              <input type="number" value={tenure} onChange={(e) => setTenure(Number(e.target.value))} placeholder="Tenure (Months)" className="border border-slate-300 rounded px-2.5 py-2" />
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">Promoter / Owner Name</label>
+              <input required placeholder="e.g. Karthik Subramanian" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400" />
             </div>
-            <button type="submit" className="w-full rounded bg-slate-900 text-white py-2 font-medium hover:bg-slate-800">
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">Annual Turnover (INR)</label>
+                <input type="number" value={turnover} onChange={(e) => setTurnover(Number(e.target.value))} placeholder="5000000" className="w-full border border-slate-300 rounded-lg px-3 py-2 tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">Requested Loan (INR)</label>
+                <input type="number" value={amount} onChange={(e) => setAmount(Number(e.target.value))} placeholder="800000" className="w-full border border-slate-300 rounded-lg px-3 py-2 tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">Industry Sector</label>
+                <input value={sector} onChange={(e) => setSector(e.target.value)} placeholder="Sector" className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">Tenure (Months)</label>
+                <input type="number" value={tenure} onChange={(e) => setTenure(Number(e.target.value))} placeholder="36" className="w-full border border-slate-300 rounded-lg px-3 py-2 tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400" />
+              </div>
+            </div>
+            <button type="submit" className="w-full rounded-lg bg-slate-900 text-white py-2.5 font-medium hover:bg-slate-800 transition-colors">
               Submit MSME Loan Application
             </button>
           </form>
         </div>
 
         {/* Document Upload */}
-        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <IconUpload className="h-4 w-4" stroke={1.75} />
-            Document Upload & PyMuPDF Extraction
+        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-xs">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2.5">
+              <img src="/assets/discovery.png" alt="" className="h-8 w-8 rounded-lg object-cover border border-slate-200" />
+              <div>
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                  <IconUpload className="h-4 w-4 text-slate-700" stroke={1.75} />
+                  Document Upload & PyMuPDF Extraction
+                </div>
+                <p className="text-[11px] text-slate-500">Upload statements or pull verified records</p>
+              </div>
+            </div>
           </div>
-          <form onSubmit={handleUpload} className="space-y-2.5 text-xs">
-            <select value={selectedCaseId} onChange={(e) => setSelectedCaseId(e.target.value)} className="w-full border border-slate-300 rounded px-2.5 py-2">
-              <option value="">Select Case...</option>
-              {cases.map((c) => (
-                <option key={c.case_id} value={c.case_id}>{c.case_id} — {c.business_name}</option>
-              ))}
-            </select>
-            <select value={docType} onChange={(e) => setDocType(e.target.value)} className="w-full border border-slate-300 rounded px-2.5 py-2">
-              <option value="BANK_STATEMENT">Bank Statement (PDF/CSV)</option>
-              <option value="GST_RETURN">GST Return (GSTR-1/3B)</option>
-              <option value="ITR">Income Tax Return (ITR-V)</option>
-              <option value="FINANCIAL_STATEMENT">Financial Statement</option>
-              <option value="KYC_PAN">PAN / KYC Document</option>
-              <option value="UDYAM_CERT">Udyam Certificate</option>
-            </select>
-            <input type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="w-full text-xs" />
-            <button type="submit" disabled={!file || !selectedCaseId} className="w-full rounded bg-slate-900 text-white py-2 font-medium disabled:opacity-50">
+          <form onSubmit={handleUpload} className="space-y-3 text-xs">
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">Target Application Case</label>
+              <select value={selectedCaseId} onChange={(e) => setSelectedCaseId(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400">
+                <option value="">Select Case...</option>
+                {cases.map((c) => (
+                  <option key={c.case_id} value={c.case_id}>{c.case_id} — {c.business_name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">Document Type</label>
+              <select value={docType} onChange={(e) => setDocType(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400">
+                <option value="BANK_STATEMENT">Bank Statement (PDF/CSV)</option>
+                <option value="GST_RETURN">GST Return (GSTR-1/3B)</option>
+                <option value="ITR">Income Tax Return (ITR-V)</option>
+                <option value="FINANCIAL_STATEMENT">Financial Statement</option>
+                <option value="KYC_PAN">PAN / KYC Document</option>
+                <option value="UDYAM_CERT">Udyam Certificate</option>
+              </select>
+            </div>
+            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/70 p-3">
+              <input type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white hover:file:bg-slate-800" />
+            </div>
+            <button type="submit" disabled={!file || !selectedCaseId} className="w-full rounded-lg bg-slate-900 text-white py-2.5 font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors">
               Upload & Extract Evidence
             </button>
           </form>
@@ -309,7 +383,7 @@ export const BorrowerPortalView: React.FC<{
                   setError(err.message);
                 }
               }}
-              className="w-full rounded border border-slate-300 bg-slate-50 text-slate-800 py-2 px-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-50"
+              className="w-full rounded-lg border border-slate-300 bg-slate-50 text-slate-800 py-2 px-2.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 transition-colors"
             >
               Fetch via Account Aggregator
             </button>
@@ -331,7 +405,7 @@ export const BorrowerPortalView: React.FC<{
                   setError(err.message);
                 }
               }}
-              className="w-full rounded border border-slate-300 bg-slate-50 text-slate-800 py-2 px-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-50"
+              className="w-full rounded-lg border border-slate-300 bg-slate-50 text-slate-800 py-2 px-2.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 transition-colors"
             >
               Fetch KYC / Udyam via DigiLocker
             </button>
@@ -339,23 +413,29 @@ export const BorrowerPortalView: React.FC<{
         </div>
 
         {/* Voice Assistant with Live Mic STT & TTS */}
-        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-              <IconMicrophone className="h-4 w-4" stroke={1.75} />
-              {t.voiceAssistant} (EN / தமிழ் / हिन्दी)
+        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-xs">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2.5">
+              <img src="/assets/ai-solutions.png" alt="" className="h-8 w-8 rounded-lg object-cover border border-slate-200" />
+              <div>
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                  <IconMicrophone className="h-4 w-4 text-slate-700" stroke={1.75} />
+                  {t.voiceAssistant} (EN / தமிழ் / हिन्दी)
+                </div>
+                <p className="text-[11px] text-slate-500">Multilingual speech & text guidance</p>
+              </div>
             </div>
-            <label className="inline-flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer bg-slate-50 border border-slate-200 rounded-md px-2 py-1">
               <input type="checkbox" checked={ttsEnabled} onChange={(e) => setTtsEnabled(e.target.checked)} />
               <IconVolume className="h-3.5 w-3.5" stroke={1.75} /> Speak Reply
             </label>
           </div>
-          <div className="h-36 overflow-y-auto border border-slate-100 bg-slate-50 rounded p-2.5 space-y-2 text-xs">
+          <div className="h-36 overflow-y-auto border border-slate-200 bg-slate-50/70 rounded-lg p-3 space-y-2 text-xs">
             {voiceLog.length === 0 ? (
               <p className="text-slate-400">Click the mic or type to ask about your application status or pending documents...</p>
             ) : (
               voiceLog.map((m, i) => (
-                <div key={i}>
+                <div key={i} className="rounded-md bg-white border border-slate-100 px-2.5 py-1.5">
                   <span className="font-semibold text-slate-800">{m.speaker}: </span>
                   <span className="text-slate-700">{m.text}</span>
                 </div>
@@ -372,51 +452,59 @@ export const BorrowerPortalView: React.FC<{
             <button
               type="button"
               onClick={handleToggleMic}
-              className={`inline-flex items-center gap-1 rounded px-3 py-2 font-medium border ${
+              className={`inline-flex items-center gap-1 rounded-lg px-3 py-2 font-medium border transition-colors ${
                 listening ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
             >
               {listening ? <IconMicrophoneOff className="h-3.5 w-3.5" stroke={1.75} /> : <IconMicrophone className="h-3.5 w-3.5" stroke={1.75} />}
               {listening ? 'Listening...' : 'Speak'}
             </button>
-            <input value={voiceMsg} onChange={(e) => setVoiceMsg(e.target.value)} placeholder="Type or speak your question..." className="flex-1 border border-slate-300 rounded px-2.5 py-2" />
-            <button type="submit" className="rounded bg-slate-900 text-white px-4 py-2 font-medium">Send</button>
+            <input value={voiceMsg} onChange={(e) => setVoiceMsg(e.target.value)} placeholder="Type or speak your question..." className="flex-1 border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400" />
+            <button type="submit" className="rounded-lg bg-slate-900 text-white px-4 py-2 font-medium hover:bg-slate-800 transition-colors">Send</button>
           </form>
         </div>
 
         {/* Video Verification with Live Webcam & Recording */}
-        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <IconVideo className="h-4 w-4" stroke={1.75} />
-            {t.videoKyc} (Consent-Based)
+        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-xs">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2.5">
+              <img src="/assets/square-02.png" alt="" className="h-8 w-8 rounded-lg object-cover border border-slate-200" />
+              <div>
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                  <IconVideo className="h-4 w-4 text-slate-700" stroke={1.75} />
+                  {t.videoKyc} (Consent-Based)
+                </div>
+                <p className="text-[11px] text-slate-500">Live webcam verification for Credit Officer review</p>
+              </div>
+            </div>
           </div>
-          <label className="flex items-center gap-2 text-xs text-slate-700">
+          <label className="flex items-center gap-2 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
             <input type="checkbox" checked={videoConsent} onChange={(e) => setVideoConsent(e.target.checked)} />
             I consent to recording this verification session for Credit Officer review.
           </label>
           <div className="flex flex-wrap gap-2">
-            <button onClick={handleStartVideoSession} disabled={!selectedCaseId} className="rounded bg-slate-900 text-white px-3 py-2 text-xs font-medium disabled:opacity-50">
+            <button onClick={handleStartVideoSession} disabled={!selectedCaseId} className="rounded-lg bg-slate-900 text-white px-3.5 py-2 text-xs font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors">
               Create Video Session
             </button>
             {!cameraOn ? (
-              <button type="button" onClick={handleStartCamera} className="inline-flex items-center gap-1 rounded border border-slate-300 px-3 py-2 text-xs font-medium hover:bg-slate-50">
+              <button type="button" onClick={handleStartCamera} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-medium hover:bg-slate-50 transition-colors">
                 <IconVideo className="h-3.5 w-3.5" stroke={1.75} /> Enable Camera
               </button>
             ) : (
               <>
-                <button type="button" onClick={handleToggleRecord} className={`rounded px-3 py-2 text-xs font-medium text-white ${recording ? 'bg-rose-600' : 'bg-emerald-700'}`}>
+                <button type="button" onClick={handleToggleRecord} className={`rounded-lg px-3.5 py-2 text-xs font-medium text-white ${recording ? 'bg-rose-600' : 'bg-emerald-700'}`}>
                   {recording ? 'Stop & Upload Recording' : 'Start Recording'}
                 </button>
-                <button type="button" onClick={handleStopCamera} className="inline-flex items-center gap-1 rounded border border-slate-300 px-3 py-2 text-xs font-medium">
+                <button type="button" onClick={handleStopCamera} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-medium hover:bg-slate-50">
                   <IconVideoOff className="h-3.5 w-3.5" stroke={1.75} /> Stop Camera
                 </button>
               </>
             )}
           </div>
-          <video ref={videoElRef} autoPlay muted playsInline className={`w-full rounded border border-slate-200 bg-slate-900 ${cameraOn ? 'h-44' : 'hidden'}`} />
+          <video ref={videoElRef} autoPlay muted playsInline className={`w-full rounded-lg border border-slate-200 bg-slate-900 ${cameraOn ? 'h-44' : 'hidden'}`} />
           {videoSession && (
-            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded text-xs space-y-1">
-              <div className="font-semibold">Session: {videoSession.video_session_id} ({videoSession.review_status})</div>
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs space-y-1">
+              <div className="font-semibold text-slate-900">Session: {videoSession.video_session_id} ({videoSession.review_status})</div>
               {videoSession.checklist.map((item: any) => (
                 <div key={item.item_id} className="text-[11px] text-slate-600">
                   [{item.checked ? 'x' : ' '}] {item.label}

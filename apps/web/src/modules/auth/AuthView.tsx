@@ -82,51 +82,41 @@ export const AuthView: React.FC<AuthViewProps> = ({
       </div>
 
       {/* Right Authentication Form */}
-      <div className="lg:col-span-7 flex flex-col justify-center py-12 px-4 sm:px-8 lg:px-16">
-        <div className="sm:mx-auto sm:w-full sm:max-w-md">
-          <div className="flex lg:hidden items-center justify-center gap-2.5 text-slate-900 mb-6">
-            <div className="h-10 w-10 rounded-md bg-slate-900 text-white flex items-center justify-center">
-              <IconBuildingBank className="h-5 w-5" stroke={1.75} />
+      <div className="lg:col-span-7 bg-white flex flex-col justify-between py-8 px-6 sm:px-12 lg:px-16">
+        {/* Top bar: brand + language */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-slate-900">
+            <div className="h-7 w-7 rounded-md bg-slate-900 text-white flex items-center justify-center">
+              <IconBuildingBank className="h-4 w-4" stroke={1.75} />
             </div>
-            <div>
-              <h1 className="text-xl font-semibold tracking-tight">{t.appTitle}</h1>
-              <p className="text-xs text-slate-500">{t.appSubtitle}</p>
-            </div>
+            <span className="text-sm font-semibold tracking-tight">{t.appTitle}</span>
+          </div>
+          <select
+            aria-label="Select language"
+            value={language}
+            onChange={(e) => onLanguageChange(e.target.value as Language)}
+            className="text-xs border border-slate-200 rounded-md px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+          >
+            <option value="en">English</option>
+            <option value="ta">தமிழ் (Tamil)</option>
+            <option value="hi">हिन्दी (Hindi)</option>
+          </select>
+        </div>
+
+        {/* Centered Form */}
+        <div className="mx-auto w-full max-w-sm my-auto py-8">
+          <div className="mb-7">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              {mode === 'login' ? 'Log In' : t.register}
+            </h1>
+            <p className="text-xs text-slate-500 mt-1.5">
+              {mode === 'login'
+                ? 'Enter your email and password to login to our dashboard.'
+                : 'Create your MSME borrower account to submit a loan application.'}
+            </p>
           </div>
 
-          <div className="bg-white py-7 px-6 shadow-sm border border-slate-200 rounded-lg">
-            <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMode('login')}
-                  className={`px-3 py-1.5 text-sm font-medium rounded ${
-                    mode === 'login' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  {t.signIn}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode('register')}
-                  className={`px-3 py-1.5 text-sm font-medium rounded ${
-                    mode === 'register' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  {t.register}
-                </button>
-              </div>
-              <select
-                aria-label="Select language"
-                value={language}
-                onChange={(e) => onLanguageChange(e.target.value as Language)}
-                className="text-xs border border-slate-300 rounded px-2 py-1 bg-white text-slate-700"
-              >
-                <option value="en">English</option>
-                <option value="ta">தமிழ் (Tamil)</option>
-                <option value="hi">हिन्दी (Hindi)</option>
-              </select>
-            </div>
+          <div>
 
             {error && (
               <div className="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
@@ -210,7 +200,22 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 </div>
               </div>
             )}
+
+            <p className="mt-5 text-xs text-slate-500">
+              {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
+              <button
+                type="button"
+                onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
+                className="font-medium text-slate-900 hover:underline"
+              >
+                {mode === 'login' ? 'Sign Up' : 'Log In'}
+              </button>
+            </p>
           </div>
+        </div>
+
+        <div className="text-[11px] text-slate-400">
+          CredNexus MSME Underwriting · RBI &amp; Policy-Backed
         </div>
       </div>
     </div>
