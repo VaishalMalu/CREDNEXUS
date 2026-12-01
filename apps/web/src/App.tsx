@@ -168,6 +168,15 @@ export function App() {
           <AdminPortalView role={user.role} />
         ) : (
           <div className="space-y-4">
+            <div
+              className="rounded-lg border border-slate-200 bg-white px-5 py-4 bg-cover bg-right"
+              style={{ backgroundImage: "linear-gradient(90deg, rgba(255,255,255,0.97) 55%, rgba(255,255,255,0.65) 100%), url('/assets/light-folds.jpg')" }}
+            >
+              <h1 className="text-base font-semibold text-slate-900">MSME Underwriting Application Queue</h1>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Inspect borrower financials, run multi-agent investigations, and issue evidence-backed credit decisions.
+              </p>
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="relative flex-1 max-w-sm">
                 <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />

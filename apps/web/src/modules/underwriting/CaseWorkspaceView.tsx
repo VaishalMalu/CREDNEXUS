@@ -182,23 +182,26 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
   return (
     <div className="space-y-5">
       {/* Header Bar */}
-      <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
+      <div
+        className="bg-slate-900 text-white border border-slate-800 rounded-lg p-4 flex flex-wrap items-center justify-between gap-4 bg-cover bg-center"
+        style={{ backgroundImage: "linear-gradient(90deg, rgba(15,23,42,0.94), rgba(15,23,42,0.82)), url('/assets/dark-dots.jpg')" }}
+      >
         <div>
-          <button onClick={onBack} className="text-xs text-slate-500 hover:text-slate-900 mb-1">
+          <button onClick={onBack} className="text-xs text-slate-300 hover:text-white mb-1">
             ← Back to Queue
           </button>
           <div className="flex items-center gap-3">
-            <h2 className="text-lg font-semibold text-slate-900">{borrower.business_name}</h2>
-            <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+            <h2 className="text-lg font-semibold text-white">{borrower.business_name}</h2>
+            <span className="text-xs font-mono px-2 py-0.5 rounded bg-white/10 text-slate-200 border border-white/20">
               {caseId}
             </span>
-            <span className="text-xs font-medium px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200">
+            <span className="text-xs font-medium px-2 py-0.5 rounded bg-blue-500/20 text-blue-200 border border-blue-400/30">
               {application.status}
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-slate-300 mt-1">
             {borrower.sector} · {borrower.state} · Vintage: {borrower.vintage_years} yrs · Requested:{' '}
-            <span className="font-semibold text-slate-800 tabular-nums">
+            <span className="font-semibold text-white tabular-nums">
               {formatINR(application.requested_amount_inr)}
             </span>{' '}
             ({application.requested_tenure_months}m)
@@ -209,7 +212,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
           <button
             disabled={busy}
             onClick={() => handleRunUnderwriting(null)}
-            className="inline-flex items-center gap-1.5 rounded bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded bg-white text-slate-900 px-3.5 py-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-50"
           >
             <Play className="h-3.5 w-3.5" />
             {t.runUnderwriting}
