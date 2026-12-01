@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -66,6 +66,15 @@ class Settings(BaseSettings):
     sarvam_stt_model: str = "saarika:v2"
     sarvam_tts_model: str = "bulbul:v1"
     pipecat_enabled: bool = False
+
+    @model_validator(mode="after")
+    def _validate_production_secrets(self) -> Settings:
+        if self.app_env == "production":
+            if "placeholder" in self.jwt_secret_key or len(self.jwt_secret_key) < 32:
+                raise ValueError("JWT_SECRET_KEY must be a strong >=32 char secret in production.")
+            if self.database_url.startswith("sqlite"):
+                raise ValueError("SQLite is not permitted in production; configure PostgreSQL DATABASE_URL.")
+        return self
 
 
 @lru_cache(maxsize=1)

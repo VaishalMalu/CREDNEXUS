@@ -15,9 +15,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
   onAuthenticated,
 }) => {
   const t = TRANSLATIONS[language];
+  const isDemoEnabled = import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState('officer@crednexus.in');
-  const [password, setPassword] = useState('CredNexus@2026');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -148,34 +149,36 @@ export const AuthView: React.FC<AuthViewProps> = ({
             </button>
           </form>
 
-          <div className="mt-6 pt-4 border-t border-slate-100">
-            <p className="text-[11px] font-medium text-slate-500 uppercase tracking-wider mb-2">
-              POC Role Quick-Fill (Synthetic Demo Accounts)
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => fillDemo('officer@crednexus.in')}
-                className="text-xs border border-slate-200 rounded py-1.5 px-2 text-slate-700 hover:bg-slate-50"
-              >
-                Credit Officer
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo('borrower@crednexus.in')}
-                className="text-xs border border-slate-200 rounded py-1.5 px-2 text-slate-700 hover:bg-slate-50"
-              >
-                Borrower
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo('admin@crednexus.in')}
-                className="text-xs border border-slate-200 rounded py-1.5 px-2 text-slate-700 hover:bg-slate-50"
-              >
-                Admin
-              </button>
+          {isDemoEnabled && (
+            <div className="mt-6 pt-4 border-t border-slate-100">
+              <p className="text-[11px] font-medium text-slate-500 uppercase tracking-wider mb-2">
+                POC Role Quick-Fill (Synthetic Demo Accounts)
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => fillDemo('officer@crednexus.in')}
+                  className="text-xs border border-slate-200 rounded py-1.5 px-2 text-slate-700 hover:bg-slate-50"
+                >
+                  Credit Officer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fillDemo('borrower@crednexus.in')}
+                  className="text-xs border border-slate-200 rounded py-1.5 px-2 text-slate-700 hover:bg-slate-50"
+                >
+                  Borrower
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fillDemo('admin@crednexus.in')}
+                  className="text-xs border border-slate-200 rounded py-1.5 px-2 text-slate-700 hover:bg-slate-50"
+                >
+                  Admin
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-slate-500">

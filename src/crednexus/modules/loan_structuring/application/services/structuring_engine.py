@@ -16,6 +16,30 @@ GRADE_BASE_RATES: dict[str, float] = {
 }
 
 
+def _extract_policy_sizing_and_rate(
+    policy_evaluations: list[dict[str, Any]],
+    grade: str,
+) -> tuple[float, float]:
+    """Read pricing rate (POL030-POL033) and turnover cap (POL027) from DB-backed policies."""
+    turnover_cap_ratio = 0.25
+    grade_rate = GRADE_BASE_RATES.get(grade, 11.25)
+    for pe in policy_evaluations:
+        if pe.get("parameter") == "loan_to_turnover_pct" and pe.get("threshold"):
+            try:
+                turnover_cap_ratio = float(pe["threshold"])
+            except ValueError:
+                pass
+        if pe.get("parameter") == "risk_grade" and str(pe.get("threshold")) == grade:
+            action = str(pe.get("action_on_breach") or "")
+            for token in action.replace("%", " ").split():
+                try:
+                    grade_rate = float(token)
+                    break
+                except ValueError:
+                    continue
+    return grade_rate, turnover_cap_ratio
+
+
 def propose_loan_structure(
     *,
     case_id: str,
@@ -24,21 +48,19 @@ def propose_loan_structure(
     risk_assessment: dict[str, Any],
     policy_evaluations: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Propose an explainable loan structure using deterministic sizing and pricing."""
+    """Propose an explainable loan structure using DB-configured policy sizing and pricing."""
     requested_amount = float(borrower.get("requested_amount_inr") or 500_000.0)
     requested_tenure = int(borrower.get("requested_tenure_months") or 36)
     grade = str(risk_assessment.get("risk_grade") or "C")
 
-    # Illustrative rate based on risk grade (POL030-POL033)
-    illustrative_rate = GRADE_BASE_RATES.get(grade, 11.25)
+    illustrative_rate, turnover_cap_ratio = _extract_policy_sizing_and_rate(policy_evaluations, grade)
 
-    # Sizing cap: 25% of annual turnover (POL027)
     annual_turnover = float(
         borrower.get("annual_turnover_ttm_inr")
         or metrics.get("annualised_bank_credits_inr")
         or requested_amount * 4
     )
-    max_by_turnover = round(annual_turnover * 0.25, 2)
+    max_by_turnover = round(annual_turnover * turnover_cap_ratio, 2)
 
     hard_stops = [p for p in policy_evaluations if p["result"] == "FAIL" and "Hard stop" in p["severity"]]
     soft_fails = [p for p in policy_evaluations if p["result"] == "FAIL" and "Soft" in p["severity"]]
