@@ -7,8 +7,12 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-import pymupdf
 from PIL import Image
+
+try:
+    import pymupdf  # type: ignore
+except Exception:
+    pymupdf = None
 
 from crednexus.shared.security.pii_masker import mask_pii
 from crednexus.shared.security.prompt_injection_guard import scan_untrusted_text
@@ -68,17 +72,21 @@ def extract_document_content(
         }
 
     if ext == ".pdf":
-        with pymupdf.open(path) as doc:
-            for page in doc:
-                txt = page.get_text("text") or ""
-                if len(txt.strip()) < 20:
-                    pix = page.get_pixmap(dpi=150)
-                    img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                    ocr_txt, eng = _ocr_image(img)
-                    if ocr_txt.strip():
-                        txt = ocr_txt
-                        ocr_engine = eng
-                pages_text.append(txt)
+        if pymupdf is None:
+            ocr_engine = "pymupdf_unavailable_manual_required"
+            pages_text.append("")
+        else:
+            with pymupdf.open(path) as doc:
+                for page in doc:
+                    txt = page.get_text("text") or ""
+                    if len(txt.strip()) < 20:
+                        pix = page.get_pixmap(dpi=150)
+                        img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                        ocr_txt, eng = _ocr_image(img)
+                        if ocr_txt.strip():
+                            txt = ocr_txt
+                            ocr_engine = eng
+                    pages_text.append(txt)
     elif ext in (".png", ".jpg", ".jpeg"):
         with Image.open(path) as img:
             txt, ocr_engine = _ocr_image(img)
