@@ -1,5 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Upload, Mic, MicOff, Volume2, Video, VideoOff, PlusCircle } from 'lucide-react';
+import {
+  IconUpload,
+  IconMicrophone,
+  IconMicrophoneOff,
+  IconVolume,
+  IconVideo,
+  IconVideoOff,
+  IconCirclePlus,
+} from '@tabler/icons-react';
 import { api } from '../../services/api';
 import { Language, TRANSLATIONS } from '../../i18n/translations';
 
@@ -237,7 +245,7 @@ export const BorrowerPortalView: React.FC<{
         {/* New Application */}
         <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <PlusCircle className="h-4 w-4" />
+            <IconCirclePlus className="h-4 w-4" stroke={1.75} />
             {t.newApplication}
           </div>
           <form onSubmit={handleCreateApp} className="space-y-2.5 text-xs">
@@ -260,7 +268,7 @@ export const BorrowerPortalView: React.FC<{
         {/* Document Upload */}
         <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <Upload className="h-4 w-4" />
+            <IconUpload className="h-4 w-4" stroke={1.75} />
             Document Upload & PyMuPDF Extraction
           </div>
           <form onSubmit={handleUpload} className="space-y-2.5 text-xs">
@@ -334,12 +342,12 @@ export const BorrowerPortalView: React.FC<{
         <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-              <Mic className="h-4 w-4" />
+              <IconMicrophone className="h-4 w-4" stroke={1.75} />
               {t.voiceAssistant} (EN / தமிழ் / हिन्दी)
             </div>
             <label className="inline-flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer">
               <input type="checkbox" checked={ttsEnabled} onChange={(e) => setTtsEnabled(e.target.checked)} />
-              <Volume2 className="h-3.5 w-3.5" /> Speak Reply
+              <IconVolume className="h-3.5 w-3.5" stroke={1.75} /> Speak Reply
             </label>
           </div>
           <div className="h-36 overflow-y-auto border border-slate-100 bg-slate-50 rounded p-2.5 space-y-2 text-xs">
@@ -368,7 +376,7 @@ export const BorrowerPortalView: React.FC<{
                 listening ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
             >
-              {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+              {listening ? <IconMicrophoneOff className="h-3.5 w-3.5" stroke={1.75} /> : <IconMicrophone className="h-3.5 w-3.5" stroke={1.75} />}
               {listening ? 'Listening...' : 'Speak'}
             </button>
             <input value={voiceMsg} onChange={(e) => setVoiceMsg(e.target.value)} placeholder="Type or speak your question..." className="flex-1 border border-slate-300 rounded px-2.5 py-2" />
@@ -379,7 +387,7 @@ export const BorrowerPortalView: React.FC<{
         {/* Video Verification with Live Webcam & Recording */}
         <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <Video className="h-4 w-4" />
+            <IconVideo className="h-4 w-4" stroke={1.75} />
             {t.videoKyc} (Consent-Based)
           </div>
           <label className="flex items-center gap-2 text-xs text-slate-700">
@@ -392,7 +400,7 @@ export const BorrowerPortalView: React.FC<{
             </button>
             {!cameraOn ? (
               <button type="button" onClick={handleStartCamera} className="inline-flex items-center gap-1 rounded border border-slate-300 px-3 py-2 text-xs font-medium hover:bg-slate-50">
-                <Video className="h-3.5 w-3.5" /> Enable Camera
+                <IconVideo className="h-3.5 w-3.5" stroke={1.75} /> Enable Camera
               </button>
             ) : (
               <>
@@ -400,7 +408,7 @@ export const BorrowerPortalView: React.FC<{
                   {recording ? 'Stop & Upload Recording' : 'Start Recording'}
                 </button>
                 <button type="button" onClick={handleStopCamera} className="inline-flex items-center gap-1 rounded border border-slate-300 px-3 py-2 text-xs font-medium">
-                  <VideoOff className="h-3.5 w-3.5" /> Stop Camera
+                  <IconVideoOff className="h-3.5 w-3.5" stroke={1.75} /> Stop Camera
                 </button>
               </>
             )}

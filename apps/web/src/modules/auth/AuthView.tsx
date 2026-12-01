@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Building2, Lock } from 'lucide-react';
+import { IconShieldCheck, IconBuildingBank, IconLock } from '@tabler/icons-react';
 import { api, AuthUser } from '../../services/api';
 import { Language, TRANSLATIONS } from '../../i18n/translations';
 
@@ -57,7 +57,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
       >
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 rounded-md bg-white/10 border border-white/20 flex items-center justify-center">
-            <Building2 className="h-5 w-5 text-white" />
+            <IconBuildingBank className="h-5 w-5 text-white" stroke={1.75} />
           </div>
           <div>
             <div className="text-base font-semibold tracking-tight">{t.appTitle}</div>
@@ -76,7 +76,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 text-xs text-slate-300">
-          <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+          <IconShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" stroke={1.75} />
           <span>{t.humanGateNote}</span>
         </div>
       </div>
@@ -86,7 +86,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
         <div className="sm:mx-auto sm:w-full sm:max-w-md">
           <div className="flex lg:hidden items-center justify-center gap-2.5 text-slate-900 mb-6">
             <div className="h-10 w-10 rounded-md bg-slate-900 text-white flex items-center justify-center">
-              <Building2 className="h-5 w-5" />
+              <IconBuildingBank className="h-5 w-5" stroke={1.75} />
             </div>
             <div>
               <h1 className="text-xl font-semibold tracking-tight">{t.appTitle}</h1>
@@ -175,7 +175,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 disabled={loading}
                 className="w-full flex items-center justify-center gap-2 rounded bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
               >
-                <Lock className="h-4 w-4" />
+                <IconLock className="h-4 w-4" stroke={1.75} />
                 {loading ? t.loading : mode === 'login' ? t.signIn : t.register}
               </button>
             </form>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, Shield, Sliders, Globe } from 'lucide-react';
+import { IconActivityHeartbeat, IconShieldLock, IconAdjustmentsHorizontal, IconWorld } from '@tabler/icons-react';
 import { api } from '../../services/api';
 
 export const AdminPortalView: React.FC<{ role: string }> = ({ role }) => {
@@ -38,16 +38,16 @@ export const AdminPortalView: React.FC<{ role: string }> = ({ role }) => {
     <div className="space-y-4">
       <div className="flex gap-2 border-b border-slate-200 pb-2">
         <button onClick={() => setSubTab('monitoring')} className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded ${subTab === 'monitoring' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-          <Activity className="h-3.5 w-3.5" /> Agent & LLM Telemetry
+          <IconActivityHeartbeat className="h-3.5 w-3.5" stroke={1.75} /> Agent & LLM Telemetry
         </button>
         <button onClick={() => setSubTab('policies')} className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded ${subTab === 'policies' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-          <Sliders className="h-3.5 w-3.5" /> Lending Policies ({policies.length})
+          <IconAdjustmentsHorizontal className="h-3.5 w-3.5" stroke={1.75} /> Lending Policies ({policies.length})
         </button>
         <button onClick={() => setSubTab('intel')} className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded ${subTab === 'intel' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-          <Globe className="h-3.5 w-3.5" /> Gov & Private Policy Intel
+          <IconWorld className="h-3.5 w-3.5" stroke={1.75} /> Gov & Private Policy Intel
         </button>
         <button onClick={() => setSubTab('audit')} className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded ${subTab === 'audit' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-          <Shield className="h-3.5 w-3.5" /> Audit Hash Chain
+          <IconShieldLock className="h-3.5 w-3.5" stroke={1.75} /> Audit Hash Chain
         </button>
       </div>
 

@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, LogOut, Search, FileSpreadsheet, ShieldCheck, Activity } from 'lucide-react';
+import {
+  IconBuildingBank,
+  IconLogout,
+  IconSearch,
+  IconTable,
+  IconShieldCheck,
+  IconActivityHeartbeat,
+} from '@tabler/icons-react';
 import { api, AuthUser } from './services/api';
 import { formatINR, Language, TRANSLATIONS } from './i18n/translations';
 import { AuthView } from './modules/auth/AuthView';
@@ -90,7 +97,7 @@ export function App() {
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-2.5">
             <div className="h-8 w-8 rounded bg-slate-900 text-white flex items-center justify-center">
-              <Building2 className="h-4 w-4" />
+              <IconBuildingBank className="h-4 w-4" stroke={1.75} />
             </div>
             <div>
               <div className="text-sm font-semibold text-slate-900">{t.appTitle}</div>
@@ -106,7 +113,7 @@ export function App() {
                   section === 'queue' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                <FileSpreadsheet className="h-3.5 w-3.5" />
+                <IconTable className="h-3.5 w-3.5" stroke={1.75} />
                 {t.queue} ({totalCases})
               </button>
             )}
@@ -116,7 +123,7 @@ export function App() {
                 section === 'borrower' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
+              <IconShieldCheck className="h-3.5 w-3.5" stroke={1.75} />
               Borrower Portal
             </button>
             {(user.role === 'admin' || user.role === 'credit_officer') && (
@@ -126,7 +133,7 @@ export function App() {
                   section === 'admin' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                <Activity className="h-3.5 w-3.5" />
+                <IconActivityHeartbeat className="h-3.5 w-3.5" stroke={1.75} />
                 {t.monitoring}
               </button>
             )}
@@ -148,7 +155,7 @@ export function App() {
             onClick={handleLogout}
             className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-slate-900 border border-slate-200 rounded px-2.5 py-1.5"
           >
-            <LogOut className="h-3.5 w-3.5" />
+            <IconLogout className="h-3.5 w-3.5" stroke={1.75} />
             {t.logout}
           </button>
         </div>
@@ -179,7 +186,7 @@ export function App() {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="relative flex-1 max-w-sm">
-                <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
+                <IconSearch className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" stroke={1.75} />
                 <input
                   type="text"
                   placeholder="Search business name, case ID, or borrower ID..."

@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Play,
-  RefreshCw,
-  FileText,
-  AlertTriangle,
-  CheckCircle2,
-  XCircle,
-  Calculator,
-  GitBranch,
-  ShieldAlert,
-  Clock,
-} from 'lucide-react';
+  IconPlayerPlay,
+  IconRefresh,
+  IconFileDescription,
+  IconAlertTriangle,
+  IconCircleCheck,
+  IconCircleX,
+  IconCalculator,
+  IconGitFork,
+  IconShieldExclamation,
+  IconClock,
+} from '@tabler/icons-react';
 import { api } from '../../services/api';
 import { formatINR, Language, TRANSLATIONS } from '../../i18n/translations';
 import { EvidenceGraphView } from './EvidenceGraphView';
@@ -214,7 +214,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
             onClick={() => handleRunUnderwriting(null)}
             className="inline-flex items-center gap-1.5 rounded bg-white text-slate-900 px-3.5 py-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-50"
           >
-            <Play className="h-3.5 w-3.5" />
+            <IconPlayerPlay className="h-3.5 w-3.5" stroke={1.75} />
             {t.runUnderwriting}
           </button>
 
@@ -235,7 +235,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
               onClick={() => handleRunUnderwriting([deltaModule])}
               className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <IconRefresh className="h-3.5 w-3.5" stroke={1.75} />
               {t.deltaRecalc}
             </button>
           </div>
@@ -249,13 +249,13 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
       <div className="flex flex-wrap gap-1 border-b border-slate-200">
         {(
           [
-            ['overview', 'Financials & Metrics', Calculator],
-            ['fraud', `Fraud & Txns (${findings.length})`, ShieldAlert],
-            ['policies', `Policy Rules (${policy_evaluations.length})`, AlertTriangle],
-            ['graph', 'Evidence Graph', GitBranch],
-            ['simulator', 'EMI & Stress Simulator', Calculator],
-            ['cam', 'CAM & Officer Decision', FileText],
-            ['timeline', 'Agent Runs & Audit', Clock],
+            ['overview', 'Financials & Metrics', IconCalculator],
+            ['fraud', `Fraud & Txns (${findings.length})`, IconShieldExclamation],
+            ['policies', `Policy Rules (${policy_evaluations.length})`, IconAlertTriangle],
+            ['graph', 'Evidence Graph', IconGitFork],
+            ['simulator', 'EMI & Stress Simulator', IconCalculator],
+            ['cam', 'CAM & Officer Decision', IconFileDescription],
+            ['timeline', 'Agent Runs & Audit', IconClock],
           ] as const
         ).map(([key, label, Icon]) => (
           <button
@@ -430,8 +430,8 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                           : 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      {p.result === 'PASS' && <CheckCircle2 className="h-3 w-3" />}
-                      {p.result === 'FAIL' && <XCircle className="h-3 w-3" />}
+                      {p.result === 'PASS' && <IconCircleCheck className="h-3 w-3" stroke={1.75} />}
+                      {p.result === 'FAIL' && <IconCircleX className="h-3 w-3" stroke={1.75} />}
                       {p.result}
                     </span>
                   </td>
