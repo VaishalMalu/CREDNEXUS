@@ -93,9 +93,19 @@ export const BorrowerPortalView: React.FC<{
     e.preventDefault();
     if (!file || !selectedCaseId) return;
     setError(null);
+    setFeedback(null);
     try {
       const res = await api.uploadDocument(selectedCaseId, docType, file);
-      setFeedback(`Uploaded ${res.doc_type} (${res.processing_status}, OCR conf: ${res.extraction.ocr_confidence})`);
+      if (res.extraction?.needs_manual_review || res.extraction?.doc_type_match === false) {
+        setError(
+          `Flagged for Manual Review (${res.processing_status}, OCR conf: ${res.extraction.ocr_confidence}, engine: ${res.extraction.ocr_engine}): ` +
+            (res.extraction.review_reason || 'Document type mismatch or low readability.')
+        );
+      } else {
+        setFeedback(
+          `Uploaded ${res.doc_type} (${res.processing_status}, OCR conf: ${res.extraction.ocr_confidence}, engine: ${res.extraction.ocr_engine})`
+        );
+      }
       setFile(null);
     } catch (err: any) {
       setError(err.message);
@@ -273,7 +283,7 @@ export const BorrowerPortalView: React.FC<{
               Upload & Extract Evidence
             </button>
           </form>
-          <div className="pt-3 border-t border-slate-100">
+          <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button
               type="button"
               disabled={!selectedCaseId}
@@ -291,9 +301,31 @@ export const BorrowerPortalView: React.FC<{
                   setError(err.message);
                 }
               }}
-              className="w-full rounded border border-slate-300 bg-slate-50 text-slate-800 py-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-50"
+              className="w-full rounded border border-slate-300 bg-slate-50 text-slate-800 py-2 px-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-50"
             >
-              Fetch via Account Aggregator (Consent Sandbox)
+              Fetch via Account Aggregator
+            </button>
+            <button
+              type="button"
+              disabled={!selectedCaseId}
+              onClick={async () => {
+                if (!selectedCaseId) return;
+                setError(null);
+                try {
+                  const dl = await api.fetchDigiLocker(selectedCaseId);
+                  setFeedback(
+                    `DigiLocker Pull ${dl.pull_id}: ` +
+                      (dl.pulled_documents.length > 0
+                        ? dl.pulled_documents.map((d: any) => d.doc_type).join(', ')
+                        : 'No KYC/Udyam records on file for this case.')
+                  );
+                } catch (err: any) {
+                  setError(err.message);
+                }
+              }}
+              className="w-full rounded border border-slate-300 bg-slate-50 text-slate-800 py-2 px-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-50"
+            >
+              Fetch KYC / Udyam via DigiLocker
             </button>
           </div>
         </div>

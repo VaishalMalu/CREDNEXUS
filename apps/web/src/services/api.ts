@@ -193,6 +193,13 @@ class ApiClient {
   getPolicyIntelligence() {
     return this.request<any>('/aa/policy-intelligence');
   }
+
+  fetchDigiLocker(caseId: string) {
+    return this.request<any>('/aa/digilocker/fetch', {
+      method: 'POST',
+      body: JSON.stringify({ case_id: caseId, consent_approved: true }),
+    });
+  }
 }
 
 export const api = new ApiClient();

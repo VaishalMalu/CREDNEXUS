@@ -21,6 +21,7 @@ from crednexus.infrastructure.integrations.account_aggregator import (
     create_aa_consent_handle,
     fetch_aa_financial_information,
 )
+from crednexus.infrastructure.integrations.digilocker import fetch_digilocker_documents
 from crednexus.shared.config import get_settings
 
 from .dependencies import get_current_user
@@ -36,6 +37,11 @@ class AAConsentRequest(BaseModel):
 class AAFetchRequest(BaseModel):
     case_id: str
     consent_id: str
+
+
+class DigiLockerFetchRequest(BaseModel):
+    case_id: str
+    consent_approved: bool = True
 
 
 class AccountAggregatorController(Controller):
@@ -64,6 +70,18 @@ class AccountAggregatorController(Controller):
             case_id=data.case_id,
             consent_id=data.consent_id,
             actor_id=user.user_id,
+        )
+
+    @post("/digilocker/fetch")
+    async def fetch_digilocker(
+        self, request: Request, data: DigiLockerFetchRequest, db_session: AsyncSession
+    ) -> dict:
+        user = get_current_user(request)
+        return await fetch_digilocker_documents(
+            db_session,
+            case_id=data.case_id,
+            actor_id=user.user_id,
+            consent_approved=data.consent_approved,
         )
 
     @get("/policy-intelligence")
