@@ -14,7 +14,7 @@ Indian MSME loan underwriting is fragmented across bank statements, GST returns 
 
 **CredNexus** transforms MSME underwriting into an evidence-driven, auditable multi-agent workflow:
 - **Deterministic Financial & Policy Math:** LLMs never compute EMI, DSCR, FOIR, TOL/TNW, or override hard policy rules.
-- **Closed-Loop Delta Recalculation:** When missing or inconsistent evidence is requested and re-uploaded, only affected downstream investigations re-run—unchanged upstream agents are skipped.
+- **Closed-Loop Delta Recalculation:** When missing or inconsistent evidence is requested and re-uploaded, only affected downstream investigations re-run—unchanged upstream agents are skipped (`SKIPPED_UNCHANGED`).
 - **Human-in-the-Loop Governance:** AI generates an evidence-linked Credit Appraisal Memo (CAM PDF), while sanction posting to the Mock Core-Banking Ledger requires explicit Credit Officer approval and an idempotency key.
 
 ---
@@ -24,7 +24,7 @@ Indian MSME loan underwriting is fragmented across bank statements, GST returns 
 ```mermaid
 flowchart TB
     subgraph Client["Presentation Layer (React 18 + TypeScript + Tailwind CSS)"]
-        UI_B["Borrower Portal (Application, Doc Upload, AA Consent, Voice EN/TA/HI, Video KYC)"]
+        UI_B["Borrower Portal (Application, Doc Upload, AA & DigiLocker, Voice STT/TTS EN/TA/HI, Webcam Video KYC)"]
         UI_O["Credit Officer Desk (Queue, Financials, Fraud Graph, 33 Rules, Evidence Graph, EMI Sim, CAM PDF)"]
         UI_A["Admin Console (Policy Config, Gov & Private Intel, Agent Telemetry, Audit Hash Chain)"]
     end
@@ -35,22 +35,22 @@ flowchart TB
         REST["Versioned REST (/api/v1/*) & Real-Time SSE (/api/v1/aa/stream)"]
     end
 
-    subgraph Orch["Multi-Agent Orchestration (Agno + A2A Blackboard)"]
+    subgraph Orch["Multi-Agent Orchestration (Agno 3.2 + A2A Blackboard)"]
         MO["Master Underwriting Orchestrator (DAG + Delta Recalculation Engine)"]
         BB["Shared Case-File Blackboard & A2A Messages"]
-        A_DOC["Document Agent (PyMuPDF)"]
+        A_DOC["Document Agent (PyMuPDF + Tesseract OCR)"]
         A_CASH["Cash-Flow Agent"]
         A_FRD["Fraud Agent (Txn Graph)"]
         A_RSK["Credit Risk Agent"]
         A_POL["Policy Agent (33 Rules)"]
         A_STR["Loan Structuring Agent"]
         A_CAM["CAM Agent (ReportLab PDF)"]
+        A_VV["Voice Agent (EN/TA/HI) & Video Agent"]
     end
 
     subgraph Det["Deterministic Domain Engines & Integrations"]
         FIN["Financial Engine (EMI, DSCR, FOIR, GST-Bank-ITR Reconciliation)"]
-        AA["Account Aggregator (AA) Consent & FIP Sandbox"]
-        VV["Voice (EN/TA/HI) & Consent Video Verification"]
+        AA["Account Aggregator (AA) & DigiLocker Consent Sandboxes"]
         LED["Idempotent Mock Core-Banking Ledger"]
         AUD["Immutable SHA-256 Hash-Chained Audit Trail"]
     end
@@ -68,9 +68,10 @@ flowchart TB
     SEC --> MO
     MO <--> BB
     MO --> A_DOC & A_CASH & A_FRD & A_RSK & A_POL & A_STR & A_CAM
-    A_CASH & A_FRD & A_RSK & A_POL & A_STR --> FIN
+    REST --> A_VV
+    A_CASH & A_FRD & A_FRD & A_RSK & A_POL & A_STR --> FIN
     A_CASH & A_CAM --> LLM
-    REST --> AA & VV & LED & AUD
+    REST --> AA & LED & AUD
     AA & LED & AUD & BB --> DB
     A_DOC --> FS
 ```
@@ -142,44 +143,34 @@ erDiagram
 
 ---
 
-## 5. Technology Stack
+## 5. Implemented & Verified Features (Current State)
 
-| Layer | Technology |
-|---|---|
-| **Frontend** | React 18, TypeScript, Tailwind CSS v4, Vite, Lucide Icons, i18n (`en`, `ta`, `hi`) |
-| **Backend API** | Python 3.12+, Litestar, Pydantic v2, Uvicorn, Server-Sent Events (SSE) |
-| **Agent Runtime** | Agno (`3.2+`), A2A-compatible `SharedCaseBlackboard` & `A2AMessage` contracts |
-| **LLM Runtime** | Ollama (`gpt-oss:120b` primary) + explicit logged `deterministic_rules` fallback |
-| **Database** | Supabase PostgreSQL (SQLAlchemy 2.0 async + `asyncpg` / `psycopg`), SQLite test harness |
-| **Document & PDF** | PyMuPDF (`fitz`) extraction + ReportLab CAM PDF generation |
-| **Voice & Video** | Multilingual Web Speech STT/TTS (`en-IN`, `ta-IN`, `hi-IN`) + Sarvam/Pipecat adapter + Webcam `MediaRecorder` |
-| **Testing & CI** | Pytest, `pytest-asyncio`, Litestar `AsyncTestClient`, GitHub Actions, Docker Compose |
+- **10 Dedicated Agent Modules (`src/crednexus/agents/`):** `orchestrator`, `document_agent`, `cashflow_agent`, `fraud_agent`, `credit_risk_agent`, `policy_agent`, `loan_structuring_agent`, `cam_agent`, `voice_agent`, and `video_agent`, backed by `agno 3.2.1` and typed `SharedCaseBlackboard` / `A2AMessage` contracts.
+- **Document Intelligence & OCR:** PyMuPDF PDF extraction + `pytesseract` image/scanned-PDF OCR adapter + semantic document-type keyword verification (flags mismatched/unreadable uploads as `NEEDS_REVIEW` with low confidence) + SHA-256 duplicate detection.
+- **Deterministic Financial & Policy Engines:** EMI, amortization schedule (exact zero-balance maturity), DSCR, FOIR, Current Ratio, TOL/TNW, GST-vs-Bank-vs-ITR reconciliation, interactive cash-flow stress simulator, circular round-trip fraud graph, and all **33 configurable lending policies** (`PASS` / `FAIL` / `NOT_APPLICABLE` / `DATA_MISSING`).
+- **Account Aggregator & DigiLocker Consent Sandboxes:** `/api/v1/aa/consent`, `/api/v1/aa/fetch`, and `/api/v1/aa/digilocker/fetch` with explicit consent enforcement and audit logging.
+- **Real-Time SSE & Gov/Private Policy Intelligence:** `/api/v1/aa/stream/{case_id}` for live stage-by-stage agent updates and `/api/v1/aa/policy-intelligence` combining official Indian MSME context (9.16 Cr Udyam registrations, RBI/MoSPI sources) with bank-internal rules and sector benchmarks.
+- **Explainable Evidence Graph & CAM PDF:** Interactive SVG node-edge lineage graph in the Credit Officer Desk + downloadable ReportLab CAM PDF.
+- **Voice & Video KYC:** Multilingual (`en`, `ta`, `hi`) Web Speech STT/TTS voice assistant + live webcam `MediaRecorder` video KYC upload and officer review workflow.
+- **Security & Governance:** JWT + bcrypt auth, RBAC boundaries, Indian PII masking (PAN/Aadhaar/GSTIN/phone), OWASP LLM01 prompt-injection defense, SHA-256 hash-chained audit trail, and human-gated idempotent Mock Core-Banking Ledger.
+- **Verified Test & Build Status:** `pytest -v` (**14/14 passing** across unit, security, and ASGI E2E scenarios) and `npm run build` (`tsc && vite build` passing).
 
 ---
 
-## 6. Repository Structure
+## 6. Virtusa Jatayu Stage 2 Alignment & Pending Items
 
-```text
-crednexus-stage2/
-├── apps/
-│   ├── api/                        # Litestar REST & SSE controllers, auth/RBAC dependencies
-│   └── web/                        # React + TypeScript + Tailwind enterprise portal
-├── src/crednexus/
-│   ├── modules/                    # 15 isolated business modules (financial_engine, fraud, policy, cam, ledger, etc.)
-│   ├── agents/                     # Master Orchestrator, Agno runtime, specialist A2A agents
-│   ├── infrastructure/             # Supabase/SQLAlchemy ORM, LLM router, AA sandbox, file storage, case memory
-│   └── shared/                     # Config, exceptions, JWT/RBAC, PII masker, OWASP LLM01 guard, contracts
-├── migrations/                     # Supabase SQL DDL (001), seed rules/policies (002), dataset sync (003)
-├── scripts/                        # Idempotent Supabase PostgreSQL & PostgREST dataset ingestion scripts
-├── tests/                          # Unit, security, and end-to-end ASGI integration tests
-├── docs/
-│   ├── architecture/               # System architecture documentation
-│   ├── database/                   # Dataset inventory, relationships, and data quality report
-│   └── verification/               # 8 stage-2 audit & verification reports
-├── docker/                         # API & Web Dockerfiles
-├── docker-compose.yml
-└── pyproject.toml
-```
+### Virtusa Stage 2 Requirements Status
+| Requirement | Status | Notes |
+|---|---|---|
+| Working Model (Full-Stack Live Demo) | **Implemented & Verified** | React + Litestar + Supabase (50 borrowers / 15,794 txns loaded) |
+| Documented Modular Code & Architecture Docs | **Implemented & Verified** | `docs/architecture/`, `docs/database/`, `docs/verification/` |
+| Word Architecture Document (`Sample Architecture Document.doc` template) | **Pending Manual Completion** | Fill Virtusa's `.doc` template from `docs/architecture/system_architecture.md` |
+| Final Evaluation Pitch Deck (20m pitch + 10m Q&A) | **Pending Manual Completion** | Due Dec 31, 2026 |
+
+### Pending External / Production Integrations
+1. **Ollama `gpt-oss:120b` Runtime:** Configured in `provider.py` and `agno_runtime.py`; requires a GPU/high-RAM host running `ollama run gpt-oss:120b`. Until connected, `LLMProviderRouter` executes `explicit_fallback` (`deterministic_rules`) and logs it transparently.
+2. **Live External Keys (Production Roadmap):** `SARVAM_API_KEY` (production STT/TTS), licensed RBI Account Aggregator FIP credentials, NeGD DigiLocker OAuth2 credentials, and live Core Banking System (CBS) APIs.
+3. **Demo Credential Rotation:** Seeded POC accounts (`CredNexus@2026`) must be rotated or removed before any external/public deployment.
 
 ---
 
@@ -214,7 +205,7 @@ cd crednexus-stage2\apps\web
 npm install
 npm run dev
 
-# Run Full Automated Test Suite (13/13 unit, security & E2E tests)
+# Run Full Automated Test Suite (14/14 unit, security & E2E tests)
 cd crednexus-stage2
 .\.venv\Scripts\pytest.exe -v
 ```
@@ -223,13 +214,5 @@ cd crednexus-stage2
 | Role | Email | Capabilities |
 |---|---|---|
 | **Credit Officer** | `officer@crednexus.in` | Underwriting desk, run agents, delta recalc, evidence requests, CAM PDF, approve/reject, mock ledger |
-| **Borrower** | `borrower@crednexus.in` | Loan applications, document upload, AA consent fetch, multilingual voice assistant, video KYC |
+| **Borrower** | `borrower@crednexus.in` | Loan applications, document upload, AA & DigiLocker fetch, multilingual voice assistant, video KYC |
 | **Administrator** | `admin@crednexus.in` | 33 lending policies, Gov & Private policy intelligence, agent/LLM telemetry, SHA-256 audit logs |
-
----
-
-## 8. Provenance & Governance Disclaimers
-
-- **Synthetic Data:** All borrower, transaction, GST, ITR, KYC, and bureau records in the POC dataset are synthetic (`SYN-*` / `MSME*`). Live Account Aggregator, GSTN, DigiLocker, and Core Banking integrations are represented via clearly labeled sandbox adapters.
-- **Model Execution (`gpt-oss:120b`):** When Ollama is not reachable on `OLLAMA_BASE_URL`, `LLMProviderRouter` logs an explicit `explicit_fallback` status to `agent_execution_logs` and uses deterministic rules—never silently switching models or fabricating financial calculations.
-- **Verification Reports:** Complete audit evidence is documented in [`docs/verification/`](docs/verification/).
