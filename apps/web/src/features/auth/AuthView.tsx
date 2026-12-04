@@ -24,7 +24,7 @@ const DEMO_ROLES = [
   {
     id: 'officer',
     label: 'Credit Officer',
-    hint: 'Queue, CAM & sanction',
+    hint: 'Queue & sanction',
     email: 'officer@crednexus.in',
     preview:
       'Reviews the MSME queue, inspects GST vs. bank cash flows, generates CAM PDFs, and signs off on sanctions.',
@@ -32,7 +32,7 @@ const DEMO_ROLES = [
   {
     id: 'borrower',
     label: 'MSME Borrower',
-    hint: 'Apply, docs & KYC',
+    hint: 'Apply & KYC',
     email: 'borrower@crednexus.in',
     preview:
       'Submits loan requests, uploads bank/GST/ITR files, links Account Aggregator & DigiLocker, and completes Video KYC.',
@@ -40,7 +40,7 @@ const DEMO_ROLES = [
   {
     id: 'admin',
     label: 'Policy Admin',
-    hint: 'Policies & audit log',
+    hint: 'Rules & audit',
     email: 'admin@crednexus.in',
     preview:
       'Manages lending policy thresholds, monitors model latency, and inspects the tamper-evident audit trail.',
@@ -114,91 +114,25 @@ export const AuthView: React.FC<AuthViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-stone-100 flex items-center justify-center p-0 sm:p-4 lg:p-6">
-      <div className="w-full max-w-6xl min-h-screen sm:min-h-[660px] bg-white sm:rounded-2xl sm:border sm:border-stone-200 sm:shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-        {/* Left Grounded Underwriting Context Panel */}
-        <div
-          className="hidden lg:flex lg:col-span-5 relative flex-col justify-between p-10 text-white bg-slate-950 bg-cover bg-center"
-          style={{
-            backgroundImage:
-              "linear-gradient(170deg, rgba(15,23,42,0.88) 0%, rgba(15,23,42,0.78) 55%, rgba(15,23,42,0.94) 100%), url('/assets/msme-workshop.jpg')",
-          }}
-        >
-          <div className="flex items-center gap-3">
-            <img
-              src="/assets/crednexus-mark.png"
-              alt="CredNexus"
-              className="h-10 w-10 rounded-xl object-contain p-0.5 bg-white border border-white/20"
-            />
-            <div>
-              <div className="text-sm font-semibold tracking-tight text-white">{t.appTitle}</div>
-              <div className="text-[11px] text-slate-300">MSME Credit Appraisal &amp; Operations</div>
-            </div>
-          </div>
-
-          <div className="space-y-6 my-auto py-8">
-            <div className="space-y-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-                MSME Lending Desk
-              </div>
-              <h2 className="text-fluid-display font-semibold tracking-tight text-white">
-                MSME loan appraisal, backed by verified cash flows.
-              </h2>
-              <p className="text-sm text-slate-300 leading-relaxed">
-                Review GST filings, bank statements, ITRs, Account Aggregator pulls, and DigiLocker KYC together—so credit officers can issue fast, documented decisions.
-              </p>
-            </div>
-
-            <div className="space-y-3 pt-1">
-              <div className="flex items-start gap-3 rounded-xl bg-slate-900/75 border border-white/10 p-3.5">
-                <IconFileCheck className="h-4 w-4 text-emerald-300 shrink-0 mt-0.5" stroke={1.75} />
-                <div className="text-xs leading-relaxed">
-                  <div className="font-medium text-white">Cash-Flow &amp; KYC Verification</div>
-                  <div className="text-slate-300">
-                    Upload bank or GST PDFs, fetch records via Account Aggregator or DigiLocker, and complete Video KYC in English, Tamil, or Hindi.
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-xl bg-slate-900/75 border border-white/10 p-3.5">
-                <IconUserCheck className="h-4 w-4 text-amber-200 shrink-0 mt-0.5" stroke={1.75} />
-                <div className="text-xs leading-relaxed">
-                  <div className="font-medium text-white">Human-in-the-Loop Decisions</div>
-                  <div className="text-slate-300">
-                    Automated checks compute DSCR, FOIR, and policy rules; a credit officer reviews every case and signs off.
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2.5 rounded-xl bg-slate-900/80 border border-white/10 px-3.5 py-2.5 text-xs text-slate-300">
-            <IconShieldCheck className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" stroke={1.75} />
-            <span className="leading-relaxed">
-              Every sanction, rework request, and rejection is logged with officer rationale.
-            </span>
-          </div>
-        </div>
-
-        {/* Right Authentication & Onboarding Pane */}
-        <div className="lg:col-span-7 bg-white flex flex-col justify-between p-4 sm:p-8 lg:p-12">
-          {/* Top utility bar */}
+    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-0 sm:p-5 lg:p-8">
+      <div className="w-full max-w-6xl min-h-screen sm:min-h-[660px] bg-white sm:rounded-2xl sm:border sm:border-slate-200/90 sm:shadow-lg overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+        {/* LEFT: Clean White Login & Registration Column */}
+        <div className="lg:col-span-5 bg-white flex flex-col justify-between p-5 sm:p-8 lg:p-10">
+          {/* Top Brand + Language */}
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <img
                 src="/assets/crednexus-mark.png"
                 alt="CredNexus"
-                className="h-8 w-8 rounded-lg object-contain p-0.5 bg-white border border-stone-200 lg:hidden shrink-0"
+                className="h-9 w-9 rounded-xl object-contain p-0.5 bg-white border border-slate-200 shrink-0"
               />
-              <span className="text-xs font-semibold tracking-tight text-slate-800 truncate lg:hidden">
-                {t.appTitle}
-              </span>
-              <span className="hidden lg:inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                <IconShieldCheck className="h-3.5 w-3.5 text-emerald-600" stroke={1.75} />
-                Encrypted session · Audit-logged access
-              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-bold tracking-tight text-slate-900 truncate">CredNexus</div>
+                <div className="text-[10px] font-medium text-slate-500 truncate">MSME Credit Desk</div>
+              </div>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 shrink-0">
+            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 shrink-0">
               <IconLanguage className="h-3.5 w-3.5 text-slate-500" stroke={1.75} />
               <select
                 aria-label="Select language"
@@ -206,17 +140,17 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 onChange={(e) => onLanguageChange(e.target.value as Language)}
                 className="text-xs font-medium bg-transparent text-slate-700 focus:outline-none cursor-pointer"
               >
-                <option value="en">English</option>
-                <option value="ta">தமிழ் (Tamil)</option>
-                <option value="hi">हिन्दी (Hindi)</option>
+                <option value="en">EN</option>
+                <option value="ta">தமிழ்</option>
+                <option value="hi">हिन्दी</option>
               </select>
             </div>
           </div>
 
-          {/* Centered Form */}
-          <div className="mx-auto w-full max-w-md my-auto py-6 sm:py-8">
+          {/* Center Form */}
+          <div className="my-auto py-6 sm:py-8 space-y-5">
             {/* Mode Switcher */}
-            <div className="inline-flex w-full rounded-xl bg-stone-100 p-1 mb-6 border border-stone-200/80">
+            <div className="inline-flex w-full rounded-xl bg-slate-100 p-1 border border-slate-200/70">
               <button
                 type="button"
                 onClick={() => handleModeSwitch('login')}
@@ -241,27 +175,25 @@ export const AuthView: React.FC<AuthViewProps> = ({
               </button>
             </div>
 
-            <div className="mb-5">
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-                {mode === 'login' ? 'Sign in to CredNexus' : 'Open an MSME borrower account'}
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+                {mode === 'login' ? 'Sign in to your account' : 'Create borrower account'}
               </h1>
-              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+              <p className="text-xs text-slate-500 mt-1">
                 {mode === 'login'
-                  ? 'Enter your work or borrower email to open your underwriting queue or loan application.'
-                  : 'Register with your business name and email to submit a loan request and upload GST or bank statements.'}
+                  ? 'Access your MSME loan portal or underwriting queue.'
+                  : 'Register to submit your loan request and upload GST or bank statements.'}
               </p>
             </div>
 
             {error && (
-              <div className="mb-4">
-                <AlertBanner variant="error" message={error} onDismiss={() => setError(null)} />
-              </div>
+              <AlertBanner variant="error" message={error} onDismiss={() => setError(null)} />
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === 'register' && (
                 <div>
-                  <label htmlFor="auth-fullname" className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label htmlFor="auth-fullname" className="block text-[11px] font-medium text-slate-600 mb-1">
                     {t.fullName}
                   </label>
                   <input
@@ -271,13 +203,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
                     placeholder="e.g. Sri Murugan Precision Works"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-500 transition-colors duration-150"
+                    className="w-full border-b-2 border-slate-200 bg-transparent px-1 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-700 transition-colors duration-150"
                   />
                 </div>
               )}
 
               <div>
-                <label htmlFor="auth-email" className="block text-xs font-medium text-slate-700 mb-1.5">
+                <label htmlFor="auth-email" className="block text-[11px] font-medium text-slate-600 mb-1">
                   {t.email}
                 </label>
                 <input
@@ -288,13 +220,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   placeholder="name@company.in"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-500 transition-colors duration-150"
+                  className="w-full border-b-2 border-slate-200 bg-transparent px-1 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-700 transition-colors duration-150"
                 />
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label htmlFor="auth-password" className="block text-xs font-medium text-slate-700">
+                <div className="flex items-center justify-between mb-1">
+                  <label htmlFor="auth-password" className="block text-[11px] font-medium text-slate-600">
                     {t.password}
                   </label>
                   {mode === 'register' && (
@@ -303,7 +235,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         password.length >= 8 ? 'text-emerald-700 font-medium' : 'text-slate-400'
                       }`}
                     >
-                      {password.length}/8 min chars
+                      {password.length}/8 min
                     </span>
                   )}
                 </div>
@@ -313,16 +245,16 @@ export const AuthView: React.FC<AuthViewProps> = ({
                     type={showPassword ? 'text' : 'password'}
                     required
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                    placeholder="Enter your password"
+                    placeholder="Enter password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-xl border border-stone-300 bg-white pl-3.5 pr-16 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-500 transition-colors duration-150"
+                    className="w-full border-b-2 border-slate-200 bg-transparent pl-1 pr-14 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-700 transition-colors duration-150"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="compact-chip absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-slate-500 hover:text-slate-800 hover:bg-stone-100 transition-colors duration-150 cursor-pointer"
+                    className="compact-chip absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-slate-500 hover:text-slate-900 transition-colors duration-150 cursor-pointer"
                   >
                     {showPassword ? (
                       <>
@@ -339,31 +271,29 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white hover:bg-slate-800 active:scale-[0.99] disabled:opacity-50 transition-all duration-150 cursor-pointer"
-              >
-                {loading ? (
-                  <IconLoader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <IconLock className="h-4 w-4" stroke={1.75} />
-                )}
-                {loading ? t.loading : mode === 'login' ? t.signIn : t.register}
-              </button>
+              <div className="pt-2 flex items-center justify-between gap-3">
+                <span className="text-[11px] text-slate-400">
+                  {activeDemoRole ? `Role: ${activeDemoRole.label}` : 'Encrypted session'}
+                </span>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-indigo-900 px-6 py-2.5 text-xs font-semibold tracking-wide text-white hover:bg-indigo-800 active:scale-[0.98] disabled:opacity-50 transition-all duration-150 cursor-pointer"
+                >
+                  {loading ? (
+                    <IconLoader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <IconLock className="h-3.5 w-3.5" stroke={1.75} />
+                  )}
+                  {loading ? t.loading : mode === 'login' ? t.signIn : t.register}
+                </button>
+              </div>
             </form>
 
             {isDemoEnabled && (
-              <div className="mt-6 pt-5 border-t border-stone-100 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                    Quick-Fill Workspaces
-                  </p>
-                  {activeDemoRole && (
-                    <span className="text-[11px] font-medium text-emerald-700">
-                      Ready to sign in as {activeDemoRole.label}
-                    </span>
-                  )}
+              <div className="pt-4 border-t border-slate-100 space-y-2">
+                <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                  Quick-Fill Workspaces
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {DEMO_ROLES.map((item) => {
@@ -373,23 +303,23 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         key={item.email}
                         type="button"
                         onClick={() => fillDemo(item.email)}
-                        className={`text-left rounded-xl border px-3 py-2.5 transition-all duration-150 active:scale-[0.99] cursor-pointer ${
+                        className={`text-left rounded-xl border px-2.5 py-2 transition-all duration-150 active:scale-[0.99] cursor-pointer ${
                           isSelected
-                            ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900/10'
-                            : 'border-stone-200 bg-stone-50/70 hover:bg-stone-100 hover:border-stone-300'
+                            ? 'border-indigo-800 bg-indigo-50/70 ring-1 ring-indigo-800/15'
+                            : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-xs font-semibold text-slate-900">{item.label}</span>
-                          {isSelected && <IconCheck className="h-3.5 w-3.5 text-slate-900 shrink-0" stroke={2.25} />}
+                          <span className="text-[11px] font-semibold text-slate-900">{item.label}</span>
+                          {isSelected && <IconCheck className="h-3 w-3 text-indigo-800 shrink-0" stroke={2.5} />}
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">{item.hint}</div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">{item.hint}</div>
                       </button>
                     );
                   })}
                 </div>
                 {activeDemoRole && (
-                  <p className="rounded-xl bg-stone-50 border border-stone-200/80 px-3 py-2 text-[11px] text-slate-600 leading-relaxed">
+                  <p className="rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 py-1.5 text-[11px] text-slate-600 leading-relaxed">
                     <strong className="text-slate-800">{activeDemoRole.label}:</strong> {activeDemoRole.preview}
                   </p>
                 )}
@@ -397,9 +327,70 @@ export const AuthView: React.FC<AuthViewProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-4 border-t border-stone-100">
-            <span>CredNexus MSME Underwriting · RBI &amp; Policy-Backed</span>
-            <span>Languages: EN · தமிழ் · हिन्दी</span>
+          {/* Bottom grounded note */}
+          <div className="pt-4 border-t border-slate-100 text-[11px] text-slate-400 leading-relaxed">
+            <strong className="text-slate-500">Audit-logged access:</strong> Every sanction, rework request, and rejection requires a human credit officer rationale.
+          </div>
+        </div>
+
+        {/* RIGHT: Deep Indigo / Violet Branded Welcome Panel */}
+        <div
+          className="hidden lg:flex lg:col-span-7 relative flex-col justify-between p-12 text-white overflow-hidden"
+          style={{
+            background:
+              'radial-gradient(circle at 88% 18%, rgba(217, 70, 239, 0.34) 0%, transparent 42%), radial-gradient(circle at 18% 82%, rgba(16, 185, 129, 0.22) 0%, transparent 45%), linear-gradient(135deg, #1e1b4b 0%, #312e81 52%, #172554 100%)',
+          }}
+        >
+          {/* Subtle decorative wave curves matching brand palette */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-24 -bottom-24 h-96 w-96 rounded-full border-[28px] border-cyan-400/10"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -left-16 top-16 h-72 w-72 rounded-full border-[2px] border-fuchsia-400/15"
+          />
+
+          <div className="relative z-10 flex items-center justify-between text-xs text-indigo-200/90">
+            <span>CredNexus Underwriting Platform</span>
+            <span>RBI &amp; Policy-Backed MSME Lending</span>
+          </div>
+
+          <div className="relative z-10 my-auto space-y-6 max-w-xl">
+            <div className="space-y-3">
+              <h2 className="text-4xl font-light tracking-tight text-white leading-tight">
+                Welcome to <strong className="font-bold">CredNexus</strong>
+              </h2>
+              <p className="text-sm text-indigo-100/90 leading-relaxed">
+                MSME credit appraisal backed by verified cash flows — connecting Bank Statements, GST filings, ITRs, Account Aggregator, and DigiLocker in one desk.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+              <div className="rounded-xl bg-white/10 border border-white/15 p-4 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                  <IconFileCheck className="h-4 w-4 text-emerald-300 shrink-0" stroke={1.75} />
+                  Cash-Flow &amp; KYC Verification
+                </div>
+                <p className="text-xs text-indigo-100/80 leading-relaxed">
+                  Upload PDFs, pull records via AA &amp; DigiLocker, and complete Video KYC in EN, தமிழ், or हिन्दी.
+                </p>
+              </div>
+              <div className="rounded-xl bg-white/10 border border-white/15 p-4 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                  <IconUserCheck className="h-4 w-4 text-amber-200 shrink-0" stroke={1.75} />
+                  Human-Gated Decisions
+                </div>
+                <p className="text-xs text-indigo-100/80 leading-relaxed">
+                  Deterministic DSCR, FOIR, and 33 policy checks—reviewed and signed off by a credit officer.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="relative z-10 flex items-center gap-2 text-xs text-indigo-200/85">
+            <IconShieldCheck className="h-4 w-4 text-emerald-300 shrink-0" stroke={1.75} />
+            <span>{t.humanGateNote}</span>
           </div>
         </div>
       </div>
