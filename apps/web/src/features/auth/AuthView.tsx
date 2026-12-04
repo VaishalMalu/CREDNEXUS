@@ -107,7 +107,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
             </div>
 
             <div className="space-y-3">
-              <h2 className="text-[28px] font-semibold leading-[1.2] tracking-tight text-white">
+              <h2 className="text-fluid-display font-semibold tracking-tight text-white">
                 Clarity for borrowers. Confidence for credit officers.
               </h2>
               <p className="text-sm text-slate-300 leading-relaxed">
@@ -145,7 +145,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
         </div>
 
         {/* Right Authentication & Onboarding Pane */}
-        <div className="lg:col-span-7 bg-white flex flex-col justify-between p-6 sm:p-10 lg:p-12">
+        <div className="lg:col-span-7 bg-white flex flex-col justify-between p-4 sm:p-8 lg:p-12">
           {/* Top utility bar */}
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2.5 text-slate-900">

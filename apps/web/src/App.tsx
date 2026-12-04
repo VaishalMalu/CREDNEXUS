@@ -73,23 +73,23 @@ export function App() {
   return (
     <div className="min-h-screen bg-slate-50/80 flex flex-col">
       {/* Top Navigation */}
-      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-3">
+      <header className="smart-compact-header sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-5 min-w-0 flex-1">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/assets/crednexus-mark.png"
               alt="CredNexus"
-              className="h-9 w-9 rounded-xl object-contain p-0.5 bg-white border border-slate-200 shadow-xs"
+              className="h-9 w-9 rounded-xl object-contain p-0.5 bg-white border border-slate-200 shadow-xs shrink-0"
             />
-            <div>
-              <div className="text-sm font-semibold text-slate-900 leading-tight">{t.appTitle}</div>
-              <div className="text-[11px] text-slate-500">
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-slate-900 leading-tight truncate">{t.appTitle}</div>
+              <div className="text-[11px] text-slate-500 truncate">
                 {user.full_name} · {user.role.replace('_', ' ').toUpperCase()}
               </div>
             </div>
           </div>
 
-          <nav className="flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70">
+          <nav className="flex flex-wrap items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70 max-w-full">
             {user.role !== 'borrower' && (
               <button
                 onClick={() => {
@@ -161,7 +161,7 @@ export function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-6">
+      <main className="smart-compact-main flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6">
         {selectedCaseId ? (
           <CaseWorkspaceView
             caseId={selectedCaseId}

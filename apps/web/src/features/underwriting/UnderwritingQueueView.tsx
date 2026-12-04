@@ -45,14 +45,14 @@ export const UnderwritingQueueView: React.FC<Props> = ({
   return (
     <div className="space-y-5">
       <div
-        className="rounded-xl border border-slate-200 bg-white px-6 py-4 bg-cover bg-right shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-between gap-4"
+        className="rounded-xl border border-slate-200 bg-white px-4 sm:px-6 py-3.5 sm:py-4 bg-cover bg-right shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-4"
         style={{
           backgroundImage:
             "linear-gradient(90deg, rgba(255,255,255,0.97) 55%, rgba(255,255,255,0.72) 100%), url('/assets/light-folds.jpg')",
         }}
       >
-        <div>
-          <h1 className="text-base font-semibold text-slate-900">
+        <div className="min-w-0">
+          <h1 className="text-fluid-title font-semibold text-slate-900">
             MSME Underwriting Application Queue
           </h1>
           <p className="text-xs text-slate-600 mt-0.5">
@@ -67,7 +67,7 @@ export const UnderwritingQueueView: React.FC<Props> = ({
       </div>
 
       {/* Live KPI Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3.5">
         <KpiTile
           label="Total Applications"
           value={totalCases}
@@ -137,7 +137,8 @@ export const UnderwritingQueueView: React.FC<Props> = ({
 
       {/* Queue Table */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <table className="min-w-full text-xs">
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-xs">
           <thead className="bg-slate-50/80 text-slate-500 border-b border-slate-200 uppercase tracking-wider text-[10px]">
             <tr>
               <th className="text-left py-3 px-4 font-semibold">Case ID</th>
@@ -202,7 +203,8 @@ export const UnderwritingQueueView: React.FC<Props> = ({
               ))
             )}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
     </div>
   );

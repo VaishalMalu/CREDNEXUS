@@ -28,7 +28,7 @@ export const BannerHero: React.FC<BannerHeroProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl border px-6 py-5 bg-cover bg-center shadow-xs ${
+      className={`relative overflow-hidden rounded-2xl border px-4 sm:px-6 py-4 sm:py-5 bg-cover bg-center shadow-xs ${
         isDark
           ? 'border-slate-800 bg-slate-950 text-white'
           : 'border-stone-200/90 bg-white text-slate-900'
@@ -52,7 +52,7 @@ export const BannerHero: React.FC<BannerHeroProps> = ({
             </div>
           )}
           <h1
-            className={`text-lg sm:text-xl font-semibold tracking-tight ${
+            className={`text-fluid-title font-semibold tracking-tight ${
               isDark ? 'text-white' : 'text-slate-900'
             }`}
           >

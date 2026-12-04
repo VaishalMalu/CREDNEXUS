@@ -271,7 +271,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
               Est. EMI: {formatINR(liveEmi)}/mo
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
               <label className="block text-[10px] text-slate-500 mb-0.5">Amount (INR)</label>
               <input
@@ -419,11 +419,11 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
               {busy ? 'Running...' : t.runUnderwriting}
             </button>
 
-            <div className="flex items-center border border-white/20 rounded-xl overflow-hidden bg-white">
+            <div className="flex flex-wrap sm:flex-nowrap items-center border border-white/20 rounded-xl overflow-hidden bg-white max-w-full">
               <select
                 value={deltaModule}
                 onChange={(e) => setDeltaModule(e.target.value)}
-                className="text-xs px-2.5 py-2 bg-white text-slate-800 border-r border-stone-200 focus:outline-none"
+                className="text-xs px-2.5 py-2 bg-white text-slate-800 border-b sm:border-b-0 sm:border-r border-stone-200 focus:outline-none min-w-0 flex-1"
               >
                 <option value="gst_reconciliation">GST Reconciliation</option>
                 <option value="bank_statement_analysis">Bank Statement</option>
@@ -557,7 +557,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
               title="Financial &amp; Reconciliation Metrics"
               description="Triangulated from bank statements, GSTR-3B filings, ITR, and credit bureau reports."
             >
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3.5">
                 <KpiTile label="Annualised Bank Credits" value={formatINR(fm.annualised_bank_credits_inr)} accent="emerald" />
                 <KpiTile label="GST Turnover (GSTR-3B)" value={formatINR(fm.gst_turnover_inr)} accent="indigo" />
                 <KpiTile label="ITR Gross Receipts" value={formatINR(fm.itr_gross_receipts_inr)} accent="sky" />
@@ -1029,7 +1029,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
             </button>
 
             {simResult && (
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 pt-2">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3.5 pt-2">
                 <KpiTile label="Proposed EMI" value={formatINR(simResult.proposed_emi_inr)} accent="indigo" />
                 <KpiTile
                   label="Projected DSCR"
@@ -1195,8 +1195,8 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
       {/* Slide-Over Human Decision Drawer */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40 backdrop-blur-[1px]">
-          <div className="w-full max-w-md bg-white h-full shadow-2xl border-l border-stone-200 flex flex-col">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-stone-200 bg-stone-50">
+          <div className="w-full max-w-md h-[100dvh] max-h-[100dvh] bg-white shadow-2xl border-l border-stone-200 flex flex-col">
+            <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 sm:py-4 border-b border-stone-200 bg-stone-50 shrink-0">
               <div>
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">
                   Mandatory Human Gate

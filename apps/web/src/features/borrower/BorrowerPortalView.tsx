@@ -446,20 +446,20 @@ export const BorrowerPortalView: React.FC<{
     <div className="space-y-5">
       {/* Warm MSME Hero Banner */}
       <div
-        className="rounded-xl border border-slate-200 bg-white px-6 py-4 bg-cover bg-right shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-4"
+        className="rounded-xl border border-slate-200 bg-white px-4 sm:px-6 py-3.5 sm:py-4 bg-cover bg-right shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-4"
         style={{
           backgroundImage:
             "linear-gradient(90deg, rgba(255,255,255,0.97) 58%, rgba(255,255,255,0.75) 100%), url('/assets/ribbon-flow.jpg')",
         }}
       >
-        <div className="flex items-center gap-3.5">
+        <div className="flex items-center gap-3.5 min-w-0">
           <img
             src="/assets/advisor-portrait.jpg"
             alt="CredNexus MSME Desk"
             className="h-11 w-11 rounded-full object-cover border border-slate-200 shadow-xs shrink-0"
           />
-          <div>
-            <h1 className="text-base font-semibold text-slate-900">
+          <div className="min-w-0">
+            <h1 className="text-fluid-title font-semibold text-slate-900">
               MSME Loan Application &amp; Verification
             </h1>
             <p className="text-xs text-slate-600 mt-0.5">
@@ -1078,8 +1078,8 @@ export const BorrowerPortalView: React.FC<{
               autoPlay
               muted
               playsInline
-              className={`w-full rounded-xl border border-slate-200 bg-slate-900 ${
-                cameraOn ? 'h-44' : 'hidden'
+              className={`w-full rounded-xl border border-slate-200 bg-slate-900 smart-compact-video ${
+                cameraOn ? 'h-44 sm:h-52' : 'hidden'
               }`}
             />
 
@@ -1160,12 +1160,12 @@ export const BorrowerPortalView: React.FC<{
                 e.preventDefault();
                 sendVoiceTurn(voiceMsg);
               }}
-              className="flex gap-2 text-xs"
+              className="flex flex-wrap sm:flex-nowrap gap-2 text-xs"
             >
               <button
                 type="button"
                 onClick={handleToggleMic}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 font-medium border transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 font-medium border transition-colors cursor-pointer shrink-0 ${
                   listening
                     ? 'bg-rose-600 text-white border-rose-600'
                     : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -1179,15 +1179,16 @@ export const BorrowerPortalView: React.FC<{
                 {listening ? 'Listening...' : 'Speak'}
               </button>
               <input
+                type="text"
                 value={voiceMsg}
                 onChange={(e) => setVoiceMsg(e.target.value)}
                 placeholder="Type or speak your question..."
-                className="flex-1 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                className="flex-1 min-w-[160px] border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
               />
               <button
                 type="submit"
                 disabled={!selectedCaseId || sendingVoice || !voiceMsg.trim()}
-                className="inline-flex items-center gap-1 rounded-xl bg-slate-900 text-white px-4 py-2 font-medium hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 rounded-xl bg-slate-900 text-white px-4 py-2 font-medium hover:bg-slate-800 disabled:opacity-50 cursor-pointer shrink-0"
               >
                 <IconSend className="h-3.5 w-3.5" stroke={1.75} />
                 Send

@@ -162,7 +162,7 @@ export const AdminPortalView: React.FC<{ role: string }> = ({ role }) => {
           {subTab === 'monitoring' && (
             monitoring ? (
               <div className="space-y-5">
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3.5">
                   <KpiTile
                     label="Primary LLM (Ollama)"
                     value={monitoring.llm_primary_health?.model || 'N/A'}
