@@ -89,9 +89,11 @@ export const AuthView: React.FC<AuthViewProps> = ({
           }}
         >
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-white/10 ring-1 ring-white/20 backdrop-blur-xs flex items-center justify-center">
-              <IconBuildingBank className="h-5 w-5 text-amber-200" stroke={1.75} />
-            </div>
+            <img
+              src="/assets/crednexus-mark.png"
+              alt="CredNexus"
+              className="h-10 w-10 rounded-xl object-cover bg-slate-950 ring-1 ring-white/20"
+            />
             <div>
               <div className="text-sm font-semibold tracking-tight text-white">{t.appTitle}</div>
               <div className="text-[11px] text-slate-300">{t.appSubtitle}</div>

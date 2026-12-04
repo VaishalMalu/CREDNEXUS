@@ -105,9 +105,11 @@ export function App() {
       <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs">
-              <IconBuildingBank className="h-5 w-5" stroke={1.75} />
-            </div>
+            <img
+              src="/assets/crednexus-mark.png"
+              alt="CredNexus"
+              className="h-9 w-9 rounded-xl object-cover bg-slate-950 border border-slate-200 shadow-xs"
+            />
             <div>
               <div className="text-sm font-semibold text-slate-900 leading-tight">{t.appTitle}</div>
               <div className="text-[11px] text-slate-500">{user.full_name} · {user.role.replace('_', ' ').toUpperCase()}</div>
