@@ -16,8 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from crednexus.infrastructure.database.models import (
     BorrowerORM,
     DocumentORM,
+    KycRecordORM,
     LoanApplicationORM,
     LoanProductORM,
+    UdyamRecordORM,
 )
 from crednexus.infrastructure.file_storage.local_storage import store_uploaded_bytes
 from crednexus.modules.approval_audit.application.services.audit_service import append_audit_event
@@ -148,6 +150,32 @@ class ApplicationsController(Controller):
             is_synthetic_demo=False,
         )
         db_session.add(app)
+
+        if data.udyam_number and data.udyam_number.strip():
+            db_session.add(
+                UdyamRecordORM(
+                    udyam_number=data.udyam_number.strip().upper(),
+                    borrower_id=borrower_id,
+                    enterprise_name=data.business_name.strip(),
+                    category_declared="Micro" if data.annual_turnover_ttm_inr <= 50_000_000 else "Small",
+                    turnover_declared_inr=Decimal(str(data.annual_turnover_ttm_inr)),
+                    registration_status="Pending Verification",
+                )
+            )
+        if data.pan_number and data.pan_number.strip():
+            raw_pan = data.pan_number.strip().upper()
+            masked_pan = f"{raw_pan[:2]}****{raw_pan[-2:]}" if len(raw_pan) >= 4 else "XXXXXX"
+            db_session.add(
+                KycRecordORM(
+                    borrower_id=borrower_id,
+                    pan_masked=masked_pan,
+                    kyc_mode="PORTAL_INTAKE",
+                    sanctions_screen_result="Clear",
+                    kyc_overall_status="Pending",
+                    kyc_date=date.today(),
+                )
+            )
+
         await append_audit_event(
             db_session,
             case_id=case_id,
@@ -156,7 +184,12 @@ class ApplicationsController(Controller):
             actor_id=user.user_id,
             action="APPLICATION_CREATED",
             entity_ref=case_id,
-            payload={"status": app.status, "requested_amount_inr": data.requested_amount_inr},
+            payload={
+                "status": app.status,
+                "requested_amount_inr": data.requested_amount_inr,
+                "gstin_provided": bool(data.gstin),
+                "udyam_provided": bool(data.udyam_number),
+            },
         )
         return {"case_id": case_id, "borrower_id": borrower_id, "status": app.status}
 

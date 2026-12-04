@@ -18,4 +18,7 @@ class CreateApplicationRequest(BaseModel):
     requested_amount_inr: float = Field(ge=50000, le=100000000)
     requested_tenure_months: int = Field(ge=6, le=120)
     loan_purpose: str = "Working Capital"
+    gstin: str | None = Field(default=None, max_length=15)
+    udyam_number: str | None = Field(default=None, max_length=24)
+    pan_number: str | None = Field(default=None, max_length=10)
     submit_immediately: bool = True

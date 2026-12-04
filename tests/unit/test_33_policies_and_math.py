@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
+import pytest
+
 from crednexus.modules.financial_engine.application.services.calculator import (
     calculate_emi,
     compute_case_financial_metrics,
@@ -84,6 +86,8 @@ def test_financial_metrics_missing_vs_zero_and_ratios():
 
 def test_all_33_lending_policies_from_dataset():
     pol_file = DATASET_DIR / "lending_policies.csv"
+    if not pol_file.exists():
+        pytest.skip(f"External dataset file not present in CI environment: {pol_file}")
     with pol_file.open("r", encoding="utf-8") as f:
         policies = [{**row, "is_active": True} for row in csv.DictReader(f)]
     assert len(policies) == 33

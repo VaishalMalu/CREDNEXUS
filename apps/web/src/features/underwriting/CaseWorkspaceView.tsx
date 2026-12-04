@@ -674,10 +674,50 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                     accent={(fm.bounce_count_12m ?? 0) > 0 ? 'rose' : 'emerald'}
                   />
                   <KpiTile
-                    label="Bureau Score"
-                    value={bureau?.promoter_bureau_score ?? 'Thin/Missing'}
-                    accent="indigo"
+                    label="Nayak MPBF (20% Turnover)"
+                    value={formatINR(fm.nayak_mpbf_limit_inr)}
+                    accent={
+                      fm.nayak_mpbf_limit_inr && Number(application.requested_amount_inr) <= fm.nayak_mpbf_limit_inr
+                        ? 'emerald'
+                        : 'amber'
+                    }
                   />
+                </div>
+
+                {/* Indian Banking KYB & Credit Bureau Snapshot (CIBIL, CMR, Udyam, KYC) */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-slate-900">Bureau, Udyam &amp; KYB Snapshot</span>
+                    <span className="text-[11px] text-slate-500">
+                      Constitution: <strong className="text-slate-800">{borrower.constitution || 'Proprietorship'}</strong>
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div className="rounded-lg bg-white border border-slate-200/80 p-2.5">
+                      <div className="text-[10px] text-slate-500">Promoter CIBIL</div>
+                      <div className="font-bold text-slate-900 tabular-nums mt-0.5">
+                        {bureau?.promoter_bureau_score ?? 'Thin / N/A'}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-slate-200/80 p-2.5">
+                      <div className="text-[10px] text-slate-500">Commercial CMR</div>
+                      <div className="font-bold text-slate-900 tabular-nums mt-0.5">
+                        {bureau?.commercial_cmr_rank ? `CMR-${bureau.commercial_cmr_rank}` : 'N/A'}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-slate-200/80 p-2.5">
+                      <div className="text-[10px] text-slate-500">Udyam MSME</div>
+                      <div className="font-semibold text-slate-900 truncate mt-0.5">
+                        {data.udyam ? `${data.udyam.category_declared} (${data.udyam.registration_status})` : 'Not Linked'}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-slate-200/80 p-2.5">
+                      <div className="text-[10px] text-slate-500">KYC / Sanctions</div>
+                      <div className="font-semibold text-slate-900 truncate mt-0.5">
+                        {data.kyc ? `${data.kyc.kyc_overall_status} · ${data.kyc.sanctions_screen_result}` : 'Pending'}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </SurfaceCard>

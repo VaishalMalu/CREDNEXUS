@@ -210,6 +210,7 @@ def compute_case_financial_metrics(
 
     annual_turnover = float(borrower.get("annual_turnover_ttm_inr") or annualised_bank_credits or 0)
     loan_to_turnover_pct = round(req_amt / annual_turnover, 4) if annual_turnover > 0 else None
+    nayak_mpbf_limit_inr = round(annual_turnover * 0.20, 2) if annual_turnover > 0 else None
 
     collat_val = float(borrower.get("collateral_value_inr") or 0)
     collateral_coverage = round(collat_val / req_amt, 4) if req_amt > 0 else None
@@ -241,6 +242,7 @@ def compute_case_financial_metrics(
         "bank_months_present": months_present,
         "itr_years_filed": itr_years_filed,
         "loan_to_turnover_pct": loan_to_turnover_pct,
+        "nayak_mpbf_limit_inr": nayak_mpbf_limit_inr,
         "collateral_coverage": collateral_coverage,
     }
 

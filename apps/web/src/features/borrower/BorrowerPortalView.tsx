@@ -64,6 +64,10 @@ export const BorrowerPortalView: React.FC<{
   // Application form state
   const [businessName, setBusinessName] = useState('');
   const [ownerName, setOwnerName] = useState('');
+  const [constitution, setConstitution] = useState('Proprietorship');
+  const [gstin, setGstin] = useState('');
+  const [udyamNumber, setUdyamNumber] = useState('');
+  const [panNumber, setPanNumber] = useState('');
   const [productCode, setProductCode] = useState('WORKING_CAPITAL_TERM');
   const [sector, setSector] = useState('Fabricated Metal Products');
   const [stateName, setStateName] = useState('Tamil Nadu');
@@ -199,6 +203,7 @@ export const BorrowerPortalView: React.FC<{
     try {
       const res = await api.createApplication({
         business_name: businessName,
+        constitution,
         owner_name: ownerName,
         product_code: productCode,
         sector,
@@ -208,6 +213,9 @@ export const BorrowerPortalView: React.FC<{
         requested_amount_inr: amount,
         requested_tenure_months: tenure,
         loan_purpose: loanPurpose,
+        gstin: gstin.trim() ? gstin.trim().toUpperCase() : undefined,
+        udyam_number: udyamNumber.trim() ? udyamNumber.trim().toUpperCase() : undefined,
+        pan_number: panNumber.trim() ? panNumber.trim().toUpperCase() : undefined,
         submit_immediately: true,
       });
       setFeedback(
@@ -661,6 +669,60 @@ export const BorrowerPortalView: React.FC<{
                     value={ownerName}
                     onChange={(e) => setOwnerName(e.target.value)}
                     className="w-full border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    Constitution
+                  </label>
+                  <select
+                    value={constitution}
+                    onChange={(e) => setConstitution(e.target.value)}
+                    className="w-full border border-slate-200 rounded-lg px-2.5 py-2 bg-white"
+                  >
+                    <option value="Proprietorship">Proprietorship</option>
+                    <option value="Partnership">Partnership</option>
+                    <option value="Private Limited">Private Limited</option>
+                    <option value="LLP">LLP</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    Udyam Number (Optional)
+                  </label>
+                  <input
+                    maxLength={24}
+                    placeholder="UDYAM-TN-01-0012345"
+                    value={udyamNumber}
+                    onChange={(e) => setUdyamNumber(e.target.value.toUpperCase())}
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2 font-mono text-[11px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    GSTIN (Optional)
+                  </label>
+                  <input
+                    maxLength={15}
+                    placeholder="33AABCU9603R1ZM"
+                    value={gstin}
+                    onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2 font-mono text-[11px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    Promoter PAN (Masked)
+                  </label>
+                  <input
+                    maxLength={10}
+                    placeholder="ABCDE1234F"
+                    value={panNumber}
+                    onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2 font-mono text-[11px]"
                   />
                 </div>
               </div>
