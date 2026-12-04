@@ -203,10 +203,29 @@ async def _seed_ci_fallback_cases(session: AsyncSession) -> None:
             action_on_breach="Flag",
             rule_text="DSCR >= 1.25x",
             source_type="CI",
+            effective_date="2025-04-01",
             is_active=True,
         )
     )
     await session.flush()
+
+
+def map_lending_policy(row: dict[str, str]) -> dict[str, Any]:
+    return {
+        "policy_id": row["policy_id"],
+        "category": row["category"],
+        "applies_to": row["applies_to"],
+        "parameter": row["parameter"],
+        "operator": row["operator"],
+        "threshold": row["threshold"],
+        "unit": row.get("unit") or None,
+        "severity": row["severity"],
+        "action_on_breach": row["action_on_breach"],
+        "rule_text": row["rule_text"],
+        "source_type": row["source_type"],
+        "effective_date": row.get("effective_date") or None,
+        "is_active": True,
+    }
 
 
 async def _seed_core_data(session: AsyncSession, dataset_dir: Path) -> None:
@@ -246,7 +265,7 @@ async def _seed_core_data(session: AsyncSession, dataset_dir: Path) -> None:
         session,
         LendingPolicyORM,
         dataset_dir / "lending_policies.csv",
-        lambda r: {**r, "is_active": True},
+        map_lending_policy,
     )
 
     # Load 12 sector benchmarks
