@@ -1,13 +1,10 @@
 import React, { useState } from 'react';
 import {
-  IconBookmark,
   IconCheck,
   IconEye,
   IconEyeOff,
-  IconFileText,
   IconLanguage,
   IconLoader2,
-  IconUser,
 } from '@tabler/icons-react';
 import { api, AuthUser } from '../../api';
 import { Language, TRANSLATIONS } from '../../i18n/translations';
@@ -395,48 +392,14 @@ export const AuthView: React.FC<AuthViewProps> = ({
           />
         </svg>
 
-        {/* Hero Typography & Grounded Content */}
-        <div className="relative z-10 max-w-lg space-y-6">
-          <div className="space-y-3">
-            <h1 className="text-4xl xl:text-5xl font-light tracking-tight text-white leading-[1.12]">
-              Welcome to <strong className="font-bold">CredNexus</strong>
-            </h1>
-            <p className="text-sm xl:text-base text-indigo-100/90 leading-relaxed">
-              Log in to evaluate MSME loan applications with verified GST filings, bank statements, ITRs, Account Aggregator, and DigiLocker KYC.
-            </p>
-          </div>
-
-          <div className="space-y-3 pt-2">
-            <div className="flex items-center gap-3 text-xs">
-              <span className="h-7 w-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-                <IconFileText className="h-4 w-4 text-white/90" stroke={2} />
-              </span>
-              <div>
-                <div className="font-semibold text-white">Cash-Flow &amp; KYC Verification</div>
-                <div className="text-[11px] text-indigo-100/75">Bank statements, GST, ITR, Account Aggregator &amp; DigiLocker</div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 text-xs">
-              <span className="h-7 w-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-                <IconUser className="h-4 w-4 text-white/90" stroke={2} />
-              </span>
-              <div>
-                <div className="font-semibold text-white">Human Credit Officer Gate</div>
-                <div className="text-[11px] text-indigo-100/75">Every sanction, rework, and rejection is officer-signed</div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 text-xs">
-              <span className="h-7 w-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-                <IconBookmark className="h-4 w-4 text-white/90" stroke={2} />
-              </span>
-              <div>
-                <div className="font-semibold text-white">33 Auditable Policy Rules</div>
-                <div className="text-[11px] text-indigo-100/75">Deterministic DSCR, FOIR, and compliance checks</div>
-              </div>
-            </div>
-          </div>
+        {/* Hero Typography (clean, uncluttered like reference) */}
+        <div className="relative z-10 max-w-lg space-y-3">
+          <h1 className="text-4xl xl:text-5xl font-light tracking-tight text-white leading-[1.12]">
+            Welcome to <strong className="font-bold">CredNexus</strong>
+          </h1>
+          <p className="text-sm xl:text-base text-indigo-100/90 leading-relaxed">
+            Log in to evaluate MSME loan applications with verified GST filings, bank statements, ITRs, Account Aggregator, and DigiLocker KYC.
+          </p>
         </div>
       </div>
     </div>
