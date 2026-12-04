@@ -20,7 +20,7 @@ import {
   IconVideo,
   IconX,
 } from '@tabler/icons-react';
-import { api } from '../../services/api';
+import { api } from '../../api';
 import { formatINR, Language, TRANSLATIONS } from '../../i18n/translations';
 import { EvidenceGraphView } from './EvidenceGraphView';
 import {

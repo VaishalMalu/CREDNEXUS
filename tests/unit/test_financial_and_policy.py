@@ -7,7 +7,6 @@ import pytest
 from crednexus.agents.orchestrator.master_orchestrator import MasterUnderwritingOrchestrator
 from crednexus.modules.financial_engine.application.services.calculator import (
     calculate_emi,
-    compute_case_financial_metrics,
     simulate_financial_scenario,
 )
 from crednexus.modules.fraud_investigation.application.services.fraud_detector import (

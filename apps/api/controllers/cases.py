@@ -10,7 +10,6 @@ from litestar import Controller, Request, get, post
 from litestar.datastructures import UploadFile
 from litestar.enums import RequestEncodingType
 from litestar.params import Body
-from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,8 +27,8 @@ from crednexus.modules.document_intelligence.application.services.pdf_extractor 
 from crednexus.shared.exceptions import AuthorizationError, NotFoundError
 from crednexus.shared.security.rbac import UserRole, require_roles
 
-from .middlewares.auth import get_current_user
-from .schemas.cases import CreateApplicationRequest
+from ..middlewares.auth import get_current_user
+from ..schemas.cases import CreateApplicationRequest
 
 
 class ApplicationsController(Controller):

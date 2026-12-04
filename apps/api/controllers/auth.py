@@ -5,7 +5,6 @@ from __future__ import annotations
 import uuid
 
 from litestar import Controller, Request, get, post, put
-from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,8 +13,8 @@ from crednexus.shared.exceptions import AuthenticationError, ConflictError
 from crednexus.shared.security.jwt_auth import AuthenticatedUser, create_access_token
 from crednexus.shared.security.password import hash_password, verify_password
 
-from .middlewares.auth import get_current_user
-from .schemas.auth import LanguageUpdateRequest, LoginRequest, RegisterRequest
+from ..middlewares.auth import get_current_user
+from ..schemas.auth import LanguageUpdateRequest, LoginRequest, RegisterRequest
 
 
 class AuthController(Controller):

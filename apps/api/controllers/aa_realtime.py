@@ -10,7 +10,6 @@ from pathlib import Path
 
 from litestar import Controller, Request, get, post
 from litestar.response import ServerSentEvent
-from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,9 +23,9 @@ from crednexus.infrastructure.integrations.account_aggregator import (
 from crednexus.infrastructure.integrations.digilocker import fetch_digilocker_documents
 from crednexus.shared.config import get_settings
 
-from .middlewares.auth import get_current_user
-from .routes_underwriting import _load_case_context
-from .schemas.aa import AAConsentRequest, AAFetchRequest, DigiLockerFetchRequest
+from ..middlewares.auth import get_current_user
+from ..schemas.aa import AAConsentRequest, AAFetchRequest, DigiLockerFetchRequest
+from .underwriting import _load_case_context
 
 
 class AccountAggregatorController(Controller):

@@ -19,7 +19,7 @@ import {
   IconVideoOff,
   IconVolume,
 } from '@tabler/icons-react';
-import { api } from '../../services/api';
+import { api } from '../../api';
 import { formatINR, Language, TRANSLATIONS } from '../../i18n/translations';
 import { IconBadge, StatusPill } from '../../components/ui';
 import { AlertBanner } from '../../components';

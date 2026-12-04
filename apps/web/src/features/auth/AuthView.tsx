@@ -9,7 +9,7 @@ import {
   IconShieldCheck,
   IconUserCheck,
 } from '@tabler/icons-react';
-import { api, AuthUser } from '../../services/api';
+import { api, AuthUser } from '../../api';
 import { Language, TRANSLATIONS } from '../../i18n/translations';
 import { AlertBanner } from '../../components';
 

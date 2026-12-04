@@ -6,7 +6,6 @@ import uuid
 from datetime import UTC, datetime
 
 from litestar import Controller, Request, get, post, put
-from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,8 +29,8 @@ from crednexus.modules.voice_verification.application.services.voice_service imp
 from crednexus.shared.exceptions import NotFoundError
 from crednexus.shared.security.rbac import UserRole, require_roles
 
-from .middlewares.auth import get_current_user
-from .schemas.verification import (
+from ..middlewares.auth import get_current_user
+from ..schemas.verification import (
     PolicyUpdateRequest,
     VideoCreateRequest,
     VideoReviewRequest,

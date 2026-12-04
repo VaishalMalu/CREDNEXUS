@@ -1,3 +1,3 @@
-export { CaseWorkspaceView } from '../../modules/underwriting/CaseWorkspaceView';
-export { EvidenceGraphView } from '../../modules/underwriting/EvidenceGraphView';
+export { CaseWorkspaceView } from './CaseWorkspaceView';
+export { EvidenceGraphView } from './EvidenceGraphView';
 export { UnderwritingQueueView } from './UnderwritingQueueView';

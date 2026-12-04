@@ -9,7 +9,6 @@ from crednexus.modules.financial_engine.application.services.calculator import (
     calculate_emi,
     compute_case_financial_metrics,
     generate_repayment_schedule,
-    simulate_financial_scenario,
 )
 from crednexus.modules.policy_compliance.application.services.policy_engine import evaluate_policies
 

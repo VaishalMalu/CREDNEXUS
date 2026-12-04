@@ -87,7 +87,7 @@ def render_cam_pdf(cam_payload: dict[str, Any]) -> str:
     styles = getSampleStyleSheet()
     story: list[Any] = []
 
-    story.append(Paragraph(f"<b>CREDNEXUS CREDIT APPRAISAL MEMO (CAM)</b>", styles["Title"]))
+    story.append(Paragraph("<b>CREDNEXUS CREDIT APPRAISAL MEMO (CAM)</b>", styles["Title"]))
     story.append(Paragraph(f"Case ID: {cam_payload['case_id']} | CAM ID: {cam_payload['cam_id']}", styles["Normal"]))
     story.append(Paragraph(f"AI Recommendation: <b>{cam_payload['ai_recommendation']}</b>", styles["Heading3"]))
     story.append(Spacer(1, 10))

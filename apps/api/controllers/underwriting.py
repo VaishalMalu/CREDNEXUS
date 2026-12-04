@@ -8,7 +8,6 @@ from pathlib import Path
 
 from litestar import Controller, Request, get, post
 from litestar.response import File
-from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -50,8 +49,8 @@ from crednexus.modules.mock_ledger.application.services.ledger_service import (
 from crednexus.shared.exceptions import AuthorizationError, NotFoundError
 from crednexus.shared.security.rbac import UserRole, require_roles
 
-from .middlewares.auth import get_current_user
-from .schemas.underwriting import (
+from ..middlewares.auth import get_current_user
+from ..schemas.underwriting import (
     EvidenceGapRequest,
     OfficerDecisionRequest,
     RunUnderwritingRequest,
@@ -237,7 +236,7 @@ class UnderwritingController(Controller):
             "cam": _orm_to_dict(cam) if cam else None,
             "agent_runs": [_orm_to_dict(r) for r in runs],
             "approvals": [_orm_to_dict(a) for a in approvals],
-            "ledger_entries": [_orm_to_dict(l) for l in ledger],
+            "ledger_entries": [_orm_to_dict(entry) for entry in ledger],
             "audit_trail": [_orm_to_dict(a) for a in audit],
             "evidence_graph": graph,
             "similar_historical_cases": [s.__dict__ for s in similar_cases],

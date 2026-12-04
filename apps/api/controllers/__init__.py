@@ -1,10 +1,10 @@
 """API Controllers Layer — thin HTTP adapters delegating to domain modules."""
 
-from ..routes_aa_realtime import AccountAggregatorController
-from ..routes_auth import AuthController
-from ..routes_cases import ApplicationsController, DocumentsController
-from ..routes_underwriting import UnderwritingController
-from ..routes_verification_admin import AdminController, VideoController, VoiceController
+from .aa_realtime import AccountAggregatorController
+from .auth import AuthController
+from .cases import ApplicationsController, DocumentsController
+from .underwriting import UnderwritingController
+from .verification_admin import AdminController, VideoController, VoiceController
 
 __all__ = [
     "AccountAggregatorController",

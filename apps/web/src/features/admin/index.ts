@@ -1,1 +1,1 @@
-export { AdminPortalView } from '../../modules/admin/AdminPortalView';
+export { AdminPortalView } from './AdminPortalView';

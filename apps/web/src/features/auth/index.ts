@@ -1,1 +1,1 @@
-export { AuthView } from '../../modules/auth/AuthView';
+export { AuthView } from './AuthView';

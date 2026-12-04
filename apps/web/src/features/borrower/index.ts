@@ -1,1 +1,1 @@
-export { BorrowerPortalView } from '../../modules/borrower/BorrowerPortalView';
+export { BorrowerPortalView } from './BorrowerPortalView';

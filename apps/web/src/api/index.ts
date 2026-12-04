@@ -1,3 +1,2 @@
-import { api } from '../services/api';
-export { api };
-export type { AuthUser } from '../@types';
+export { api } from './client';
+export type { AuthUser } from './client';
