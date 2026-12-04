@@ -444,26 +444,25 @@ export const BorrowerPortalView: React.FC<{
 
   return (
     <div className="space-y-5">
-      {/* Warm MSME Hero Banner */}
+      {/* Branded MSME Hero Banner */}
       <div
-        className="rounded-xl border border-slate-200 bg-white px-4 sm:px-6 py-3.5 sm:py-4 bg-cover bg-right shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-4"
+        className="rounded-2xl border border-indigo-950/10 px-5 sm:px-6 py-4 sm:py-5 text-white shadow-xs flex flex-wrap items-center justify-between gap-4"
         style={{
-          backgroundImage:
-            "linear-gradient(90deg, rgba(255,255,255,0.97) 58%, rgba(255,255,255,0.75) 100%), url('/assets/ribbon-flow.jpg')",
+          background: 'linear-gradient(135deg, #271a5c 0%, #3b2878 55%, #221c56 100%)',
         }}
       >
         <div className="flex items-center gap-3.5 min-w-0">
           <img
             src="/assets/advisor-portrait.jpg"
             alt="CredNexus MSME Desk"
-            className="h-11 w-11 rounded-full object-cover border border-slate-200 shadow-xs shrink-0"
+            className="h-11 w-11 rounded-full object-cover border-2 border-white/25 shadow-xs shrink-0"
           />
           <div className="min-w-0">
-            <h1 className="text-fluid-title font-semibold text-slate-900">
+            <h1 className="text-fluid-title font-semibold text-white tracking-tight">
               MSME Loan Application &amp; Verification
             </h1>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Follow the 3 simple steps below — apply in 2 minutes, share statements securely, and track your sanction status.
+            <p className="text-xs text-indigo-100/85 mt-0.5 leading-relaxed">
+              Submit your loan request, upload GST or bank statements, and complete Video KYC.
             </p>
           </div>
         </div>
@@ -471,9 +470,9 @@ export const BorrowerPortalView: React.FC<{
         <button
           type="button"
           onClick={() => setStep('apply')}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 text-white px-3.5 py-2 text-xs font-medium hover:bg-slate-800 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-full bg-white text-[#3b2878] px-4 py-2 text-xs font-semibold hover:bg-indigo-50 active:scale-[0.98] transition-all duration-150 cursor-pointer shrink-0"
         >
-          <IconPlus className="h-3.5 w-3.5" stroke={2} />
+          <IconPlus className="h-3.5 w-3.5" stroke={2.25} />
           New Loan Application
         </button>
       </div>
@@ -502,8 +501,11 @@ export const BorrowerPortalView: React.FC<{
 
             {activeCase && (
               <div className="text-xs text-slate-600 tabular-nums">
-                Stage: <strong className="text-slate-900">{activeCase.current_stage || 'DOCUMENT_INTAKE'}</strong> ·{' '}
-                Docs uploaded: <strong className="text-slate-900">{uploadedDocs.length}</strong>
+                Stage:{' '}
+                <strong className="text-slate-900 capitalize">
+                  {(activeCase.current_stage || 'DOCUMENT_INTAKE').replace(/_/g, ' ').toLowerCase()}
+                </strong>{' '}
+                · Docs uploaded: <strong className="text-slate-900">{uploadedDocs.length}</strong>
               </div>
             )}
           </div>
@@ -517,9 +519,9 @@ export const BorrowerPortalView: React.FC<{
                   key={s.id}
                   type="button"
                   onClick={() => setStep(s.id)}
-                  className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-all cursor-pointer ${
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-all duration-150 active:scale-[0.99] cursor-pointer ${
                     isCurrent
-                      ? 'border-slate-900 bg-slate-900 text-white shadow-xs'
+                      ? 'border-[#3b2878] bg-[#3b2878] text-white shadow-xs'
                       : s.done
                         ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950 hover:bg-emerald-50'
                         : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
@@ -529,7 +531,7 @@ export const BorrowerPortalView: React.FC<{
                     <span
                       className={`h-6 w-6 rounded-full text-[11px] font-semibold flex items-center justify-center shrink-0 ${
                         isCurrent
-                          ? 'bg-white text-slate-900'
+                          ? 'bg-white text-[#3b2878]'
                           : s.done
                             ? 'bg-emerald-600 text-white'
                             : 'bg-slate-200 text-slate-700'
@@ -740,7 +742,7 @@ export const BorrowerPortalView: React.FC<{
               <button
                 type="submit"
                 disabled={submittingApp}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 text-white py-2.5 font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#3b2878] text-white py-2.5 font-semibold hover:bg-[#4c1d95] active:scale-[0.99] disabled:opacity-50 transition-all duration-150 cursor-pointer"
               >
                 {submittingApp && <IconLoader2 className="h-4 w-4 animate-spin" />}
                 {submittingApp ? 'Submitting Application...' : 'Submit & Continue to Documents'}
@@ -801,7 +803,7 @@ export const BorrowerPortalView: React.FC<{
             <div>
               <h2 className="text-sm font-semibold text-slate-900">Required Document Checklist</h2>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Click any item below to upload it, or use Instant Fetch on the right.
+                Select a document type to upload, or use Instant Fetch for Account Aggregator and DigiLocker.
               </p>
             </div>
 
@@ -814,9 +816,9 @@ export const BorrowerPortalView: React.FC<{
                     key={item.type}
                     type="button"
                     onClick={() => setDocType(item.type)}
-                    className={`w-full flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                    className={`w-full flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all duration-150 cursor-pointer ${
                       isSelected
-                        ? 'border-slate-900 bg-slate-50'
+                        ? 'border-[#3b2878] bg-[#3b2878]/[0.04] ring-1 ring-[#3b2878]/15'
                         : 'border-slate-200 hover:bg-slate-50/70'
                     }`}
                   >
@@ -825,13 +827,19 @@ export const BorrowerPortalView: React.FC<{
                       <div className="text-[11px] text-slate-500">{item.hint}</div>
                     </div>
                     {isUploaded ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 shrink-0">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 shrink-0">
                         <IconCircleCheck className="h-3 w-3" stroke={2} />
                         Uploaded
                       </span>
                     ) : (
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 shrink-0">
-                        Select
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold shrink-0 ${
+                          isSelected
+                            ? 'bg-[#3b2878] text-white'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {isSelected ? 'Selected' : 'Select'}
                       </span>
                     )}
                   </button>
@@ -956,7 +964,7 @@ export const BorrowerPortalView: React.FC<{
               <button
                 type="submit"
                 disabled={!file || !selectedCaseId || uploadingDoc}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 text-white py-2.5 font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-[#3b2878] text-white py-2.5 font-semibold hover:bg-[#4c1d95] active:scale-[0.99] disabled:opacity-50 transition-all duration-150 cursor-pointer"
               >
                 {uploadingDoc ? (
                   <IconLoader2 className="h-4 w-4 animate-spin" />
@@ -1038,7 +1046,7 @@ export const BorrowerPortalView: React.FC<{
                 type="button"
                 onClick={handleStartVideoSession}
                 disabled={!selectedCaseId || creatingVideo || !videoConsent}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 text-white px-3.5 py-2 text-xs font-medium disabled:opacity-50 hover:bg-slate-800 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#3b2878] text-white px-4 py-2 text-xs font-semibold disabled:opacity-50 hover:bg-[#4c1d95] active:scale-[0.98] transition-all duration-150 cursor-pointer"
               >
                 {creatingVideo && <IconLoader2 className="h-3.5 w-3.5 animate-spin" />}
                 1. Start Video Session
@@ -1188,7 +1196,7 @@ export const BorrowerPortalView: React.FC<{
               <button
                 type="submit"
                 disabled={!selectedCaseId || sendingVoice || !voiceMsg.trim()}
-                className="inline-flex items-center justify-center gap-1 rounded-xl bg-slate-900 text-white px-4 py-2 font-medium hover:bg-slate-800 disabled:opacity-50 cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-1 rounded-full bg-[#3b2878] text-white px-5 py-2 font-semibold hover:bg-[#4c1d95] active:scale-[0.98] disabled:opacity-50 transition-all duration-150 cursor-pointer shrink-0"
               >
                 <IconSend className="h-3.5 w-3.5" stroke={1.75} />
                 Send

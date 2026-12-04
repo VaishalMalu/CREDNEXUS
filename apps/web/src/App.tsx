@@ -112,55 +112,55 @@ export function App() {
             </button>
           </div>
 
-          {/* Segmented Navigation (full-width single row on mobile, inline on desktop) */}
-          <nav className="w-full lg:w-auto lg:order-2 flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70 overflow-x-auto no-scrollbar">
-            {user.role !== 'borrower' && (
+          {/* Segmented Navigation (only shown when user has multiple sections) */}
+          {user.role !== 'borrower' && (
+            <nav className="w-full lg:w-auto lg:order-2 flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70 overflow-x-auto no-scrollbar">
               <button
                 onClick={() => {
                   setSection('queue');
                   setSelectedCaseId(null);
                 }}
-                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 flex-1 lg:flex-initial ${
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 flex-1 lg:flex-initial ${
                   section === 'queue'
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-white text-[#3b2878] font-semibold shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <IconLayoutGrid className="h-3.5 w-3.5 shrink-0" stroke={1.75} />
                 <span>{t.queue} ({totalCases})</span>
               </button>
-            )}
-            <button
-              onClick={() => {
-                setSection('borrower');
-                setSelectedCaseId(null);
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 flex-1 lg:flex-initial ${
-                section === 'borrower'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <IconUserCheck className="h-3.5 w-3.5 shrink-0" stroke={1.75} />
-              <span>Borrower Portal</span>
-            </button>
-            {(user.role === 'admin' || user.role === 'credit_officer') && (
               <button
                 onClick={() => {
-                  setSection('admin');
+                  setSection('borrower');
                   setSelectedCaseId(null);
                 }}
-                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 flex-1 lg:flex-initial ${
-                  section === 'admin'
-                    ? 'bg-white text-slate-900 shadow-xs'
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 flex-1 lg:flex-initial ${
+                  section === 'borrower'
+                    ? 'bg-white text-[#3b2878] font-semibold shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <IconActivityHeartbeat className="h-3.5 w-3.5 shrink-0" stroke={1.75} />
-                <span>{t.monitoring}</span>
+                <IconUserCheck className="h-3.5 w-3.5 shrink-0" stroke={1.75} />
+                <span>Borrower Portal</span>
               </button>
-            )}
-          </nav>
+              {(user.role === 'admin' || user.role === 'credit_officer') && (
+                <button
+                  onClick={() => {
+                    setSection('admin');
+                    setSelectedCaseId(null);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 flex-1 lg:flex-initial ${
+                    section === 'admin'
+                      ? 'bg-white text-[#3b2878] font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <IconActivityHeartbeat className="h-3.5 w-3.5 shrink-0" stroke={1.75} />
+                  <span>{t.monitoring}</span>
+                </button>
+              )}
+            </nav>
+          )}
         </div>
       </header>
 
