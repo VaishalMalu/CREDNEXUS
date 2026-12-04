@@ -85,7 +85,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           className="hidden lg:flex lg:col-span-5 relative flex-col justify-between p-10 text-white bg-slate-950 bg-cover bg-center"
           style={{
             backgroundImage:
-              "linear-gradient(165deg, rgba(15,23,42,0.92) 0%, rgba(15,23,42,0.78) 55%, rgba(30,41,59,0.88) 100%), url('/assets/hero-spiral.jpg')",
+              "linear-gradient(165deg, rgba(15,23,42,0.82) 0%, rgba(15,23,42,0.68) 55%, rgba(15,23,42,0.90) 100%), url('/assets/msme-workshop.jpg')",
           }}
         >
           <div className="flex items-center gap-3">

@@ -246,13 +246,22 @@ export const BorrowerPortalView: React.FC<{
   return (
     <div className="space-y-5">
       <div
-        className="rounded-xl border border-slate-200 bg-white px-6 py-5 bg-cover bg-right shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-        style={{ backgroundImage: "linear-gradient(90deg, rgba(255,255,255,0.97) 58%, rgba(255,255,255,0.72) 100%), url('/assets/ribbon-flow.jpg')" }}
+        className="rounded-xl border border-slate-200 bg-white px-6 py-4 bg-cover bg-right shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-4"
+        style={{ backgroundImage: "linear-gradient(90deg, rgba(255,255,255,0.97) 58%, rgba(255,255,255,0.75) 100%), url('/assets/ribbon-flow.jpg')" }}
       >
-        <h1 className="text-base font-semibold text-slate-900">MSME Borrower Onboarding & Verification Portal</h1>
-        <p className="text-xs text-slate-600 mt-0.5">
-          Submit loan applications, upload statements or pull verified records via Account Aggregator & DigiLocker, and complete Voice or Video KYC.
-        </p>
+        <div className="flex items-center gap-3.5">
+          <img
+            src="/assets/advisor-portrait.jpg"
+            alt="CredNexus MSME Desk"
+            className="h-11 w-11 rounded-full object-cover border border-slate-200 shadow-xs shrink-0"
+          />
+          <div>
+            <h1 className="text-base font-semibold text-slate-900">MSME Borrower Onboarding & Verification Portal</h1>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Submit loan applications, upload statements or pull verified records via Account Aggregator & DigiLocker, and complete Voice or Video KYC.
+            </p>
+          </div>
+        </div>
       </div>
 
       {error && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">{error}</div>}

@@ -185,13 +185,20 @@ export function App() {
         ) : (
           <div className="space-y-5">
             <div
-              className="rounded-xl border border-slate-200 bg-white px-6 py-5 bg-cover bg-right shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-              style={{ backgroundImage: "linear-gradient(90deg, rgba(255,255,255,0.97) 55%, rgba(255,255,255,0.68) 100%), url('/assets/light-folds.jpg')" }}
+              className="rounded-xl border border-slate-200 bg-white px-6 py-4 bg-cover bg-right shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-between gap-4"
+              style={{ backgroundImage: "linear-gradient(90deg, rgba(255,255,255,0.97) 55%, rgba(255,255,255,0.72) 100%), url('/assets/light-folds.jpg')" }}
             >
-              <h1 className="text-base font-semibold text-slate-900">MSME Underwriting Application Queue</h1>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Inspect borrower financials, run multi-agent investigations, and issue evidence-backed credit decisions.
-              </p>
+              <div>
+                <h1 className="text-base font-semibold text-slate-900">MSME Underwriting Application Queue</h1>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Inspect borrower financials, run multi-agent investigations, and issue evidence-backed credit decisions.
+                </p>
+              </div>
+              <img
+                src="/assets/credit-officer-desk.jpg"
+                alt="Credit Officer Underwriting Desk"
+                className="hidden sm:block h-14 w-24 rounded-lg object-cover border border-slate-200 shadow-xs shrink-0"
+              />
             </div>
 
             {/* Live KPI Summary Strip */}
