@@ -444,74 +444,108 @@ export const BorrowerPortalView: React.FC<{
 
   return (
     <div className="space-y-5">
-      {/* Branded MSME Hero Banner */}
+      {/* Branded MSME Summary & Progress Card (Reference-inspired Indigo Card) */}
       <div
-        className="rounded-2xl border border-indigo-950/10 px-5 sm:px-6 py-4 sm:py-5 text-white shadow-xs flex flex-wrap items-center justify-between gap-4"
+        className="rounded-2xl border border-indigo-950/15 px-5 sm:px-6 py-5 text-white shadow-sm space-y-5"
         style={{
-          background: 'linear-gradient(135deg, #271a5c 0%, #3b2878 55%, #221c56 100%)',
+          background: 'linear-gradient(135deg, #271a5c 0%, #3b2878 55%, #4c1d95 100%)',
         }}
       >
-        <div className="flex items-center gap-3.5 min-w-0">
-          <img
-            src="/assets/advisor-portrait.jpg"
-            alt="CredNexus MSME Desk"
-            className="h-11 w-11 rounded-full object-cover border-2 border-white/25 shadow-xs shrink-0"
-          />
-          <div className="min-w-0">
-            <h1 className="text-fluid-title font-semibold text-white tracking-tight">
-              MSME Loan Application &amp; Verification
-            </h1>
-            <p className="text-xs text-indigo-100/85 mt-0.5 leading-relaxed">
-              Submit your loan request, upload GST or bank statements, and complete Video KYC.
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <img
+              src="/assets/advisor-portrait.jpg"
+              alt="CredNexus MSME Desk"
+              className="h-11 w-11 rounded-full object-cover border-2 border-white/25 shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-indigo-200 uppercase tracking-wider">
+                {activeCase ? `${activeCase.case_id} · ${activeCase.business_name}` : 'CredNexus MSME Desk'}
+              </div>
+              <div className="text-2xl sm:text-3xl font-bold tracking-tight text-white tabular-nums mt-0.5">
+                {activeCase ? formatINR(activeCase.requested_amount_inr) : 'MSME Loan Portal'}
+              </div>
+            </div>
           </div>
-        </div>
 
-        <button
-          type="button"
-          onClick={() => setStep('apply')}
-          className="inline-flex items-center gap-1.5 rounded-full bg-white text-[#3b2878] px-4 py-2 text-xs font-semibold hover:bg-indigo-50 active:scale-[0.98] transition-all duration-150 cursor-pointer shrink-0"
-        >
-          <IconPlus className="h-3.5 w-3.5" stroke={2.25} />
-          New Loan Application
-        </button>
-      </div>
-
-      {/* Active Case Switcher + Progress Tracker */}
-      {cases.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Active Application
-              </span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {cases.length > 0 && (
               <select
+                aria-label="Select active application"
                 value={selectedCaseId}
                 onChange={(e) => setSelectedCaseId(e.target.value)}
-                className="text-xs font-medium border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 text-slate-900"
+                className="text-xs font-medium rounded-full border border-white/25 bg-white/10 text-white px-3.5 py-2 focus:outline-none cursor-pointer [&>option]:text-slate-900"
               >
                 {cases.map((c) => (
                   <option key={c.case_id} value={c.case_id}>
-                    {c.case_id} — {c.business_name} ({formatINR(c.requested_amount_inr)})
+                    {c.case_id} — {c.business_name}
                   </option>
                 ))}
               </select>
-              {activeCase && <StatusPill label={activeCase.status} />}
-            </div>
-
-            {activeCase && (
-              <div className="text-xs text-slate-600 tabular-nums">
-                Stage:{' '}
-                <strong className="text-slate-900 capitalize">
-                  {(activeCase.current_stage || 'DOCUMENT_INTAKE').replace(/_/g, ' ').toLowerCase()}
-                </strong>{' '}
-                · Docs uploaded: <strong className="text-slate-900">{uploadedDocs.length}</strong>
-              </div>
             )}
+            <button
+              type="button"
+              onClick={() => setStep('apply')}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white text-[#3b2878] px-4 py-2 text-xs font-semibold hover:bg-indigo-50 active:scale-[0.98] transition-all duration-150 cursor-pointer shrink-0"
+            >
+              <IconPlus className="h-3.5 w-3.5" stroke={2.25} />
+              New Loan Request
+            </button>
+          </div>
+        </div>
+
+        {/* 4-Stage Line Progress Bar (Apply -> Docs & KYC -> Review -> Approval) */}
+        <div className="pt-1">
+          <div className="grid grid-cols-4 gap-2 text-[11px]">
+            {[
+              { label: 'Apply', done: Boolean(activeCase) },
+              { label: 'Docs & KYC', done: uploadedDocs.length > 0 || hasVideoKyc },
+              {
+                label: 'Review',
+                done:
+                  activeCase?.status === 'READY_FOR_REVIEW' ||
+                  activeCase?.status === 'APPROVED' ||
+                  activeCase?.status === 'REJECTED',
+              },
+              { label: 'Approval', done: activeCase?.status === 'APPROVED' },
+            ].map((stage, idx) => (
+              <div key={stage.label} className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full shrink-0 ${
+                      stage.done ? 'bg-emerald-400 ring-4 ring-emerald-400/20' : 'bg-white/30'
+                    }`}
+                  />
+                  {idx < 3 && <div className={`h-0.5 flex-1 rounded-full ${stage.done ? 'bg-emerald-400/70' : 'bg-white/20'}`} />}
+                </div>
+                <div className={`font-medium ${stage.done ? 'text-white' : 'text-indigo-200/75'}`}>
+                  {stage.label}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Step Navigation Pills */}
+      {cases.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2">
+              {activeCase && <StatusPill label={activeCase.status} />}
+              <span className="text-slate-500">
+                Stage:{' '}
+                <strong className="text-slate-800 capitalize">
+                  {(activeCase?.current_stage || 'DOCUMENT_INTAKE').replace(/_/g, ' ').toLowerCase()}
+                </strong>
+              </span>
+            </div>
+            <span className="text-slate-500 tabular-nums">
+              Docs uploaded: <strong className="text-slate-900">{uploadedDocs.length}</strong>
+            </span>
           </div>
 
-          {/* Step Navigation Pills */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {journeySteps.map((s) => {
               const isCurrent = step === s.id;
               return (
@@ -685,46 +719,73 @@ export const BorrowerPortalView: React.FC<{
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    Annual Turnover ({formatINR(turnover)})
-                  </label>
-                  <input
-                    type="number"
-                    min={100000}
-                    step={50000}
-                    value={turnover}
-                    onChange={(e) => setTurnover(Number(e.target.value))}
-                    className="w-full border border-slate-200 rounded-lg px-3 py-2 tabular-nums"
-                  />
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-medium text-slate-600">Requested Loan Amount</div>
+                    <div className="text-xl font-bold text-slate-900 tabular-nums">{formatINR(amount)}</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      aria-label="Decrease loan amount"
+                      onClick={() => setAmount((prev) => Math.max(50000, prev - 100000))}
+                      className="compact-chip h-9 w-9 rounded-xl border border-slate-200 bg-white text-base font-semibold text-slate-700 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      min={50000}
+                      step={25000}
+                      value={amount}
+                      onChange={(e) => setAmount(Number(e.target.value))}
+                      className="w-28 border border-slate-200 bg-white rounded-xl px-2.5 py-1.5 text-xs text-center font-semibold tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Increase loan amount"
+                      onClick={() => setAmount((prev) => Math.min(50000000, prev + 100000))}
+                      className="compact-chip h-9 w-9 rounded-xl border border-slate-200 bg-white text-base font-semibold text-slate-700 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    Requested Loan ({formatINR(amount)})
-                  </label>
-                  <input
-                    type="number"
-                    min={50000}
-                    step={25000}
-                    value={amount}
-                    onChange={(e) => setAmount(Number(e.target.value))}
-                    className="w-full border border-slate-200 rounded-lg px-3 py-2 tabular-nums"
-                  />
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+                  <span className="text-[11px] font-medium text-slate-600">Repayment Tenure</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[12, 24, 36, 48, 60].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setTenure(m)}
+                        className={`compact-chip rounded-full px-3 py-1 text-[11px] font-semibold transition-all duration-150 cursor-pointer ${
+                          tenure === m
+                            ? 'bg-[#3b2878] text-white'
+                            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {m}m
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    Tenure (Months)
-                  </label>
-                  <input
-                    type="number"
-                    min={6}
-                    max={120}
-                    value={tenure}
-                    onChange={(e) => setTenure(Number(e.target.value))}
-                    className="w-full border border-slate-200 rounded-lg px-3 py-2 tabular-nums"
-                  />
-                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                  Annual Turnover ({formatINR(turnover)})
+                </label>
+                <input
+                  type="number"
+                  min={100000}
+                  step={50000}
+                  value={turnover}
+                  onChange={(e) => setTurnover(Number(e.target.value))}
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2 tabular-nums"
+                />
               </div>
 
               <div>
@@ -750,45 +811,78 @@ export const BorrowerPortalView: React.FC<{
             </form>
           </div>
 
-          {/* Live EMI Preview Card */}
-          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] h-fit">
-            <div className="flex items-center gap-2.5">
-              <IconBadge tone="emerald">
-                <IconSparkles className="h-4 w-4" stroke={1.75} />
-              </IconBadge>
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">Indicative Loan Estimate</h3>
-                <p className="text-[11px] text-slate-500">Updates live as you adjust amount or tenure</p>
+          {/* Live EMI Preview & Recommended Facilities */}
+          <div className="lg:col-span-4 space-y-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <div className="flex items-center gap-2.5">
+                <IconBadge tone="emerald">
+                  <IconSparkles className="h-4 w-4" stroke={1.75} />
+                </IconBadge>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">Indicative Loan Estimate</h3>
+                  <p className="text-[11px] text-slate-500">Updates live as you adjust amount or tenure</p>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
+                <div>
+                  <div className="text-[11px] text-slate-500">Estimated Monthly EMI</div>
+                  <div className="text-2xl font-bold text-[#3b2878] tabular-nums mt-0.5">
+                    {formatINR(Math.round(estimatedEmi))}
+                    <span className="text-xs font-normal text-slate-500"> / mo</span>
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-slate-200/80 grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <div className="text-[10px] text-slate-500">Base Rate</div>
+                    <div className="font-semibold text-slate-800 tabular-nums">{illustrativeRate}% p.a.</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-slate-500">Tenure</div>
+                    <div className="font-semibold text-slate-800 tabular-nums">{tenure} months</div>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
-              <div>
-                <div className="text-[11px] text-slate-500">Estimated Monthly EMI</div>
-                <div className="text-2xl font-semibold text-slate-900 tabular-nums mt-0.5">
-                  {formatINR(Math.round(estimatedEmi))}
-                  <span className="text-xs font-normal text-slate-500"> / mo</span>
+            {products.length > 0 && (
+              <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+                <div className="text-xs font-semibold text-slate-900">Recommended MSME Facilities</div>
+                <div className="space-y-2">
+                  {products.map((p) => {
+                    const isPicked = p.product_code === productCode;
+                    return (
+                      <div
+                        key={p.product_code}
+                        className={`rounded-xl border p-3 text-xs transition-all duration-150 ${
+                          isPicked
+                            ? 'border-[#3b2878] bg-[#3b2878]/[0.04]'
+                            : 'border-slate-200 bg-slate-50/60'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 truncate">{p.product_name}</div>
+                            <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                              From {p.base_interest_rate_pct}% p.a. · Up to {formatINR(p.max_amount_inr)}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setProductCode(p.product_code)}
+                            className={`compact-chip shrink-0 rounded-full px-3 py-1 text-[10px] font-semibold transition-colors cursor-pointer ${
+                              isPicked
+                                ? 'bg-[#3b2878] text-white'
+                                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            {isPicked ? 'Selected' : 'Select'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
-              <div className="pt-2 border-t border-slate-200/80 grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <div className="text-[10px] text-slate-500">Base Rate</div>
-                  <div className="font-semibold text-slate-800 tabular-nums">{illustrativeRate}% p.a.</div>
-                </div>
-                <div>
-                  <div className="text-[10px] text-slate-500">Tenure</div>
-                  <div className="font-semibold text-slate-800 tabular-nums">{tenure} months</div>
-                </div>
-              </div>
-            </div>
-
-            {selectedProduct && (
-              <div className="text-[11px] text-slate-600 leading-relaxed space-y-1">
-                <div className="font-semibold text-slate-800">{selectedProduct.product_name}</div>
-                <p>{selectedProduct.description}</p>
-                <p className="text-emerald-700 font-medium">
-                  Collateral-free up to {formatINR(selectedProduct.collateral_free_limit_inr)}
-                </p>
               </div>
             )}
           </div>
