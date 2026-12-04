@@ -33,6 +33,49 @@ class LLMProviderRouter:
 
     async def check_primary_health(self) -> dict[str, Any]:
         settings = get_settings()
+        if settings.llm_primary_provider == "openai_compatible":
+            base_url = settings.openai_compatible_base_url.rstrip("/")
+            if not base_url or not settings.openai_compatible_api_key:
+                return {
+                    "provider": "openai_compatible",
+                    "model": settings.llm_primary_model,
+                    "available": False,
+                    "reason": "OPENAI_COMPATIBLE_BASE_URL or OPENAI_COMPATIBLE_API_KEY missing",
+                }
+            start = time.perf_counter()
+            try:
+                async with httpx.AsyncClient(timeout=8.0) as client:
+                    resp = await client.get(
+                        f"{base_url}/models",
+                        headers={"Authorization": f"Bearer {settings.openai_compatible_api_key}"},
+                    )
+                    latency_ms = int((time.perf_counter() - start) * 1000)
+                    if resp.status_code != 200:
+                        return {
+                            "provider": "openai_compatible",
+                            "model": settings.llm_primary_model,
+                            "available": False,
+                            "latency_ms": latency_ms,
+                            "reason": f"HTTP {resp.status_code}",
+                        }
+                    models = [m.get("id", "") for m in resp.json().get("data", [])]
+                    model_loaded = any(settings.llm_primary_model == m for m in models) or bool(models)
+                    return {
+                        "provider": "openai_compatible",
+                        "model": settings.llm_primary_model,
+                        "available": model_loaded,
+                        "installed_models": models[:15],
+                        "latency_ms": latency_ms,
+                        "reason": None if model_loaded else f"{settings.llm_primary_model} not listed",
+                    }
+            except Exception as exc:
+                return {
+                    "provider": "openai_compatible",
+                    "model": settings.llm_primary_model,
+                    "available": False,
+                    "reason": str(exc),
+                }
+
         if settings.llm_primary_provider != "ollama":
             return {
                 "provider": settings.llm_primary_provider,
@@ -86,7 +129,50 @@ class LLMProviderRouter:
         safe_prompt = mask_pii(scan_untrusted_text(user_prompt).sanitized_text)
         tokens_in = max(1, len(safe_prompt.split()))
 
-        if settings.llm_primary_provider == "ollama":
+        if settings.llm_primary_provider == "openai_compatible":
+            base_url = settings.openai_compatible_base_url.rstrip("/")
+            if base_url and settings.openai_compatible_api_key:
+                start = time.perf_counter()
+                try:
+                    async with httpx.AsyncClient(timeout=float(settings.llm_timeout_seconds)) as client:
+                        resp = await client.post(
+                            f"{base_url}/chat/completions",
+                            headers={
+                                "Authorization": f"Bearer {settings.openai_compatible_api_key}",
+                                "Content-Type": "application/json",
+                            },
+                            json={
+                                "model": settings.llm_primary_model,
+                                "messages": [
+                                    {"role": "system", "content": system_prompt},
+                                    {"role": "user", "content": safe_prompt},
+                                ],
+                                "temperature": 0.1,
+                            },
+                        )
+                        if resp.status_code == 200:
+                            data = resp.json()
+                            choices = data.get("choices") or []
+                            text = str(
+                                (choices[0].get("message") or {}).get("content", "") if choices else ""
+                            ).strip()
+                            usage = data.get("usage") or {}
+                            if text:
+                                return LLMResponse(
+                                    content=text,
+                                    provider="openai_compatible",
+                                    model=settings.llm_primary_model,
+                                    fallback_level="primary",
+                                    latency_ms=int((time.perf_counter() - start) * 1000),
+                                    tokens_in=int(usage.get("prompt_tokens", tokens_in)),
+                                    tokens_out=int(usage.get("completion_tokens", len(text.split()))),
+                                )
+                        reason = f"OpenAI-compatible API returned HTTP {resp.status_code}: falling back to {settings.llm_fallback_provider}"
+                except Exception as exc:
+                    reason = f"OpenAI-compatible API unavailable ({type(exc).__name__}): falling back to {settings.llm_fallback_provider}"
+            else:
+                reason = f"OPENAI_COMPATIBLE_BASE_URL or API key missing: falling back to {settings.llm_fallback_provider}"
+        elif settings.llm_primary_provider == "ollama":
             start = time.perf_counter()
             try:
                 async with httpx.AsyncClient(timeout=float(settings.llm_timeout_seconds)) as client:
