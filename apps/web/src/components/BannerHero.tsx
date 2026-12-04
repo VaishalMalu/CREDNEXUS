@@ -5,7 +5,7 @@ export interface BannerHeroProps {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   imageSrc: string;
-  variant?: 'light' | 'dark';
+  variant?: 'light' | 'dark' | 'brand';
   rightSlot?: React.ReactNode;
   topSlot?: React.ReactNode;
   className?: string;
@@ -21,17 +21,22 @@ export const BannerHero: React.FC<BannerHeroProps> = ({
   topSlot,
   className = '',
 }) => {
-  const isDark = variant === 'dark';
-  const overlay = isDark
-    ? 'linear-gradient(100deg, rgba(15,23,42,0.95) 45%, rgba(15,23,42,0.82) 78%, rgba(15,23,42,0.68) 100%)'
-    : 'linear-gradient(100deg, rgba(255,255,255,0.97) 44%, rgba(250,250,249,0.88) 74%, rgba(245,245,244,0.58) 100%)';
+  const isDark = variant === 'dark' || variant === 'brand';
+  const overlay =
+    variant === 'brand'
+      ? 'linear-gradient(135deg, rgba(39,26,92,0.92) 0%, rgba(59,40,120,0.84) 55%, rgba(76,29,149,0.78) 100%)'
+      : variant === 'dark'
+        ? 'linear-gradient(100deg, rgba(15,23,42,0.95) 45%, rgba(15,23,42,0.82) 78%, rgba(15,23,42,0.68) 100%)'
+        : 'linear-gradient(100deg, rgba(255,255,255,0.97) 44%, rgba(250,250,249,0.88) 74%, rgba(245,245,244,0.58) 100%)';
 
   return (
     <div
       className={`relative overflow-hidden rounded-2xl border px-4 sm:px-6 py-4 sm:py-5 bg-cover bg-center shadow-xs ${
-        isDark
-          ? 'border-slate-800 bg-slate-950 text-white'
-          : 'border-stone-200/90 bg-white text-slate-900'
+        variant === 'brand'
+          ? 'border-indigo-950/20 bg-[#3b2878] text-white'
+          : isDark
+            ? 'border-slate-800 bg-slate-950 text-white'
+            : 'border-stone-200/90 bg-white text-slate-900'
       } ${className}`}
       style={{
         backgroundImage: `${overlay}, url('${imageSrc}')`,

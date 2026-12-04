@@ -44,26 +44,41 @@ export const UnderwritingQueueView: React.FC<Props> = ({
 
   return (
     <div className="space-y-5">
+      {/* Branded Underwriting Queue Hero with credit-officer-desk.jpg */}
       <div
-        className="rounded-xl border border-slate-200 bg-white px-4 sm:px-6 py-3.5 sm:py-4 bg-cover bg-right shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-4"
+        className="rounded-2xl border border-indigo-950/15 px-5 sm:px-6 py-5 text-white bg-cover bg-center shadow-sm flex flex-wrap items-center justify-between gap-4"
         style={{
           backgroundImage:
-            "linear-gradient(90deg, rgba(255,255,255,0.97) 55%, rgba(255,255,255,0.72) 100%), url('/assets/light-folds.jpg')",
+            "linear-gradient(135deg, rgba(39,26,92,0.93) 0%, rgba(59,40,120,0.86) 58%, rgba(76,29,149,0.78) 100%), url('/assets/credit-officer-desk.jpg')",
         }}
       >
-        <div className="min-w-0">
-          <h1 className="text-fluid-title font-semibold text-slate-900">
-            MSME Underwriting Application Queue
-          </h1>
-          <p className="text-xs text-slate-600 mt-0.5">
-            Inspect borrower financials, run multi-agent investigations, and issue evidence-backed credit decisions.
-          </p>
+        <div className="flex items-center gap-3.5 min-w-0">
+          <img
+            src="/assets/credit-officer-desk.jpg"
+            alt="Credit Officer Underwriting Desk"
+            className="h-12 w-12 rounded-full object-cover border-2 border-white/25 shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="text-[11px] font-medium text-indigo-200 uppercase tracking-wider">
+              Credit Officer Underwriting Desk
+            </div>
+            <h1 className="text-fluid-title font-semibold text-white tracking-tight mt-0.5">
+              MSME Application Queue ({totalCases.toLocaleString('en-IN')})
+            </h1>
+            <p className="text-xs text-indigo-100/85 mt-0.5">
+              Inspect borrower cash flows, run underwriting checks, and record officer-signed decisions.
+            </p>
+          </div>
         </div>
-        <img
-          src="/assets/credit-officer-desk.jpg"
-          alt="Credit Officer Underwriting Desk"
-          className="hidden sm:block h-14 w-24 rounded-lg object-cover border border-slate-200 shadow-xs shrink-0"
-        />
+
+        <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
+          <span className="rounded-full bg-white/15 border border-white/20 px-3.5 py-1.5 text-white font-medium tabular-nums">
+            Pending Review: <strong>{readyCount}</strong>
+          </span>
+          <span className="rounded-full bg-white text-[#3b2878] px-3.5 py-1.5 font-semibold tabular-nums">
+            Page Vol: {formatINR(totalRequestedVolume)}
+          </span>
+        </div>
       </div>
 
       {/* Live KPI Summary Strip */}
@@ -73,41 +88,41 @@ export const UnderwritingQueueView: React.FC<Props> = ({
           value={totalCases}
           hint="Active & historical MSME cases"
           tone="indigo"
-          icon={<IconLayoutGrid className="h-4 w-4" stroke={1.75} />}
+          icon={<IconLayoutGrid className="h-4 w-4" stroke={2} />}
         />
         <KpiTile
           label="Pending Officer Review"
           value={readyCount}
           hint="Submitted or ready for decision"
           tone="amber"
-          icon={<IconClockHour4 className="h-4 w-4" stroke={1.75} />}
+          icon={<IconClockHour4 className="h-4 w-4" stroke={2} />}
         />
         <KpiTile
           label="Approved Sanctions"
           value={approvedCount}
           hint="Human-approved cases in view"
           tone="emerald"
-          icon={<IconCircleCheck className="h-4 w-4" stroke={1.75} />}
+          icon={<IconCircleCheck className="h-4 w-4" stroke={2} />}
         />
         <KpiTile
           label="Requested Volume (Page)"
           value={formatINR(totalRequestedVolume)}
           hint="Sum of visible loan requests"
           tone="blue"
-          icon={<IconCurrencyRupee className="h-4 w-4" stroke={1.75} />}
+          icon={<IconCurrencyRupee className="h-4 w-4" stroke={2} />}
         />
       </div>
 
       {/* Search & Quick Filter Pills */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[220px] max-w-sm">
-          <IconSearch className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" stroke={1.75} />
+          <IconSearch className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" stroke={2} />
           <input
             type="text"
             placeholder="Search business name, case ID, or borrower ID..."
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+            className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#3b2878]/15 focus:border-[#3b2878]"
           />
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -123,9 +138,9 @@ export const UnderwritingQueueView: React.FC<Props> = ({
               key={opt.value || 'ALL'}
               type="button"
               onClick={() => onStatusFilterChange(opt.value)}
-              className={`rounded-full px-3 py-1.5 text-[11px] font-medium border transition-colors cursor-pointer ${
+              className={`compact-chip rounded-full px-3.5 py-1.5 text-[11px] font-medium border transition-all duration-150 cursor-pointer ${
                 statusFilter === opt.value
-                  ? 'bg-slate-900 text-white border-slate-900'
+                  ? 'bg-[#3b2878] text-white border-[#3b2878]'
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
             >
@@ -193,7 +208,7 @@ export const UnderwritingQueueView: React.FC<Props> = ({
                         e.stopPropagation();
                         onSelectCase(c.case_id);
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-slate-900 text-white px-3 py-1.5 text-[11px] font-medium hover:bg-slate-800 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-full bg-[#3b2878] text-white px-3.5 py-1.5 text-[11px] font-semibold hover:bg-[#4c1d95] active:scale-[0.98] transition-all duration-150 cursor-pointer"
                     >
                       Open Desk
                       <IconArrowRight className="h-3 w-3" stroke={2} />

@@ -76,77 +76,78 @@ export const AdminPortalView: React.FC<{ role: string }> = ({ role }) => {
 
   return (
     <div className="space-y-5">
-      {/* Governance Hero Banner with light-spheres.jpg */}
+      {/* Branded Governance Hero Banner with light-spheres.jpg */}
       <BannerHero
+        variant="brand"
         imageSrc="/assets/light-spheres.jpg"
         badge={
           <>
-            <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
             Admin &amp; Governance Console
           </>
         }
         title="Governance, Policy &amp; Agent Telemetry Console"
-        subtitle={`Monitor Agno agent latency, manage ${policies.length} lending policies, inspect Government & RBI benchmarks, and verify SHA-256 audit logs.`}
+        subtitle={`Monitor agent latency, manage ${policies.length} lending policies, inspect Government & RBI benchmarks, and verify SHA-256 audit logs.`}
         rightSlot={
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="rounded-xl bg-white/95 border border-stone-200 px-3.5 py-2 text-slate-700 shadow-xs tabular-nums">
-              Active Policies: <strong className="text-slate-900">{activePolicyCount}/{policies.length}</strong>
+            <div className="rounded-full bg-white/15 border border-white/20 px-3.5 py-1.5 text-white tabular-nums">
+              Active Policies: <strong>{activePolicyCount}/{policies.length}</strong>
             </div>
-            <div className="rounded-xl bg-white/95 border border-stone-200 px-3.5 py-2 text-slate-700 shadow-xs tabular-nums">
-              Audit Entries: <strong className="text-slate-900">{auditLogs.length}</strong>
+            <div className="rounded-full bg-white text-[#3b2878] px-3.5 py-1.5 font-semibold tabular-nums">
+              Audit Entries: {auditLogs.length}
             </div>
           </div>
         }
       />
 
       {/* Unified Sub-navigation Tabs */}
-      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-stone-200/90 bg-white p-1.5 shadow-xs">
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xs">
         <button
           type="button"
           onClick={() => setSubTab('monitoring')}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-all cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-all duration-150 cursor-pointer ${
             subTab === 'monitoring'
-              ? 'bg-slate-900 text-white shadow-xs'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-stone-100'
+              ? 'bg-[#3b2878] text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
           }`}
         >
-          <IconActivityHeartbeat className="h-3.5 w-3.5" stroke={1.75} />
+          <IconActivityHeartbeat className="h-3.5 w-3.5" stroke={2} />
           Agent &amp; LLM Telemetry
         </button>
         <button
           type="button"
           onClick={() => setSubTab('policies')}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-all cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-all duration-150 cursor-pointer ${
             subTab === 'policies'
-              ? 'bg-slate-900 text-white shadow-xs'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-stone-100'
+              ? 'bg-[#3b2878] text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
           }`}
         >
-          <IconAdjustmentsHorizontal className="h-3.5 w-3.5" stroke={1.75} />
+          <IconAdjustmentsHorizontal className="h-3.5 w-3.5" stroke={2} />
           Lending Policies ({policies.length})
         </button>
         <button
           type="button"
           onClick={() => setSubTab('intel')}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-all cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-all duration-150 cursor-pointer ${
             subTab === 'intel'
-              ? 'bg-slate-900 text-white shadow-xs'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-stone-100'
+              ? 'bg-[#3b2878] text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
           }`}
         >
-          <IconWorld className="h-3.5 w-3.5" stroke={1.75} />
+          <IconWorld className="h-3.5 w-3.5" stroke={2} />
           Gov &amp; Private Policy Intel
         </button>
         <button
           type="button"
           onClick={() => setSubTab('audit')}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-all cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-all duration-150 cursor-pointer ${
             subTab === 'audit'
-              ? 'bg-slate-900 text-white shadow-xs'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-stone-100'
+              ? 'bg-[#3b2878] text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
           }`}
         >
-          <IconShieldLock className="h-3.5 w-3.5" stroke={1.75} />
+          <IconShieldLock className="h-3.5 w-3.5" stroke={2} />
           Audit Hash Chain
         </button>
       </div>
