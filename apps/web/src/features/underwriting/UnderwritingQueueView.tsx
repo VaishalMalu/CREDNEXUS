@@ -1,18 +1,25 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  IconArrowDownRight,
   IconArrowRight,
-  IconCircleCheck,
-  IconClockHour4,
-  IconCurrencyRupee,
-  IconLayoutGrid,
+  IconArrowUpRight,
+  IconCalendarEvent,
+  IconCheck,
+  IconChevronDown,
+  IconDownload,
+  IconEdit,
+  IconMenu2,
+  IconRefresh,
   IconSearch,
+  IconX,
 } from '@tabler/icons-react';
 import { formatINR, Language, TRANSLATIONS } from '../../i18n/translations';
-import { KpiTile, StatusPill } from '../../components/ui';
+import { StatusPill } from '../../components/ui';
 import type { LoanApplicationSummary } from '../../@types';
 
 interface Props {
   language: Language;
+  userName?: string;
   cases: LoanApplicationSummary[];
   totalCases: number;
   search: string;
@@ -20,10 +27,14 @@ interface Props {
   statusFilter: string;
   onStatusFilterChange: (value: string) => void;
   onSelectCase: (caseId: string) => void;
+  onOpenTelemetry?: () => void;
 }
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export const UnderwritingQueueView: React.FC<Props> = ({
   language,
+  userName = 'Credit Officer',
   cases,
   totalCases,
   search,
@@ -31,194 +42,467 @@ export const UnderwritingQueueView: React.FC<Props> = ({
   statusFilter,
   onStatusFilterChange,
   onSelectCase,
+  onOpenTelemetry,
 }) => {
   const t = TRANSLATIONS[language];
+  const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number | null>(null);
+
   const readyCount = cases.filter(
     (c) => c.status === 'READY_FOR_REVIEW' || c.status === 'SUBMITTED'
   ).length;
   const approvedCount = cases.filter((c) => c.status === 'APPROVED').length;
+  const rejectedCount = cases.filter((c) => c.status === 'REJECTED').length;
   const totalRequestedVolume = cases.reduce(
     (acc, c) => acc + Number(c.requested_amount_inr || 0),
     0
   );
 
+  // Group visible cases by application month & top sectors for real stacked bar chart
+  const monthlySeries = useMemo(() => {
+    const buckets = Array.from({ length: 12 }, (_, mIdx) => ({
+      month: MONTH_NAMES[mIdx],
+      total: 0,
+      count: 0,
+      bySector: {} as Record<string, number>,
+    }));
+    cases.forEach((c) => {
+      const d = c.application_date ? new Date(c.application_date) : null;
+      const mIdx = d && !Number.isNaN(d.getTime()) ? d.getMonth() : 0;
+      const amt = Number(c.requested_amount_inr || 0);
+      const sec = c.sector || 'Manufacturing';
+      buckets[mIdx].total += amt;
+      buckets[mIdx].count += 1;
+      buckets[mIdx].bySector[sec] = (buckets[mIdx].bySector[sec] || 0) + amt;
+    });
+    const nonEmpty = buckets.filter((b) => b.total > 0);
+    return nonEmpty.length > 0 ? buckets.slice(0, 9) : buckets.slice(0, 9);
+  }, [cases]);
+
+  const maxMonthTotal = Math.max(...monthlySeries.map((b) => b.total), 1);
+  const defaultActiveIdx = useMemo(() => {
+    let best = 0;
+    monthlySeries.forEach((b, i) => {
+      if (b.total > monthlySeries[best].total) best = i;
+    });
+    return best;
+  }, [monthlySeries]);
+  const activeIdx = hoveredMonthIdx ?? defaultActiveIdx;
+  const activeBar = monthlySeries[activeIdx];
+
+  const handleExportCsv = () => {
+    const headers = ['case_id', 'business_name', 'sector', 'state', 'requested_amount_inr', 'status', 'application_date'];
+    const rows = cases.map((c) =>
+      [
+        c.case_id,
+        `"${(c.business_name || '').replace(/"/g, '""')}"`,
+        `"${(c.sector || '').replace(/"/g, '""')}"`,
+        `"${(c.state || '').replace(/"/g, '""')}"`,
+        c.requested_amount_inr,
+        c.status,
+        c.application_date || '',
+      ].join(',')
+    );
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'crednexus_applications.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const featuredCases = cases.slice(0, 3);
+  const activityFeed = cases.slice(0, 5);
+
   return (
     <div className="space-y-5">
-      {/* Branded Underwriting Queue Hero with credit-officer-desk.jpg */}
-      <div
-        className="rounded-2xl border border-indigo-950/15 px-5 sm:px-6 py-5 text-white bg-cover bg-center shadow-sm flex flex-wrap items-center justify-between gap-4"
-        style={{
-          backgroundImage:
-            "linear-gradient(135deg, rgba(39,26,92,0.93) 0%, rgba(59,40,120,0.86) 58%, rgba(76,29,149,0.78) 100%), url('/assets/credit-officer-desk.jpg')",
-        }}
-      >
-        <div className="flex items-center gap-3.5 min-w-0">
-          <img
-            src="/assets/credit-officer-desk.jpg"
-            alt="Credit Officer Underwriting Desk"
-            className="h-12 w-12 rounded-full object-cover border-2 border-white/25 shrink-0"
-          />
-          <div className="min-w-0">
-            <div className="text-[11px] font-medium text-indigo-200 uppercase tracking-wider">
-              Credit Officer Underwriting Desk
+      {/* Clean Light Overview Top Bar */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl px-4 sm:px-6 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
+          <span className="h-8 w-8 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-600 shrink-0">
+            <IconMenu2 className="h-4 w-4" stroke={2} />
+          </span>
+          <h1 className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight">
+            Overview
+          </h1>
+          <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200/80 px-3 py-1 text-xs font-medium text-amber-950 truncate max-w-[220px]">
+            <span className="truncate">{userName}</span>
+            <IconChevronDown className="h-3.5 w-3.5 text-amber-700 shrink-0" stroke={2} />
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white px-4 py-2 text-xs font-semibold transition-all duration-150 shadow-xs cursor-pointer"
+        >
+          <IconDownload className="h-3.5 w-3.5" stroke={2} />
+          Export
+        </button>
+      </div>
+
+      {/* Main Grid: Performance + In-Process Cards (Left 8 cols) & Activity Feed (Right 4 cols) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <div className="xl:col-span-8 space-y-5">
+          {/* Performance Card */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-slate-900">Performance</h2>
+              <div className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 px-3 py-1 text-[11px] font-medium text-emerald-800">
+                <span>Dataset ({totalCases.toLocaleString('en-IN')})</span>
+                <IconChevronDown className="h-3.5 w-3.5 text-emerald-700" stroke={2} />
+              </div>
             </div>
-            <h1 className="text-fluid-title font-semibold text-white tracking-tight mt-0.5">
-              MSME Application Queue ({totalCases.toLocaleString('en-IN')})
-            </h1>
-            <p className="text-xs text-indigo-100/85 mt-0.5">
-              Inspect borrower cash flows, run underwriting checks, and record officer-signed decisions.
-            </p>
+
+            {/* 4 KPI Metric Cards */}
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
+              <div className="rounded-xl border border-emerald-200/90 bg-emerald-50/35 p-3.5 space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500 font-medium">Requested (Page)</span>
+                  <span className="text-emerald-700 font-semibold">Live</span>
+                </div>
+                <div className="flex items-end justify-between gap-2">
+                  <span className="text-lg font-bold text-slate-900 tabular-nums">
+                    {formatINR(totalRequestedVolume)}
+                  </span>
+                  <IconArrowUpRight className="h-4 w-4 text-emerald-600 shrink-0" stroke={2} />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500 font-medium">Applications (#)</span>
+                  <span className="text-emerald-700 font-semibold">100%</span>
+                </div>
+                <div className="flex items-end justify-between gap-2">
+                  <span className="text-lg font-bold text-slate-900 tabular-nums">
+                    {totalCases.toLocaleString('en-IN')}
+                  </span>
+                  <IconArrowUpRight className="h-4 w-4 text-emerald-600 shrink-0" stroke={2} />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500 font-medium">Pending Review (#)</span>
+                  <span className="text-amber-700 font-semibold">Queue</span>
+                </div>
+                <div className="flex items-end justify-between gap-2">
+                  <span className="text-lg font-bold text-slate-900 tabular-nums">{readyCount}</span>
+                  <IconArrowUpRight className="h-4 w-4 text-emerald-600 shrink-0" stroke={2} />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500 font-medium">Approved / Rejected</span>
+                  <span className="text-rose-600 font-semibold tabular-nums">-{rejectedCount}</span>
+                </div>
+                <div className="flex items-end justify-between gap-2">
+                  <span className="text-lg font-bold text-slate-900 tabular-nums">{approvedCount}</span>
+                  <IconArrowDownRight className="h-4 w-4 text-rose-500 shrink-0" stroke={2} />
+                </div>
+              </div>
+            </div>
+
+            {/* Monthly Stacked Bar Chart */}
+            <div className="relative pt-8 pb-1">
+              {/* Floating Active Bar Breakdown Tooltip */}
+              {activeBar && activeBar.total > 0 && (
+                <div className="mb-4 rounded-xl border border-slate-200 bg-white/95 shadow-sm px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px]">
+                  <div className="font-semibold text-slate-900">
+                    {activeBar.month} Volume:{' '}
+                    <span className="text-emerald-700 tabular-nums">{formatINR(activeBar.total)}</span>{' '}
+                    <span className="text-slate-400 font-normal">({activeBar.count} cases)</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {Object.entries(activeBar.bySector)
+                      .sort((a, b) => b[1] - a[1])
+                      .slice(0, 3)
+                      .map(([sec, val], sIdx) => (
+                        <span key={sec} className="inline-flex items-center gap-1.5 text-slate-600 tabular-nums">
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              sIdx === 0 ? 'bg-emerald-600' : sIdx === 1 ? 'bg-emerald-400' : 'bg-emerald-200'
+                            }`}
+                          />
+                          <span className="truncate max-w-[110px]">{sec}:</span>
+                          <strong className="text-slate-900">{formatINR(val)}</strong>
+                        </span>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-9 gap-2 sm:gap-3 items-end h-44 border-b border-slate-100 pb-2">
+                {monthlySeries.map((b, idx) => {
+                  const pct = b.total > 0 ? Math.max(14, Math.round((b.total / maxMonthTotal) * 100)) : 8;
+                  const isActive = idx === activeIdx;
+                  return (
+                    <button
+                      key={b.month}
+                      type="button"
+                      onMouseEnter={() => setHoveredMonthIdx(idx)}
+                      onClick={() => setHoveredMonthIdx(idx)}
+                      className="compact-chip flex flex-col items-center justify-end h-full group cursor-pointer focus:outline-none"
+                    >
+                      {isActive && b.total > 0 && (
+                        <span className="text-[10px] font-semibold text-emerald-700 tabular-nums mb-1 hidden sm:inline">
+                          {formatINR(b.total)}
+                        </span>
+                      )}
+                      <div
+                        style={{ height: `${pct}%` }}
+                        className={`w-full max-w-[34px] rounded-t-lg overflow-hidden flex flex-col justify-end transition-all duration-200 ${
+                          isActive ? 'ring-2 ring-emerald-500/30' : 'opacity-85 group-hover:opacity-100'
+                        }`}
+                      >
+                        <div className={`h-1/4 ${isActive ? 'bg-emerald-600' : 'bg-slate-400/70'}`} />
+                        <div className={`h-1/4 ${isActive ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                        <div className={`h-1/4 ${isActive ? 'bg-emerald-400' : 'bg-slate-200'}`} />
+                        <div className={`h-1/4 ${isActive ? 'bg-emerald-200' : 'bg-slate-100'}`} />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-9 gap-2 sm:gap-3 pt-2 text-center text-[11px] text-slate-400 font-medium">
+                {monthlySeries.map((b, idx) => (
+                  <span key={b.month} className={idx === activeIdx ? 'text-emerald-700 font-semibold' : ''}>
+                    {b.month}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* In-Process Applications Row */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-sm font-semibold text-slate-900">In-Process Applications</h2>
+              <span className="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 tabular-nums">
+                {readyCount} Active
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              {featuredCases.map((c) => {
+                const isApproved = c.status === 'APPROVED';
+                const isRejected = c.status === 'REJECTED';
+                return (
+                  <button
+                    key={c.case_id}
+                    type="button"
+                    onClick={() => onSelectCase(c.case_id)}
+                    className={`text-left rounded-2xl border bg-white p-4 space-y-3 transition-all duration-150 hover:shadow-sm active:scale-[0.99] cursor-pointer ${
+                      isApproved || c.status === 'READY_FOR_REVIEW'
+                        ? 'border-emerald-200/90 hover:border-emerald-400'
+                        : isRejected
+                          ? 'border-rose-200/90 hover:border-rose-300'
+                          : 'border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      {/* 3-segment mini progress bars */}
+                      <div className="flex items-center gap-1">
+                        <span className={`h-1 w-4 rounded-full ${isRejected ? 'bg-rose-500' : 'bg-emerald-500'}`} />
+                        <span className={`h-1 w-4 rounded-full ${isRejected ? 'bg-slate-200' : 'bg-amber-400'}`} />
+                        <span className={`h-1 w-4 rounded-full ${isApproved ? 'bg-emerald-500' : 'bg-sky-400'}`} />
+                      </div>
+                      <StatusPill label={c.status} />
+                    </div>
+
+                    <div>
+                      <div className="text-sm font-semibold text-slate-900 truncate">{c.business_name}</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                        #{c.case_id} · {c.application_date || c.sector}
+                      </div>
+                    </div>
+
+                    <div className="text-base font-bold text-slate-900 tabular-nums">
+                      {formatINR(c.requested_amount_inr)}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
-          <span className="rounded-full bg-white/15 border border-white/20 px-3.5 py-1.5 text-white font-medium tabular-nums">
-            Pending Review: <strong>{readyCount}</strong>
-          </span>
-          <span className="rounded-full bg-white text-[#3b2878] px-3.5 py-1.5 font-semibold tabular-nums">
-            Page Vol: {formatINR(totalRequestedVolume)}
-          </span>
-        </div>
-      </div>
-
-      {/* Live KPI Summary Strip */}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3.5">
-        <KpiTile
-          label="Total Applications"
-          value={totalCases}
-          hint="Active & historical MSME cases"
-          tone="indigo"
-          icon={<IconLayoutGrid className="h-4 w-4" stroke={2} />}
-        />
-        <KpiTile
-          label="Pending Officer Review"
-          value={readyCount}
-          hint="Submitted or ready for decision"
-          tone="amber"
-          icon={<IconClockHour4 className="h-4 w-4" stroke={2} />}
-        />
-        <KpiTile
-          label="Approved Sanctions"
-          value={approvedCount}
-          hint="Human-approved cases in view"
-          tone="emerald"
-          icon={<IconCircleCheck className="h-4 w-4" stroke={2} />}
-        />
-        <KpiTile
-          label="Requested Volume (Page)"
-          value={formatINR(totalRequestedVolume)}
-          hint="Sum of visible loan requests"
-          tone="blue"
-          icon={<IconCurrencyRupee className="h-4 w-4" stroke={2} />}
-        />
-      </div>
-
-      {/* Search & Quick Filter Pills */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-[220px] max-w-sm">
-          <IconSearch className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" stroke={2} />
-          <input
-            type="text"
-            placeholder="Search business name, case ID, or borrower ID..."
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#3b2878]/15 focus:border-[#3b2878]"
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { value: '', label: 'All' },
-            { value: 'SUBMITTED', label: 'Submitted' },
-            { value: 'READY_FOR_REVIEW', label: 'Ready' },
-            { value: 'EVIDENCE_REQUESTED', label: 'Evidence Needed' },
-            { value: 'APPROVED', label: 'Approved' },
-            { value: 'REJECTED', label: 'Rejected' },
-          ].map((opt) => (
-            <button
-              key={opt.value || 'ALL'}
-              type="button"
-              onClick={() => onStatusFilterChange(opt.value)}
-              className={`compact-chip rounded-full px-3.5 py-1.5 text-[11px] font-medium border transition-all duration-150 cursor-pointer ${
-                statusFilter === opt.value
-                  ? 'bg-[#3b2878] text-white border-[#3b2878]'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Queue Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-xs">
-          <thead className="bg-slate-50/80 text-slate-500 border-b border-slate-200 uppercase tracking-wider text-[10px]">
-            <tr>
-              <th className="text-left py-3 px-4 font-semibold">Case ID</th>
-              <th className="text-left py-3 px-4 font-semibold">MSME Business</th>
-              <th className="text-left py-3 px-4 font-semibold">Sector</th>
-              <th className="text-left py-3 px-4 font-semibold">Stage</th>
-              <th className="text-right py-3 px-4 font-semibold">Requested</th>
-              <th className="text-left py-3 px-4 font-semibold">Status</th>
-              <th className="text-right py-3 px-4 font-semibold">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {cases.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="py-10 text-center text-slate-500">
-                  {t.noRecords}
-                </td>
-              </tr>
-            ) : (
-              cases.map((c) => (
-                <tr
-                  key={c.case_id}
-                  onClick={() => onSelectCase(c.case_id)}
-                  className="hover:bg-slate-50/90 transition-colors cursor-pointer"
-                >
-                  <td className="py-3 px-4 font-mono font-medium text-slate-700">
-                    <div>{c.case_id}</div>
-                    {(c.rework_loop_count ?? 0) > 0 && (
-                      <span className="inline-block mt-0.5 rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-sans text-amber-800">
-                        Loop #{c.rework_loop_count}
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="font-semibold text-slate-900">{c.business_name}</div>
-                    <div className="text-[11px] text-slate-500">{c.state}</div>
-                  </td>
-                  <td className="py-3 px-4 text-slate-600">{c.sector}</td>
-                  <td className="py-3 px-4 text-slate-600 font-mono text-[11px]">
-                    {c.current_stage || '—'}
-                  </td>
-                  <td className="py-3 px-4 text-right tabular-nums font-semibold text-slate-900">
-                    {formatINR(c.requested_amount_inr)}
-                  </td>
-                  <td className="py-3 px-4">
-                    <StatusPill label={c.status} />
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectCase(c.case_id);
-                      }}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#3b2878] text-white px-3.5 py-1.5 text-[11px] font-semibold hover:bg-[#4c1d95] active:scale-[0.98] transition-all duration-150 cursor-pointer"
-                    >
-                      Open Desk
-                      <IconArrowRight className="h-3 w-3" stroke={2} />
-                    </button>
-                  </td>
-                </tr>
-              ))
+        {/* Right Activity / Notes Panel */}
+        <div className="xl:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-slate-900">Recent Cases</span>
+              <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
+                {cases.length} Shown
+              </span>
+            </div>
+            {onOpenTelemetry && (
+              <button
+                type="button"
+                onClick={onOpenTelemetry}
+                className="compact-chip inline-flex items-center gap-1 rounded-lg bg-emerald-50 border border-emerald-200/70 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors cursor-pointer"
+              >
+                <span>All</span>
+                <IconArrowUpRight className="h-3 w-3" stroke={2} />
+              </button>
             )}
-          </tbody>
-          </table>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {activityFeed.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-400">{t.noRecords}</p>
+            ) : (
+              activityFeed.map((c, idx) => {
+                const iconConfig =
+                  c.status === 'APPROVED'
+                    ? { Icon: IconCheck, cls: 'bg-emerald-100 text-emerald-700' }
+                    : c.status === 'REJECTED'
+                      ? { Icon: IconX, cls: 'bg-rose-100 text-rose-600' }
+                      : idx % 3 === 0
+                        ? { Icon: IconCalendarEvent, cls: 'bg-sky-100 text-sky-700' }
+                        : idx % 3 === 1
+                          ? { Icon: IconRefresh, cls: 'bg-amber-100 text-amber-700' }
+                          : { Icon: IconEdit, cls: 'bg-yellow-100 text-yellow-700' };
+                const RowIcon = iconConfig.Icon;
+                return (
+                  <button
+                    key={c.case_id}
+                    type="button"
+                    onClick={() => onSelectCase(c.case_id)}
+                    className="w-full py-3 flex items-start gap-3 text-left hover:bg-slate-50/80 rounded-xl px-1.5 transition-colors cursor-pointer"
+                  >
+                    <span
+                      className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${iconConfig.cls}`}
+                    >
+                      <RowIcon className="h-4 w-4" stroke={2} />
+                    </span>
+                    <div className="min-w-0 text-xs leading-relaxed">
+                      <div className="text-[11px] text-slate-400 tabular-nums">
+                        {c.application_date || 'Active'} · {c.case_id}
+                      </div>
+                      <div className="text-slate-700">
+                        <strong className="text-slate-900">{c.business_name}</strong> ({formatINR(c.requested_amount_inr)}) is{' '}
+                        <span className="lowercase">{c.status.replace(/_/g, ' ')}</span>.
+                      </div>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Search & Quick Filter Pills + Full Queue Table */}
+      <div className="space-y-3 pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative flex-1 min-w-[220px] max-w-sm">
+            <IconSearch className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" stroke={2} />
+            <input
+              type="text"
+              placeholder="Search business name, case ID, or borrower ID..."
+              value={search}
+              onChange={(e) => onSearchChange(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { value: '', label: 'All' },
+              { value: 'SUBMITTED', label: 'Submitted' },
+              { value: 'READY_FOR_REVIEW', label: 'Ready' },
+              { value: 'EVIDENCE_REQUESTED', label: 'Evidence Needed' },
+              { value: 'APPROVED', label: 'Approved' },
+              { value: 'REJECTED', label: 'Rejected' },
+            ].map((opt) => (
+              <button
+                key={opt.value || 'ALL'}
+                type="button"
+                onClick={() => onStatusFilterChange(opt.value)}
+                className={`compact-chip rounded-full px-3.5 py-1.5 text-[11px] font-medium border transition-all duration-150 cursor-pointer ${
+                  statusFilter === opt.value
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-xs">
+              <thead className="bg-slate-50/80 text-slate-500 border-b border-slate-200 uppercase tracking-wider text-[10px]">
+                <tr>
+                  <th className="text-left py-3 px-4 font-semibold">Case ID</th>
+                  <th className="text-left py-3 px-4 font-semibold">MSME Business</th>
+                  <th className="text-left py-3 px-4 font-semibold">Sector</th>
+                  <th className="text-left py-3 px-4 font-semibold">Stage</th>
+                  <th className="text-right py-3 px-4 font-semibold">Requested</th>
+                  <th className="text-left py-3 px-4 font-semibold">Status</th>
+                  <th className="text-right py-3 px-4 font-semibold">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {cases.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-10 text-center text-slate-500">
+                      {t.noRecords}
+                    </td>
+                  </tr>
+                ) : (
+                  cases.map((c) => (
+                    <tr
+                      key={c.case_id}
+                      onClick={() => onSelectCase(c.case_id)}
+                      className="hover:bg-emerald-50/30 transition-colors cursor-pointer"
+                    >
+                      <td className="py-3 px-4 font-mono font-medium text-slate-700">
+                        <div>{c.case_id}</div>
+                        {(c.rework_loop_count ?? 0) > 0 && (
+                          <span className="inline-block mt-0.5 rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-sans text-amber-800">
+                            Loop #{c.rework_loop_count}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-900">{c.business_name}</div>
+                        <div className="text-[11px] text-slate-500">{c.state}</div>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600">{c.sector}</td>
+                      <td className="py-3 px-4 text-slate-600 font-mono text-[11px]">
+                        {c.current_stage || '—'}
+                      </td>
+                      <td className="py-3 px-4 text-right tabular-nums font-semibold text-slate-900">
+                        {formatINR(c.requested_amount_inr)}
+                      </td>
+                      <td className="py-3 px-4">
+                        <StatusPill label={c.status} />
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectCase(c.case_id);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full bg-emerald-600 text-white px-3.5 py-1.5 text-[11px] font-semibold hover:bg-emerald-700 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                        >
+                          Open Desk
+                          <IconArrowRight className="h-3 w-3" stroke={2} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>

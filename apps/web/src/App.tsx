@@ -209,6 +209,7 @@ export function App() {
         ) : (
           <UnderwritingQueueView
             language={language}
+            userName={user.full_name}
             cases={cases}
             totalCases={totalCases}
             search={search}
@@ -216,6 +217,11 @@ export function App() {
             statusFilter={statusFilter}
             onStatusFilterChange={setStatusFilter}
             onSelectCase={setSelectedCaseId}
+            onOpenTelemetry={
+              user.role === 'admin' || user.role === 'credit_officer'
+                ? () => setSection('admin')
+                : undefined
+            }
           />
         )}
       </main>
