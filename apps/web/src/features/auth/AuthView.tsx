@@ -12,7 +12,6 @@ import {
 import { api, AuthUser } from '../../api';
 import { Language, TRANSLATIONS } from '../../i18n/translations';
 import { AlertBanner } from '../../components';
-import { OnboardingWalkthrough } from './OnboardingWalkthrough';
 
 interface AuthViewProps {
   language: Language;
@@ -59,20 +58,6 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [showSecurityMore, setShowSecurityMore] = useState(false);
-  const [showWalkthrough, setShowWalkthrough] = useState(
-    () => typeof window !== 'undefined' && localStorage.getItem('crednexus_onboarding_seen') !== '1'
-  );
-
-  const completeWalkthrough = () => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('crednexus_onboarding_seen', '1');
-    }
-    setShowWalkthrough(false);
-  };
-
-  if (showWalkthrough) {
-    return <OnboardingWalkthrough onComplete={completeWalkthrough} />;
-  }
 
   const activeDemoRole =
     mode === 'login' ? DEMO_ROLES.find((r) => r.email === email.trim().toLowerCase()) || null : null;
@@ -321,22 +306,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
               ? 'All sessions are encrypted and every underwriting action is recorded in an immutable audit log.'
               : 'CredNexus never requires third-party browser plugins. Access is audit-logged.'}
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowWalkthrough(true)}
-              className="compact-chip rounded-full border border-slate-200 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 hover:bg-slate-50 transition-colors shrink-0 cursor-pointer"
-            >
-              Tour
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSecurityMore((prev) => !prev)}
-              className="compact-chip rounded-full border border-slate-200 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 hover:bg-slate-50 transition-colors shrink-0 cursor-pointer"
-            >
-              {showSecurityMore ? 'Less' : 'More'}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowSecurityMore((prev) => !prev)}
+            className="compact-chip rounded-full border border-slate-200 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 hover:bg-slate-50 transition-colors shrink-0 cursor-pointer"
+          >
+            {showSecurityMore ? 'Less' : 'More'}
+          </button>
         </div>
       </div>
 

@@ -9,7 +9,7 @@ import { api } from './api';
 import type { LoanApplicationSummary } from './@types';
 import { useAuth } from './hooks';
 import { Language, TRANSLATIONS } from './i18n/translations';
-import { AuthView } from './features/auth';
+import { AuthView, OnboardingWalkthrough } from './features/auth';
 import { BorrowerPortalView } from './features/borrower';
 import { AdminPortalView } from './features/admin';
 import { CaseWorkspaceView, UnderwritingQueueView } from './features/underwriting';
@@ -22,12 +22,21 @@ export function App() {
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [section, setSection] = useState<'queue' | 'borrower' | 'admin'>('queue');
+  const [showWalkthrough, setShowWalkthrough] = useState(false);
 
   const t = TRANSLATIONS[language];
 
   useEffect(() => {
-    if (user?.role === 'borrower') setSection('borrower');
-  }, [user?.role]);
+    if (!user) {
+      setShowWalkthrough(false);
+      return;
+    }
+    if (user.role === 'borrower') setSection('borrower');
+    const seenKey = `crednexus_onboarding_seen_${user.user_id}`;
+    if (localStorage.getItem(seenKey) !== '1') {
+      setShowWalkthrough(true);
+    }
+  }, [user?.user_id, user?.role]);
 
   const loadCases = async () => {
     if (!user) return;
@@ -70,6 +79,17 @@ export function App() {
     );
   }
 
+  if (showWalkthrough) {
+    return (
+      <OnboardingWalkthrough
+        onComplete={() => {
+          localStorage.setItem(`crednexus_onboarding_seen_${user.user_id}`, '1');
+          setShowWalkthrough(false);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50/80 flex flex-col">
       {/* Top Navigation */}
@@ -92,6 +112,13 @@ export function App() {
 
           {/* Right Utilities (stays on Row 1 on mobile) */}
           <div className="flex items-center gap-2 shrink-0 lg:order-3">
+            <button
+              type="button"
+              onClick={() => setShowWalkthrough(true)}
+              className="compact-chip text-[11px] font-medium text-slate-600 hover:text-[#3b2878] bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 hover:bg-indigo-50/60 transition-colors cursor-pointer"
+            >
+              Tour
+            </button>
             <select
               aria-label="Language"
               value={language}

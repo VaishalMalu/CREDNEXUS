@@ -79,13 +79,13 @@ export const OnboardingWalkthrough: React.FC<{
           </button>
         </div>
 
-        {/* Center Circular Photo + Headline */}
-        <div className="my-auto py-6 flex flex-col items-center text-center space-y-7">
-          <div className="relative flex items-center justify-center">
-            {/* Brand Indigo Halo */}
+        {/* Center Circular Photo + Headline (animated on slide change) */}
+        <div key={slide.id} className="my-auto py-6 flex flex-col items-center text-center space-y-7">
+          <div className="relative flex items-center justify-center animate-cn-scale-in">
+            {/* Animated Brand Indigo Halo */}
             <div
               aria-hidden="true"
-              className="h-56 w-56 sm:h-60 sm:w-60 rounded-full"
+              className="h-56 w-56 sm:h-60 sm:w-60 rounded-full animate-cn-halo"
               style={{
                 background: 'linear-gradient(145deg, #3b2878 0%, #4c1d95 65%, #06b6d4 100%)',
               }}
@@ -93,11 +93,11 @@ export const OnboardingWalkthrough: React.FC<{
             <img
               src={slide.image}
               alt={slide.imageAlt}
-              className="absolute h-52 w-52 sm:h-56 sm:w-56 rounded-full object-cover border-4 border-white shadow-md"
+              className="absolute h-52 w-52 sm:h-56 sm:w-56 rounded-full object-cover border-4 border-white shadow-md transition-transform duration-300"
             />
           </div>
 
-          <div className="space-y-3 max-w-xs">
+          <div className="space-y-3 max-w-xs animate-cn-slide-up">
             <span className="inline-block rounded-full bg-[#3b2878]/10 px-3 py-1 text-[11px] font-semibold text-[#3b2878]">
               {slide.tag}
             </span>
