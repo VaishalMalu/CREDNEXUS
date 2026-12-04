@@ -11,12 +11,17 @@ from crednexus.shared.config import get_settings
 from crednexus.shared.exceptions import CredNexusError
 
 from .bootstrap_dev import init_dev_database_if_needed
-from .dependencies import provide_db_session
-from .routes_aa_realtime import AccountAggregatorController
-from .routes_auth import AuthController
-from .routes_cases import ApplicationsController, DocumentsController
-from .routes_underwriting import UnderwritingController
-from .routes_verification_admin import AdminController, VideoController, VoiceController
+from .controllers import (
+    AccountAggregatorController,
+    AdminController,
+    ApplicationsController,
+    AuthController,
+    DocumentsController,
+    UnderwritingController,
+    VideoController,
+    VoiceController,
+)
+from .middlewares import provide_db_session
 
 
 @get("/api/v1/health")

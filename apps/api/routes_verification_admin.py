@@ -30,30 +30,13 @@ from crednexus.modules.voice_verification.application.services.voice_service imp
 from crednexus.shared.exceptions import NotFoundError
 from crednexus.shared.security.rbac import UserRole, require_roles
 
-from .dependencies import get_current_user
-
-
-class VoiceTurnRequest(BaseModel):
-    case_id: str
-    language: str = Field(default="en", pattern="^(en|ta|hi)$")
-    consent_captured: bool = True
-    message: str = Field(min_length=1, max_length=1000)
-
-
-class VideoCreateRequest(BaseModel):
-    case_id: str
-    consent_captured: bool = True
-    language: str = Field(default="en", pattern="^(en|ta|hi)$")
-
-
-class VideoReviewRequest(BaseModel):
-    review_status: str = Field(pattern="^(VERIFIED_BY_OFFICER|FLAGGED_FOR_FOLLOWUP|REJECTED)$")
-    notes: str = Field(min_length=3)
-
-
-class PolicyUpdateRequest(BaseModel):
-    threshold: str
-    is_active: bool = True
+from .middlewares.auth import get_current_user
+from .schemas.verification import (
+    PolicyUpdateRequest,
+    VideoCreateRequest,
+    VideoReviewRequest,
+    VoiceTurnRequest,
+)
 
 
 class VoiceController(Controller):

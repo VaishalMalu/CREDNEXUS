@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from crednexus.modules.financial_engine.application.services.calculator import calculate_emi
+from crednexus.modules.financial_engine import calculate_emi
 
 GRADE_BASE_RATES: dict[str, float] = {
     "A": 9.50,

@@ -24,24 +24,9 @@ from crednexus.infrastructure.integrations.account_aggregator import (
 from crednexus.infrastructure.integrations.digilocker import fetch_digilocker_documents
 from crednexus.shared.config import get_settings
 
-from .dependencies import get_current_user
+from .middlewares.auth import get_current_user
 from .routes_underwriting import _load_case_context
-
-
-class AAConsentRequest(BaseModel):
-    case_id: str
-    fi_types: list[str] = Field(default_factory=lambda: ["DEPOSIT", "GSTR", "ITR", "BUREAU"])
-    consent_approved: bool = True
-
-
-class AAFetchRequest(BaseModel):
-    case_id: str
-    consent_id: str
-
-
-class DigiLockerFetchRequest(BaseModel):
-    case_id: str
-    consent_approved: bool = True
+from .schemas.aa import AAConsentRequest, AAFetchRequest, DigiLockerFetchRequest
 
 
 class AccountAggregatorController(Controller):

@@ -92,7 +92,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
             <img
               src="/assets/crednexus-mark.png"
               alt="CredNexus"
-              className="h-10 w-10 rounded-xl object-contain"
+              className="h-10 w-10 rounded-xl object-contain p-0.5 bg-white ring-1 ring-white/20"
             />
             <div>
               <div className="text-sm font-semibold tracking-tight text-white">{t.appTitle}</div>

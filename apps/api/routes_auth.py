@@ -14,23 +14,8 @@ from crednexus.shared.exceptions import AuthenticationError, ConflictError
 from crednexus.shared.security.jwt_auth import AuthenticatedUser, create_access_token
 from crednexus.shared.security.password import hash_password, verify_password
 
-from .dependencies import get_current_user
-
-
-class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str = Field(min_length=6)
-
-
-class RegisterRequest(BaseModel):
-    email: EmailStr
-    full_name: str = Field(min_length=2, max_length=120)
-    password: str = Field(min_length=8, max_length=128)
-    preferred_language: str = Field(default="en", pattern="^(en|ta|hi)$")
-
-
-class LanguageUpdateRequest(BaseModel):
-    preferred_language: str = Field(pattern="^(en|ta|hi)$")
+from .middlewares.auth import get_current_user
+from .schemas.auth import LanguageUpdateRequest, LoginRequest, RegisterRequest
 
 
 class AuthController(Controller):
