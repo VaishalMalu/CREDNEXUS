@@ -194,6 +194,52 @@ export const AdminPortalView: React.FC<{ role: string }> = ({ role }) => {
                   />
                 </div>
 
+                {/* Visual Agent Execution Latency Chart */}
+                {monitoring.recent_runs && monitoring.recent_runs.length > 0 && (
+                  <SurfaceCard
+                    eyebrow="Execution Latency"
+                    title="Agent Run Duration Breakdown (ms)"
+                    description="Latency per recent agent execution across primary and fallback providers."
+                  >
+                    {(() => {
+                      const runs = monitoring.recent_runs.slice(0, 10);
+                      const maxMs = Math.max(...runs.map((r: any) => Number(r.duration_ms || 0)), 1);
+                      return (
+                        <div className="space-y-2.5">
+                          <div className="grid grid-cols-5 sm:grid-cols-10 gap-2 items-end h-32 border-b border-slate-100 pb-2">
+                            {runs.map((r: any) => {
+                              const ms = Number(r.duration_ms || 0);
+                              const hPct = Math.max(12, Math.round((ms / maxMs) * 100));
+                              const isPrimary = r.fallback_level === 'primary';
+                              return (
+                                <div key={r.run_id} className="flex flex-col items-center justify-end h-full">
+                                  <span className="text-[10px] font-semibold text-slate-600 tabular-nums mb-1">
+                                    {ms}ms
+                                  </span>
+                                  <div
+                                    style={{ height: `${hPct}%` }}
+                                    title={`${r.agent} (${r.model}) — ${ms} ms`}
+                                    className={`w-full max-w-[28px] rounded-t-lg transition-all ${
+                                      isPrimary ? 'bg-emerald-500' : 'bg-[#3b2878]'
+                                    }`}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <div className="grid grid-cols-5 sm:grid-cols-10 gap-2 text-center text-[10px] text-slate-500">
+                            {runs.map((r: any) => (
+                              <span key={r.run_id} className="truncate" title={r.agent}>
+                                {String(r.agent || '').replace(/_agent/g, '')}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </SurfaceCard>
+                )}
+
                 <SurfaceCard
                   flush
                   title="Recent Agent Executions"

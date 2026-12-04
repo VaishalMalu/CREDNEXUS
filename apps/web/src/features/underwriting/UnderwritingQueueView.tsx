@@ -6,8 +6,11 @@ import {
   IconCalendarEvent,
   IconCheck,
   IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
   IconDownload,
   IconEdit,
+  IconEye,
   IconMenu2,
   IconRefresh,
   IconSearch,
@@ -22,6 +25,8 @@ interface Props {
   userName?: string;
   cases: LoanApplicationSummary[];
   totalCases: number;
+  page?: number;
+  onPageChange?: (page: number) => void;
   search: string;
   onSearchChange: (value: string) => void;
   statusFilter: string;
@@ -37,6 +42,8 @@ export const UnderwritingQueueView: React.FC<Props> = ({
   userName = 'Credit Officer',
   cases,
   totalCases,
+  page = 1,
+  onPageChange,
   search,
   onSearchChange,
   statusFilter,
@@ -46,6 +53,8 @@ export const UnderwritingQueueView: React.FC<Props> = ({
 }) => {
   const t = TRANSLATIONS[language];
   const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number | null>(null);
+  const [quickViewCase, setQuickViewCase] = useState<LoanApplicationSummary | null>(null);
+  const totalPages = Math.max(1, Math.ceil(totalCases / 20));
 
   const readyCount = cases.filter(
     (c) => c.status === 'READY_FOR_REVIEW' || c.status === 'SUBMITTED'
@@ -485,17 +494,30 @@ export const UnderwritingQueueView: React.FC<Props> = ({
                         <StatusPill label={c.status} />
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectCase(c.case_id);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-full bg-emerald-600 text-white px-3.5 py-1.5 text-[11px] font-semibold hover:bg-emerald-700 active:scale-[0.98] transition-all duration-150 cursor-pointer"
-                        >
-                          Open Desk
-                          <IconArrowRight className="h-3 w-3" stroke={2} />
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setQuickViewCase(c);
+                            }}
+                            className="compact-chip inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white text-slate-700 px-2.5 py-1.5 text-[11px] font-medium hover:bg-slate-50 transition-colors cursor-pointer"
+                          >
+                            <IconEye className="h-3.5 w-3.5" stroke={1.75} />
+                            Quick View
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectCase(c.case_id);
+                            }}
+                            className="compact-chip inline-flex items-center gap-1 rounded-full bg-emerald-600 text-white px-3.5 py-1.5 text-[11px] font-semibold hover:bg-emerald-700 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                          >
+                            Open Desk
+                            <IconArrowRight className="h-3 w-3" stroke={2} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -503,8 +525,140 @@ export const UnderwritingQueueView: React.FC<Props> = ({
               </tbody>
             </table>
           </div>
+
+          {/* Clean Pagination Bar (Reference-inspired) */}
+          {totalPages > 1 && onPageChange && (
+            <div className="border-t border-slate-100 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs bg-slate-50/40">
+              <span className="text-[11px] text-slate-500 tabular-nums">
+                Page <strong className="text-slate-800">{page}</strong> of{' '}
+                <strong className="text-slate-800">{totalPages}</strong> ({totalCases.toLocaleString('en-IN')} cases)
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => onPageChange(Math.max(1, page - 1))}
+                  aria-label="Previous page"
+                  className="compact-chip h-8 w-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                >
+                  <IconChevronLeft className="h-4 w-4" stroke={2} />
+                </button>
+                {[1, page > 2 ? page - 1 : null, page !== 1 && page !== totalPages ? page : null, page < totalPages - 1 ? page + 1 : null, totalPages]
+                  .filter((p, i, arr): p is number => p !== null && p >= 1 && p <= totalPages && arr.indexOf(p) === i)
+                  .map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => onPageChange(p)}
+                      className={`compact-chip h-8 min-w-[32px] px-2 rounded-lg text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                        p === page
+                          ? 'bg-emerald-600 text-white'
+                          : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+                  aria-label="Next page"
+                  className="compact-chip h-8 w-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                >
+                  <IconChevronRight className="h-4 w-4" stroke={2} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Quick View Modal (Reference Image 2 pattern) */}
+      {quickViewCase && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 backdrop-blur-[1px] p-4"
+          onClick={() => setQuickViewCase(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4 animate-cn-scale-in"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold text-slate-900">Quick Case Overview</h3>
+              <button
+                type="button"
+                onClick={() => setQuickViewCase(null)}
+                aria-label="Close quick view"
+                className="compact-chip rounded-lg p-1 text-slate-400 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
+              >
+                <IconX className="h-4 w-4" stroke={2} />
+              </button>
+            </div>
+
+            <div className="flex items-start justify-between gap-3 rounded-xl bg-slate-50 border border-slate-200/80 p-3.5">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-10 w-10 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0">
+                  {quickViewCase.business_name.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-slate-900 truncate">{quickViewCase.business_name}</div>
+                  <div className="text-[11px] text-slate-500">
+                    #{quickViewCase.case_id} · {quickViewCase.state} · {quickViewCase.application_date || 'Active'}
+                  </div>
+                </div>
+              </div>
+              <StatusPill label={quickViewCase.status} />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="rounded-xl border border-slate-200 p-3">
+                <div className="text-[10px] text-slate-500 uppercase">Requested Loan</div>
+                <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
+                  {formatINR(quickViewCase.requested_amount_inr)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 p-3">
+                <div className="text-[10px] text-slate-500 uppercase">Tenure &amp; Vintage</div>
+                <div className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
+                  {quickViewCase.requested_tenure_months}m · {quickViewCase.vintage_years} yrs
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-slate-700 font-medium">
+                {quickViewCase.sector}
+              </span>
+              <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-slate-700 font-mono">
+                {quickViewCase.current_stage || 'OFFICER_REVIEW'}
+              </span>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setQuickViewCase(null)}
+                className="compact-chip rounded-xl px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const cid = quickViewCase.case_id;
+                  setQuickViewCase(null);
+                  onSelectCase(cid);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 text-white px-4 py-2 text-xs font-semibold hover:bg-emerald-700 cursor-pointer"
+              >
+                Open Full Desk
+                <IconArrowRight className="h-3.5 w-3.5" stroke={2} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -557,40 +557,128 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
               title="Financial &amp; Reconciliation Metrics"
               description="Triangulated from bank statements, GSTR-3B filings, ITR, and credit bureau reports."
             >
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3.5">
-                <KpiTile label="Annualised Bank Credits" value={formatINR(fm.annualised_bank_credits_inr)} accent="emerald" />
-                <KpiTile label="GST Turnover (GSTR-3B)" value={formatINR(fm.gst_turnover_inr)} accent="indigo" />
-                <KpiTile label="ITR Gross Receipts" value={formatINR(fm.itr_gross_receipts_inr)} accent="sky" />
-                <KpiTile
-                  label="DSCR (Bank Verified)"
-                  value={fm.dscr_bank_verified !== null ? `${fm.dscr_bank_verified}x` : 'N/A'}
-                  accent={fm.dscr_bank_verified !== null && fm.dscr_bank_verified >= 1.25 ? 'emerald' : 'amber'}
-                />
-                <KpiTile
-                  label="FOIR"
-                  value={fm.foir !== null ? `${(fm.foir * 100).toFixed(1)}%` : 'N/A'}
-                  accent="slate"
-                />
-                <KpiTile
-                  label="GST vs Bank Mismatch"
-                  value={fm.gst_vs_bank_mismatch_pct !== null ? `${(fm.gst_vs_bank_mismatch_pct * 100).toFixed(1)}%` : 'N/A'}
-                  accent={
-                    fm.gst_vs_bank_mismatch_pct !== null && Math.abs(fm.gst_vs_bank_mismatch_pct) > 0.15
-                      ? 'rose'
-                      : 'emerald'
-                  }
-                />
-                <KpiTile label="Avg Monthly Balance" value={formatINR(fm.avg_monthly_balance_inr)} accent="slate" />
-                <KpiTile
-                  label="Cheque Bounces (12m)"
-                  value={String(fm.bounce_count_12m ?? 0)}
-                  accent={(fm.bounce_count_12m ?? 0) > 0 ? 'rose' : 'emerald'}
-                />
-                <KpiTile
-                  label="Bureau Score"
-                  value={bureau?.promoter_bureau_score ?? 'Thin/Missing'}
-                  accent="indigo"
-                />
+              <div className="space-y-5">
+                {/* Clerio-inspired Visual Tick-Meter Cards */}
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3.5">
+                  {[
+                    {
+                      label: 'DSCR (Bank Verified)',
+                      valueText: fm.dscr_bank_verified !== null ? `${fm.dscr_bank_verified}x` : 'N/A',
+                      ratio: fm.dscr_bank_verified !== null ? Math.min(1, Number(fm.dscr_bank_verified) / 2.5) : 0,
+                      good: fm.dscr_bank_verified !== null && Number(fm.dscr_bank_verified) >= 1.25,
+                      leftHint: 'Target ≥ 1.25x',
+                    },
+                    {
+                      label: 'FOIR Utilization',
+                      valueText: fm.foir !== null ? `${(fm.foir * 100).toFixed(1)}%` : 'N/A',
+                      ratio: fm.foir !== null ? Math.min(1, Number(fm.foir)) : 0,
+                      good: fm.foir !== null && Number(fm.foir) <= 0.65,
+                      leftHint: 'Target ≤ 65%',
+                    },
+                    {
+                      label: 'GST vs Bank Mismatch',
+                      valueText:
+                        fm.gst_vs_bank_mismatch_pct !== null
+                          ? `${(fm.gst_vs_bank_mismatch_pct * 100).toFixed(1)}%`
+                          : 'N/A',
+                      ratio:
+                        fm.gst_vs_bank_mismatch_pct !== null
+                          ? Math.min(1, Math.abs(Number(fm.gst_vs_bank_mismatch_pct)) / 0.5)
+                          : 0,
+                      good:
+                        fm.gst_vs_bank_mismatch_pct !== null &&
+                        Math.abs(Number(fm.gst_vs_bank_mismatch_pct)) <= 0.15,
+                      leftHint: 'Tolerance ≤ 15%',
+                    },
+                  ].map((meter) => {
+                    const filledTicks = Math.round(meter.ratio * 24);
+                    return (
+                      <div
+                        key={meter.label}
+                        className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-medium text-slate-600 truncate">{meter.label}</span>
+                          <span
+                            className={`h-2 w-2 rounded-full shrink-0 ${
+                              meter.good ? 'bg-emerald-500' : 'bg-rose-500'
+                            }`}
+                          />
+                        </div>
+                        <div className="text-xl font-bold text-slate-900 tabular-nums">
+                          {meter.valueText}
+                        </div>
+                        <div className="flex items-center gap-[2px] h-5" aria-hidden="true">
+                          {Array.from({ length: 24 }).map((_, i) => (
+                            <span
+                              key={i}
+                              className={`flex-1 h-full rounded-[1px] ${
+                                i < filledTicks
+                                  ? meter.good
+                                    ? 'bg-emerald-500'
+                                    : 'bg-rose-500'
+                                  : 'bg-slate-200'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <div className="text-[10px] text-slate-400">{meter.leftHint}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Cash-Flow Triangulation Visual Bar Chart */}
+                {(() => {
+                  const bars = [
+                    { label: 'Bank Credits (Ann.)', val: Number(fm.annualised_bank_credits_inr || 0), cls: 'bg-emerald-500' },
+                    { label: 'GST Turnover (3B)', val: Number(fm.gst_turnover_inr || 0), cls: 'bg-indigo-600' },
+                    { label: 'ITR Gross Receipts', val: Number(fm.itr_gross_receipts_inr || 0), cls: 'bg-sky-500' },
+                    { label: 'Requested Loan', val: Number(application.requested_amount_inr || 0), cls: 'bg-amber-500' },
+                  ];
+                  const maxVal = Math.max(...bars.map((b) => b.val), 1);
+                  return (
+                    <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-slate-900">Cash-Flow Triangulation Comparison</span>
+                        <span className="text-[11px] text-slate-500 tabular-nums">
+                          Bureau: <strong className="text-slate-800">{bureau?.promoter_bureau_score ?? 'Thin'}</strong> · Bounces:{' '}
+                          <strong className="text-slate-800">{fm.bounce_count_12m ?? 0}</strong>
+                        </span>
+                      </div>
+                      <div className="space-y-2.5">
+                        {bars.map((b) => {
+                          const wPct = b.val > 0 ? Math.max(4, Math.round((b.val / maxVal) * 100)) : 0;
+                          return (
+                            <div key={b.label} className="space-y-1">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="text-slate-600 font-medium">{b.label}</span>
+                                <span className="font-semibold text-slate-900 tabular-nums">{formatINR(b.val)}</span>
+                              </div>
+                              <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                                <div className={`h-full rounded-full ${b.cls} transition-all duration-300`} style={{ width: `${wPct}%` }} />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3.5">
+                  <KpiTile label="Avg Monthly Balance" value={formatINR(fm.avg_monthly_balance_inr)} accent="slate" />
+                  <KpiTile
+                    label="Cheque Bounces (12m)"
+                    value={String(fm.bounce_count_12m ?? 0)}
+                    accent={(fm.bounce_count_12m ?? 0) > 0 ? 'rose' : 'emerald'}
+                  />
+                  <KpiTile
+                    label="Bureau Score"
+                    value={bureau?.promoter_bureau_score ?? 'Thin/Missing'}
+                    accent="indigo"
+                  />
+                </div>
               </div>
             </SurfaceCard>
           </div>

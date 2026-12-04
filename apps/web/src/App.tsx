@@ -18,6 +18,7 @@ export function App() {
   const { user, setUser, language, setLanguage, initializing, changeLanguage, logout } = useAuth();
   const [cases, setCases] = useState<LoanApplicationSummary[]>([]);
   const [totalCases, setTotalCases] = useState(0);
+  const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
@@ -38,9 +39,10 @@ export function App() {
     }
   }, [user?.user_id, user?.role]);
 
-  const loadCases = async () => {
+  const loadCases = async (targetPage = page) => {
     if (!user) return;
     const res = await api.listApplications({
+      page: targetPage,
       search: search || undefined,
       status: statusFilter || undefined,
     });
@@ -49,8 +51,12 @@ export function App() {
   };
 
   useEffect(() => {
-    if (user) loadCases();
-  }, [user, search, statusFilter]);
+    setPage(1);
+  }, [search, statusFilter]);
+
+  useEffect(() => {
+    if (user) loadCases(page);
+  }, [user, page, search, statusFilter]);
 
   const handleLogout = () => {
     logout();
@@ -212,6 +218,8 @@ export function App() {
             userName={user.full_name}
             cases={cases}
             totalCases={totalCases}
+            page={page}
+            onPageChange={setPage}
             search={search}
             onSearchChange={setSearch}
             statusFilter={statusFilter}
