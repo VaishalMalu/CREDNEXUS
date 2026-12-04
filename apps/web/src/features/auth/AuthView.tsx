@@ -148,22 +148,20 @@ export const AuthView: React.FC<AuthViewProps> = ({
             <button
               type="button"
               onClick={() => handleModeSwitch('login')}
-              className={`compact-chip text-xs font-semibold pb-1 border-b-2 transition-colors duration-150 cursor-pointer ${
-                mode === 'login'
-                  ? 'border-[#3b2878] text-slate-900'
-                  : 'border-transparent text-slate-400 hover:text-slate-700'
-              }`}
+              className={`compact-chip text-xs font-semibold pb-1 border-b-2 transition-colors duration-150 cursor-pointer ${mode === 'login'
+                ? 'border-[#3b2878] text-slate-900'
+                : 'border-transparent text-slate-400 hover:text-slate-700'
+                }`}
             >
               {t.signIn}
             </button>
             <button
               type="button"
               onClick={() => handleModeSwitch('register')}
-              className={`compact-chip text-xs font-semibold pb-1 border-b-2 transition-colors duration-150 cursor-pointer ${
-                mode === 'register'
-                  ? 'border-[#3b2878] text-slate-900'
-                  : 'border-transparent text-slate-400 hover:text-slate-700'
-              }`}
+              className={`compact-chip text-xs font-semibold pb-1 border-b-2 transition-colors duration-150 cursor-pointer ${mode === 'register'
+                ? 'border-[#3b2878] text-slate-900'
+                : 'border-transparent text-slate-400 hover:text-slate-700'
+                }`}
             >
               {t.register}
             </button>
@@ -214,9 +212,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 </label>
                 {mode === 'register' && (
                   <span
-                    className={`text-[10px] tabular-nums ${
-                      password.length >= 8 ? 'text-emerald-700 font-medium' : 'text-slate-400'
-                    }`}
+                    className={`text-[10px] tabular-nums ${password.length >= 8 ? 'text-emerald-700 font-medium' : 'text-slate-400'
+                      }`}
                   >
                     {password.length}/8 min
                   </span>
@@ -281,11 +278,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       key={item.email}
                       type="button"
                       onClick={() => fillDemo(item.email)}
-                      className={`compact-chip flex items-center justify-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-medium transition-all duration-150 active:scale-[0.98] cursor-pointer ${
-                        isSelected
-                          ? 'border-[#3b2878] bg-[#3b2878]/8 text-[#3b2878] font-semibold'
-                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                      }`}
+                      className={`compact-chip flex items-center justify-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-medium transition-all duration-150 active:scale-[0.98] cursor-pointer ${isSelected
+                        ? 'border-[#3b2878] bg-[#3b2878]/8 text-[#3b2878] font-semibold'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                        }`}
                     >
                       {isSelected && <IconCheck className="h-3 w-3 shrink-0" stroke={2.5} />}
                       <span>{item.label}</span>
