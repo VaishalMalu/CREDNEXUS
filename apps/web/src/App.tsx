@@ -108,7 +108,7 @@ export function App() {
             <img
               src="/assets/crednexus-mark.png"
               alt="CredNexus"
-              className="h-9 w-9 rounded-xl object-cover bg-slate-950 border border-slate-200 shadow-xs"
+              className="h-9 w-9 rounded-xl object-contain p-0.5 bg-white border border-slate-200 shadow-xs"
             />
             <div>
               <div className="text-sm font-semibold text-slate-900 leading-tight">{t.appTitle}</div>
