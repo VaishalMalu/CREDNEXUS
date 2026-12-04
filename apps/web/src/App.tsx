@@ -73,9 +73,10 @@ export function App() {
   return (
     <div className="min-h-screen bg-slate-50/80 flex flex-col">
       {/* Top Navigation */}
-      <header className="smart-compact-header sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 sm:gap-5 min-w-0 flex-1">
-          <div className="flex items-center gap-2.5 min-w-0">
+      <header className="smart-compact-header sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-6 py-2.5 sm:py-3">
+        <div className="max-w-7xl mx-auto flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 sm:gap-4">
+          {/* Brand */}
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 lg:flex-initial">
             <img
               src="/assets/crednexus-mark.png"
               alt="CredNexus"
@@ -89,21 +90,44 @@ export function App() {
             </div>
           </div>
 
-          <nav className="flex flex-wrap items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70 max-w-full">
+          {/* Right Utilities (stays on Row 1 on mobile) */}
+          <div className="flex items-center gap-2 shrink-0 lg:order-3">
+            <select
+              aria-label="Language"
+              value={language}
+              onChange={(e) => changeLanguage(e.target.value as Language)}
+              className="text-xs border border-slate-300 rounded-lg px-2 sm:px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+            >
+              <option value="en">EN</option>
+              <option value="ta">தமிழ்</option>
+              <option value="hi">हिन्दी</option>
+            </select>
+            <button
+              onClick={handleLogout}
+              aria-label={t.logout}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg px-2.5 sm:px-3 py-1.5 hover:bg-slate-50 transition-colors cursor-pointer"
+            >
+              <IconLogout className="h-3.5 w-3.5 shrink-0" stroke={1.75} />
+              <span className="hidden sm:inline">{t.logout}</span>
+            </button>
+          </div>
+
+          {/* Segmented Navigation (full-width single row on mobile, inline on desktop) */}
+          <nav className="w-full lg:w-auto lg:order-2 flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70 overflow-x-auto no-scrollbar">
             {user.role !== 'borrower' && (
               <button
                 onClick={() => {
                   setSection('queue');
                   setSelectedCaseId(null);
                 }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 flex-1 lg:flex-initial ${
                   section === 'queue'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <IconLayoutGrid className="h-3.5 w-3.5" stroke={1.75} />
-                {t.queue} ({totalCases})
+                <IconLayoutGrid className="h-3.5 w-3.5 shrink-0" stroke={1.75} />
+                <span>{t.queue} ({totalCases})</span>
               </button>
             )}
             <button
@@ -111,14 +135,14 @@ export function App() {
                 setSection('borrower');
                 setSelectedCaseId(null);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 flex-1 lg:flex-initial ${
                 section === 'borrower'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <IconUserCheck className="h-3.5 w-3.5" stroke={1.75} />
-              Borrower Portal
+              <IconUserCheck className="h-3.5 w-3.5 shrink-0" stroke={1.75} />
+              <span>Borrower Portal</span>
             </button>
             {(user.role === 'admin' || user.role === 'credit_officer') && (
               <button
@@ -126,37 +150,17 @@ export function App() {
                   setSection('admin');
                   setSelectedCaseId(null);
                 }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 flex-1 lg:flex-initial ${
                   section === 'admin'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <IconActivityHeartbeat className="h-3.5 w-3.5" stroke={1.75} />
-                {t.monitoring}
+                <IconActivityHeartbeat className="h-3.5 w-3.5 shrink-0" stroke={1.75} />
+                <span>{t.monitoring}</span>
               </button>
             )}
           </nav>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <select
-            aria-label="Language"
-            value={language}
-            onChange={(e) => changeLanguage(e.target.value as Language)}
-            className="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
-          >
-            <option value="en">English</option>
-            <option value="ta">தமிழ் (Tamil)</option>
-            <option value="hi">हिन्दी (Hindi)</option>
-          </select>
-          <button
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg px-3 py-1.5 hover:bg-slate-50 transition-colors cursor-pointer"
-          >
-            <IconLogout className="h-3.5 w-3.5" stroke={1.75} />
-            {t.logout}
-          </button>
         </div>
       </header>
 

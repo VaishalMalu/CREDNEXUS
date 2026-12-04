@@ -18,6 +18,14 @@
   }
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Fluid typography helpers */
 .text-fluid-title {
   font-size: clamp(1rem, 1.5vw + 0.65rem, 1.25rem);
