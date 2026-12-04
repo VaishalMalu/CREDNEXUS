@@ -190,22 +190,61 @@ async def _seed_ci_fallback_cases(session: AsyncSession) -> None:
             ),
         ]
     )
-    session.add(
-        LendingPolicyORM(
-            policy_id="POL001",
-            category="Cash Flow",
-            applies_to="ALL",
-            parameter="dscr_bank_verified",
-            operator=">=",
-            threshold="1.25",
-            unit="x",
-            severity="Soft flag",
-            action_on_breach="Flag",
-            rule_text="DSCR >= 1.25x",
-            source_type="CI",
-            effective_date="2025-04-01",
-            is_active=True,
-        )
+    session.add_all(
+        [
+            LendingPolicyORM(
+                policy_id="POL001",
+                category="Cash Flow",
+                applies_to="ALL",
+                parameter="dscr_bank_verified",
+                operator=">=",
+                threshold="1.25",
+                unit="x",
+                severity="Soft flag",
+                action_on_breach="Flag",
+                rule_text="DSCR >= 1.25x",
+                source_type="Regulatory / RBI",
+                effective_date="2025-04-01",
+                is_active=True,
+            ),
+            LendingPolicyORM(
+                policy_id="POL009",
+                category="Cash Flow",
+                applies_to="ALL",
+                parameter="dscr_bank_verified",
+                operator=">=",
+                threshold="1.25",
+                unit="x",
+                severity="Soft flag",
+                action_on_breach="Flag",
+                rule_text="DSCR >= 1.25x",
+                source_type="Private Bank",
+                effective_date="2025-04-01",
+                is_active=True,
+            ),
+            KycRecordORM(
+                borrower_id="MSME00001",
+                pan_masked="AB****1F",
+                aadhaar_masked="XXXX-XXXX-1234",
+                kyc_mode="DIGILOCKER",
+                pan_name_match_score=Decimal("0.98"),
+                address_match_score=Decimal("0.95"),
+                address_proof_status="Verified",
+                video_kyc_status="Pending",
+                voice_consent_captured=1,
+                sanctions_screen_result="Clear",
+                kyc_overall_status="Complete",
+                kyc_date=date(2025, 11, 9),
+            ),
+            UdyamRecordORM(
+                udyam_number="UDYAM-TN-01-0000001",
+                borrower_id="MSME00001",
+                enterprise_name="Surya Mart",
+                category_declared="Micro",
+                turnover_declared_inr=Decimal("8500000"),
+                registration_status="Active",
+            ),
+        ]
     )
     await session.flush()
 
