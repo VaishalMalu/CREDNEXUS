@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import {
+  IconBookmark,
   IconCheck,
   IconEye,
   IconEyeOff,
+  IconFileText,
   IconLanguage,
   IconLoader2,
+  IconUser,
 } from '@tabler/icons-react';
 import { api, AuthUser } from '../../api';
 import { Language, TRANSLATIONS } from '../../i18n/translations';
@@ -409,13 +412,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
           <div className="space-y-3 pt-2">
             <div className="flex items-center gap-3 text-xs">
-              <span className="h-7 w-7 rounded-full bg-emerald-400/20 border border-emerald-300/35 flex items-center justify-center shrink-0">
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none">
-                  <rect x="4" y="5" width="16" height="14" rx="3" fill="#34d399" fillOpacity="0.25" stroke="#6ee7b7" strokeWidth="1.75" />
-                  <path d="M8 10h8M8 14h4" stroke="#a7f3d0" strokeWidth="1.75" strokeLinecap="round" />
-                  <circle cx="16.5" cy="14.5" r="2.5" fill="#10b981" />
-                  <path d="M15.4 14.5l.8.8 1.5-1.5" stroke="#ffffff" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+              <span className="h-7 w-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+                <IconFileText className="h-4 w-4 text-white/90" stroke={2} />
               </span>
               <div>
                 <div className="font-semibold text-white">Cash-Flow &amp; KYC Verification</div>
@@ -424,13 +422,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
             </div>
 
             <div className="flex items-center gap-3 text-xs">
-              <span className="h-7 w-7 rounded-full bg-amber-300/20 border border-amber-200/35 flex items-center justify-center shrink-0">
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none">
-                  <circle cx="10.5" cy="8.5" r="3.2" fill="#fcd34d" fillOpacity="0.35" stroke="#fde68a" strokeWidth="1.75" />
-                  <path d="M4.5 18.5c.8-2.8 3.2-4.2 6-4.2 1.4 0 2.7.3 3.7 1" stroke="#fde68a" strokeWidth="1.75" strokeLinecap="round" />
-                  <circle cx="17.5" cy="16.5" r="3" fill="#f59e0b" />
-                  <path d="M16.2 16.5l.9.9 1.7-1.7" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+              <span className="h-7 w-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+                <IconUser className="h-4 w-4 text-white/90" stroke={2} />
               </span>
               <div>
                 <div className="font-semibold text-white">Human Credit Officer Gate</div>
@@ -439,12 +432,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
             </div>
 
             <div className="flex items-center gap-3 text-xs">
-              <span className="h-7 w-7 rounded-full bg-cyan-300/20 border border-cyan-200/35 flex items-center justify-center shrink-0">
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none">
-                  <path d="M12 4v15M7 8h10" stroke="#a5f3fc" strokeWidth="1.75" strokeLinecap="round" />
-                  <path d="M5 12l2-4 2 4a2.2 2.2 0 01-4 0zM15 12l2-4 2 4a2.2 2.2 0 01-4 0z" fill="#22d3ee" fillOpacity="0.3" stroke="#67e8f9" strokeWidth="1.4" strokeLinejoin="round" />
-                  <path d="M9 19h6" stroke="#a5f3fc" strokeWidth="1.75" strokeLinecap="round" />
-                </svg>
+              <span className="h-7 w-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+                <IconBookmark className="h-4 w-4 text-white/90" stroke={2} />
               </span>
               <div>
                 <div className="font-semibold text-white">33 Auditable Policy Rules</div>
