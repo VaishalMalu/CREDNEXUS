@@ -22,7 +22,7 @@ async def test_full_underwriting_journey(tmp_path: Path):
     get_settings.cache_clear()
     reset_engine()
 
-    from apps.api.main import create_app
+    from api.main import create_app
 
     app = create_app()
     async with AsyncTestClient(app=app) as client:

@@ -6,7 +6,6 @@ build-backend = "setuptools.build_meta"
 name = "crednexus"
 version = "2.0.0"
 description = "CredNexus - Enterprise-Grade Agentic MSME Loan Underwriting Platform (Stage 2 POC)"
-readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "litestar[standard]>=2.12.0",

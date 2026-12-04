@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULES_DIR = ROOT / "src" / "crednexus" / "modules"
-SCHEMAS_DIR = ROOT / "apps" / "api" / "schemas"
+SCHEMAS_DIR = ROOT / "api" / "schemas"
 
 
 def _iter_imports(py_file: Path) -> list[str]:
@@ -26,7 +26,7 @@ def test_domain_modules_never_import_api_layer() -> None:
     violations: list[str] = []
     for py_file in MODULES_DIR.rglob("*.py"):
         for mod in _iter_imports(py_file):
-            if mod == "apps" or mod.startswith("apps."):
+            if mod == "api" or mod.startswith("api.") or mod == "apps" or mod.startswith("apps."):
                 violations.append(f"{py_file.relative_to(ROOT)} imports {mod}")
     assert not violations, f"Domain modules must not import API layer: {violations}"
 
@@ -54,6 +54,6 @@ def test_api_schemas_stay_pure_validators() -> None:
     violations: list[str] = []
     for py_file in SCHEMAS_DIR.rglob("*.py"):
         for imp in _iter_imports(py_file):
-            if imp.startswith("sqlalchemy") or imp.startswith("apps.api.controllers"):
+            if imp.startswith("sqlalchemy") or imp.startswith("api.controllers"):
                 violations.append(f"{py_file.relative_to(ROOT)} imports {imp}")
     assert not violations, f"API schemas must remain pure Pydantic validators: {violations}"

@@ -6,7 +6,7 @@ This guide explains the seeded user accounts, how the 1,000-case MSME dataset (`
 
 ## 1. User Accounts & Roles
 
-Three pre-seeded accounts are created automatically on local startup (`apps/api/bootstrap_dev.py`) with password **`CredNexus@2026`** (in development/POC mode; rotate before production):
+Three pre-seeded accounts are created automatically on local startup (`server/api/bootstrap_dev.py`) with password **`CredNexus@2026`** (in development/POC mode; rotate before production):
 
 | Role | Email | Default Landing Surface | Primary Capabilities |
 |---|---|---|---|
@@ -22,7 +22,7 @@ New MSME borrowers can also self-register from the **Create Borrower Account** t
 
 Source directory: `../dataset/crednexus_datasets` (`d:\Projects\VirtusaProject\dataset\crednexus_datasets`).
 
-When running locally with SQLite (`DATABASE_URL=sqlite+aiosqlite:///./data/crednexus_local.db`), `apps/api/bootstrap_dev.py` bulk-loads the complete dataset on startup:
+When running locally with SQLite (`DATABASE_URL=sqlite+aiosqlite:///./data/crednexus_local.db` from `server/`), `server/api/bootstrap_dev.py` bulk-loads the complete dataset on startup:
 
 | Dataset File | Target Table | Loaded Rows | Purpose in Application |
 |---|---|---:|---|
@@ -67,8 +67,9 @@ When running locally with SQLite (`DATABASE_URL=sqlite+aiosqlite:///./data/credn
 
 ## 4. Reloading or Ingesting the Dataset
 
-- **Local SQLite (automatic):** If `data/crednexus_local.db` is missing or has fewer than 100 borrowers, starting the backend (`.\.venv\Scripts\python.exe -m uvicorn apps.api.main:app --reload --port 8000`) automatically loads all 1,000 borrowers and related records.
-- **PostgreSQL / Supabase:** Use the ingestion scripts in `scripts/`:
+- **Local SQLite (automatic):** If `server/data/crednexus_local.db` is missing or has fewer than 100 borrowers, starting the backend from `server/` (`..\.venv\Scripts\python.exe -m uvicorn api.main:app --reload --port 8000`) automatically loads all 1,000 borrowers and related records.
+- **PostgreSQL / Supabase:** Use the ingestion scripts in `server/scripts/`:
   ```powershell
-  .\.venv\Scripts\python.exe scripts/ingest_dataset_to_supabase.py --dataset-dir ../dataset/crednexus_datasets --limit-borrowers 1000
+  cd server
+  ..\.venv\Scripts\python.exe scripts/ingest_dataset_to_supabase.py --dataset-dir ../../dataset/crednexus_datasets --limit-borrowers 1000
   ```

@@ -14,7 +14,7 @@ from crednexus.modules.financial_engine.application.services.calculator import (
 )
 from crednexus.modules.policy_compliance.application.services.policy_engine import evaluate_policies
 
-DATASET_DIR = Path(__file__).resolve().parents[3] / "dataset" / "crednexus_datasets"
+DATASET_DIR = Path(__file__).resolve().parents[4] / "dataset" / "crednexus_datasets"
 
 
 def test_emi_and_amortization_boundary_cases():

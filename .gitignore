@@ -18,13 +18,14 @@ build/
 
 # Local Data & Storage
 data/
+server/data/
 *.db
 *.sqlite3
 
 # Frontend
-apps/web/node_modules/
-apps/web/dist/
-apps/web/.vite/
+client/node_modules/
+client/dist/
+client/.vite/
 
 # IDE
 .vscode/

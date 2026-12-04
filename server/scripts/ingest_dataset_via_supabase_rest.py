@@ -95,7 +95,11 @@ def coerce_cell(col: str, val: str) -> str | int | None:
 def main() -> None:
     load_dotenv()
     parser = argparse.ArgumentParser()
-    parser.add_argument("--dataset-dir", type=Path, default=Path("../dataset/crednexus_datasets"))
+    parser.add_argument(
+        "--dataset-dir",
+        type=Path,
+        default=Path(__file__).resolve().parents[3] / "dataset" / "crednexus_datasets",
+    )
     parser.add_argument("--limit-borrowers", type=int, default=50)
     args = parser.parse_args()
 

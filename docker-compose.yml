@@ -1,5 +1,5 @@
 services:
-  api:
+  server:
     build:
       context: .
       dockerfile: docker/Dockerfile.api
@@ -8,13 +8,13 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./data:/app/data
+      - ./server/data:/app/data
 
-  web:
+  client:
     build:
       context: .
       dockerfile: docker/Dockerfile.web
     ports:
       - "5173:80"
     depends_on:
-      - api
+      - server

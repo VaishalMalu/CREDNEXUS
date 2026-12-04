@@ -145,7 +145,7 @@ erDiagram
 
 ## 5. Implemented & Verified Features (Current State)
 
-- **10 Dedicated Agent Modules (`src/crednexus/agents/`):** `orchestrator`, `document_agent`, `cashflow_agent`, `fraud_agent`, `credit_risk_agent`, `policy_agent`, `loan_structuring_agent`, `cam_agent`, `voice_agent`, and `video_agent`, backed by `agno 3.2.1` and typed `SharedCaseBlackboard` / `A2AMessage` contracts.
+- **10 Dedicated Agent Modules (`server/src/crednexus/agents/`):** `orchestrator`, `document_agent`, `cashflow_agent`, `fraud_agent`, `credit_risk_agent`, `policy_agent`, `loan_structuring_agent`, `cam_agent`, `voice_agent`, and `video_agent`, backed by `agno 3.2.1` and typed `SharedCaseBlackboard` / `A2AMessage` contracts.
 - **Document Intelligence & OCR:** PyMuPDF PDF extraction + `pytesseract` image/scanned-PDF OCR adapter + semantic document-type keyword verification (flags mismatched/unreadable uploads as `NEEDS_REVIEW` with low confidence) + SHA-256 duplicate detection.
 - **Deterministic Financial & Policy Engines:** EMI, amortization schedule (exact zero-balance maturity), DSCR, FOIR, Current Ratio, TOL/TNW, GST-vs-Bank-vs-ITR reconciliation, interactive cash-flow stress simulator, circular round-trip fraud graph, and all **33 configurable lending policies** (`PASS` / `FAIL` / `NOT_APPLICABLE` / `DATA_MISSING`).
 - **Account Aggregator & DigiLocker Consent Sandboxes:** `/api/v1/aa/consent`, `/api/v1/aa/fetch`, and `/api/v1/aa/digilocker/fetch` with explicit consent enforcement and audit logging.
@@ -174,40 +174,75 @@ erDiagram
 
 ---
 
-## 7. Quick Start (Supabase + Local Development)
+## 7. Project Structure (`client/` & `server/`)
+
+```text
+CREDNEXUS/
+├── client/                  # React 18 + TypeScript + Tailwind CSS + Vite frontend
+│   ├── public/
+│   ├── src/
+│   │   ├── @types/
+│   │   ├── api/
+│   │   ├── components/
+│   │   ├── features/        # auth, borrower, underwriting, admin
+│   │   ├── hooks/
+│   │   ├── i18n/
+│   │   └── utils/
+│   ├── index.html
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── vite.config.ts
+├── server/                  # Python + Litestar + Agno modular monolith backend
+│   ├── api/                 # Litestar entrypoint, controllers, middlewares, schemas
+│   ├── data/                # Local SQLite DB, uploads, CAM PDFs, video sessions
+│   ├── migrations/          # Supabase / PostgreSQL DDL and seed SQL
+│   ├── scripts/             # Dataset ingestion scripts
+│   ├── src/crednexus/       # agents, modules, infrastructure, shared
+│   ├── tests/               # unit, integration, security tests
+│   └── pyproject.toml
+├── docker/                  # Dockerfile.api & Dockerfile.web
+├── docs/                    # Architecture, database, user-guide, verification
+├── docker-compose.yml
+├── .env.example
+└── README.md
+```
+
+---
+
+## 8. Quick Start (Supabase + Local Development)
 
 ### Step 1: Initialize Supabase Schema & Seed Data
 In your **Supabase Dashboard → SQL Editor**, execute in order:
-1. [`migrations/001_crednexus_supabase_schema.sql`](migrations/001_crednexus_supabase_schema.sql)
-2. [`migrations/002_seed_roles_policies_products.sql`](migrations/002_seed_roles_policies_products.sql)
+1. [`server/migrations/001_crednexus_supabase_schema.sql`](server/migrations/001_crednexus_supabase_schema.sql)
+2. [`server/migrations/002_seed_roles_policies_products.sql`](server/migrations/002_seed_roles_policies_products.sql)
 
 ### Step 2: Configure Environment & Ingest Dataset
 ```powershell
-cd crednexus-stage2
 copy .env.example .env
 # Populate SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and DATABASE_URL in .env
 
+cd server
 # Option A: Ingest via Supabase PostgREST HTTPS API
-.\.venv\Scripts\python.exe scripts/ingest_dataset_via_supabase_rest.py --dataset-dir ../dataset/crednexus_datasets --limit-borrowers 50
+..\.venv\Scripts\python.exe scripts/ingest_dataset_via_supabase_rest.py --dataset-dir ../../dataset/crednexus_datasets --limit-borrowers 50
 
 # Option B: Ingest directly via PostgreSQL Session Pooler DSN
-.\.venv\Scripts\python.exe scripts/ingest_dataset_to_supabase.py --dataset-dir ../dataset/crednexus_datasets --limit-borrowers 100
+..\.venv\Scripts\python.exe scripts/ingest_dataset_to_supabase.py --dataset-dir ../../dataset/crednexus_datasets --limit-borrowers 100
 ```
 
 ### Step 3: Run Backend, Frontend & Tests
 ```powershell
 # Terminal 1 — Backend API (http://127.0.0.1:8000, OpenAPI at /schema)
-cd crednexus-stage2
-.\.venv\Scripts\python.exe -m uvicorn apps.api.main:app --reload --port 8000
+cd server
+..\.venv\Scripts\python.exe -m uvicorn api.main:app --reload --port 8000
 
 # Terminal 2 — Frontend Portal (http://localhost:5173)
-cd crednexus-stage2\apps\web
+cd client
 npm install
 npm run dev
 
-# Run Full Automated Test Suite (17/17 unit, boundary, security & E2E tests)
-cd crednexus-stage2
-.\.venv\Scripts\python.exe -m pytest -v
+# Run Full Automated Test Suite (unit, boundary, security & E2E tests)
+cd server
+..\.venv\Scripts\python.exe -m pytest -v
 ```
 
 ### Demo Accounts (POC Synthetic Data — Password: `CredNexus@2026`)

@@ -19,7 +19,7 @@
 | `mock_ledger` & `approval_audit` (SHA-256 chain) | **IMPLEMENTED AND VERIFIED** | Human approval + idempotent ledger entry verified in `test_full_underwriting_journey` |
 | `voice_verification` (EN/TA/HI) | **IMPLEMENTED AND VERIFIED** (Local adapter; Sarvam API unconfigured) | `POST /api/v1/voice/interact` verified in `ta` |
 | `video_verification` (Consent + Checklist + Review) | **IMPLEMENTED AND VERIFIED** (Local session; external WebRTC unconfigured) | `POST /api/v1/video/sessions` & officer review verified |
-| `apps/web` (React + TS + Tailwind + EN/TA/HI) | **IMPLEMENTED AND VERIFIED** (Production build) | `npm run build` (`tsc && vite build`) passed in 4.12s (1,579 modules) |
+| `client` (React + TS + Tailwind + EN/TA/HI) | **IMPLEMENTED AND VERIFIED** (Production build) | `npm run build` (`tsc && vite build`) passed in 4.12s (1,579 modules) |
 | `infrastructure/llm` (Ollama `gpt-oss:120b`) | **BLOCKED BY ENVIRONMENT** (Fallback verified) | `localhost:11434` timed out; Ollama not installed on host. Explicit fallback verified |
 | Live Supabase PostgreSQL Ingestion | **IMPLEMENTED BUT NOT VERIFIED** (SQLite harness verified) | `migrations/001..003` audited; live Supabase DSN not provided in environment |
 

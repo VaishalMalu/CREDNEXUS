@@ -121,7 +121,7 @@ def main() -> None:
     parser.add_argument(
         "--dataset-dir",
         type=Path,
-        default=Path(__file__).resolve().parents[2] / "dataset" / "crednexus_datasets",
+        default=Path(__file__).resolve().parents[3] / "dataset" / "crednexus_datasets",
     )
     parser.add_argument("--limit-borrowers", type=int, default=0, help="0 = load all 1000 borrowers")
     args = parser.parse_args()
