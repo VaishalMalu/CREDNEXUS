@@ -6,7 +6,6 @@ import {
   IconFileCheck,
   IconLanguage,
   IconLoader2,
-  IconLock,
   IconShieldCheck,
   IconUserCheck,
 } from '@tabler/icons-react';
@@ -23,27 +22,24 @@ interface AuthViewProps {
 const DEMO_ROLES = [
   {
     id: 'officer',
-    label: 'Credit Officer',
-    hint: 'Queue & sanction',
+    label: 'Officer',
     email: 'officer@crednexus.in',
     preview:
-      'Reviews the MSME queue, inspects GST vs. bank cash flows, generates CAM PDFs, and signs off on sanctions.',
+      'Credit Officer: Reviews MSME queue, GST/bank mismatches, CAM PDFs & sanctions.',
   },
   {
     id: 'borrower',
-    label: 'MSME Borrower',
-    hint: 'Apply & KYC',
+    label: 'Borrower',
     email: 'borrower@crednexus.in',
     preview:
-      'Submits loan requests, uploads bank/GST/ITR files, links Account Aggregator & DigiLocker, and completes Video KYC.',
+      'MSME Borrower: Applies for credit, uploads docs, links AA/DigiLocker & Video KYC.',
   },
   {
     id: 'admin',
-    label: 'Policy Admin',
-    hint: 'Rules & audit',
+    label: 'Admin',
     email: 'admin@crednexus.in',
     preview:
-      'Manages lending policy thresholds, monitors model latency, and inspects the tamper-evident audit trail.',
+      'Policy Admin: Manages 33 lending rules, model telemetry & audit trail.',
   },
 ] as const;
 
@@ -61,6 +57,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [fullName, setFullName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showSecurityMore, setShowSecurityMore] = useState(false);
 
   const activeDemoRole =
     mode === 'login' ? DEMO_ROLES.find((r) => r.email === email.trim().toLowerCase()) || null : null;
@@ -85,8 +82,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
     if (!isFormValid) {
       setError(
         mode === 'register'
-          ? 'Please enter your business/full name, a valid email, and at least 8 characters for your password.'
-          : 'Please enter a valid email and password (at least 6 characters).'
+          ? 'Enter business/full name, valid email, and at least 8 password characters.'
+          : 'Enter a valid email and password (at least 6 characters).'
       );
       return;
     }
@@ -114,283 +111,318 @@ export const AuthView: React.FC<AuthViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-0 sm:p-5 lg:p-8">
-      <div className="w-full max-w-6xl min-h-screen sm:min-h-[660px] bg-white sm:rounded-2xl sm:border sm:border-slate-200/90 sm:shadow-lg overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-        {/* LEFT: Clean White Login & Registration Column */}
-        <div className="lg:col-span-5 bg-white flex flex-col justify-between p-5 sm:p-8 lg:p-10">
-          {/* Top Brand + Language */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <img
-                src="/assets/crednexus-mark.png"
-                alt="CredNexus"
-                className="h-9 w-9 rounded-xl object-contain p-0.5 bg-white border border-slate-200 shrink-0"
-              />
-              <div className="min-w-0">
-                <div className="text-sm font-bold tracking-tight text-slate-900 truncate">CredNexus</div>
-                <div className="text-[10px] font-medium text-slate-500 truncate">MSME Credit Desk</div>
-              </div>
-            </div>
-
-            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 shrink-0">
-              <IconLanguage className="h-3.5 w-3.5 text-slate-500" stroke={1.75} />
-              <select
-                aria-label="Select language"
-                value={language}
-                onChange={(e) => onLanguageChange(e.target.value as Language)}
-                className="text-xs font-medium bg-transparent text-slate-700 focus:outline-none cursor-pointer"
-              >
-                <option value="en">EN</option>
-                <option value="ta">தமிழ்</option>
-                <option value="hi">हिन्दी</option>
-              </select>
-            </div>
+    <div className="min-h-screen w-full bg-white flex flex-col lg:flex-row">
+      {/* LEFT: Crisp Minimal White Login Column */}
+      <div className="w-full lg:w-[420px] xl:w-[460px] shrink-0 bg-white flex flex-col justify-between px-6 py-6 sm:px-10 sm:py-8 min-h-screen lg:border-r lg:border-slate-100">
+        {/* Top Logo + Language */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/assets/crednexus-mark.png"
+              alt="CredNexus"
+              className="h-9 w-9 rounded-xl object-contain p-0.5 bg-white"
+            />
+            <span className="text-xs font-bold tracking-[0.12em] text-slate-900 uppercase">
+              CredNexus
+            </span>
           </div>
 
-          {/* Center Form */}
-          <div className="my-auto py-6 sm:py-8 space-y-5">
-            {/* Mode Switcher */}
-            <div className="inline-flex w-full rounded-xl bg-slate-100 p-1 border border-slate-200/70">
-              <button
-                type="button"
-                onClick={() => handleModeSwitch('login')}
-                className={`flex-1 rounded-lg py-2 text-xs font-semibold transition-all duration-150 cursor-pointer ${
-                  mode === 'login'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {t.signIn}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleModeSwitch('register')}
-                className={`flex-1 rounded-lg py-2 text-xs font-semibold transition-all duration-150 cursor-pointer ${
-                  mode === 'register'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {t.register}
-              </button>
-            </div>
-
-            <div>
-              <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-                {mode === 'login' ? 'Sign in to your account' : 'Create borrower account'}
-              </h1>
-              <p className="text-xs text-slate-500 mt-1">
-                {mode === 'login'
-                  ? 'Access your MSME loan portal or underwriting queue.'
-                  : 'Register to submit your loan request and upload GST or bank statements.'}
-              </p>
-            </div>
-
-            {error && (
-              <AlertBanner variant="error" message={error} onDismiss={() => setError(null)} />
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {mode === 'register' && (
-                <div>
-                  <label htmlFor="auth-fullname" className="block text-[11px] font-medium text-slate-600 mb-1">
-                    {t.fullName}
-                  </label>
-                  <input
-                    id="auth-fullname"
-                    type="text"
-                    required
-                    placeholder="e.g. Sri Murugan Precision Works"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="w-full border-b-2 border-slate-200 bg-transparent px-1 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-700 transition-colors duration-150"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label htmlFor="auth-email" className="block text-[11px] font-medium text-slate-600 mb-1">
-                  {t.email}
-                </label>
-                <input
-                  id="auth-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  placeholder="name@company.in"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full border-b-2 border-slate-200 bg-transparent px-1 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-700 transition-colors duration-150"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="auth-password" className="block text-[11px] font-medium text-slate-600">
-                    {t.password}
-                  </label>
-                  {mode === 'register' && (
-                    <span
-                      className={`text-[11px] tabular-nums ${
-                        password.length >= 8 ? 'text-emerald-700 font-medium' : 'text-slate-400'
-                      }`}
-                    >
-                      {password.length}/8 min
-                    </span>
-                  )}
-                </div>
-                <div className="relative">
-                  <input
-                    id="auth-password"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                    placeholder="Enter password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full border-b-2 border-slate-200 bg-transparent pl-1 pr-14 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-700 transition-colors duration-150"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="compact-chip absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-slate-500 hover:text-slate-900 transition-colors duration-150 cursor-pointer"
-                  >
-                    {showPassword ? (
-                      <>
-                        <IconEyeOff className="h-3.5 w-3.5" stroke={1.75} />
-                        <span>Hide</span>
-                      </>
-                    ) : (
-                      <>
-                        <IconEye className="h-3.5 w-3.5" stroke={1.75} />
-                        <span>Show</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div className="pt-2 flex items-center justify-between gap-3">
-                <span className="text-[11px] text-slate-400">
-                  {activeDemoRole ? `Role: ${activeDemoRole.label}` : 'Encrypted session'}
-                </span>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-indigo-900 px-6 py-2.5 text-xs font-semibold tracking-wide text-white hover:bg-indigo-800 active:scale-[0.98] disabled:opacity-50 transition-all duration-150 cursor-pointer"
-                >
-                  {loading ? (
-                    <IconLoader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <IconLock className="h-3.5 w-3.5" stroke={1.75} />
-                  )}
-                  {loading ? t.loading : mode === 'login' ? t.signIn : t.register}
-                </button>
-              </div>
-            </form>
-
-            {isDemoEnabled && (
-              <div className="pt-4 border-t border-slate-100 space-y-2">
-                <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
-                  Quick-Fill Workspaces
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {DEMO_ROLES.map((item) => {
-                    const isSelected = activeDemoRole?.id === item.id;
-                    return (
-                      <button
-                        key={item.email}
-                        type="button"
-                        onClick={() => fillDemo(item.email)}
-                        className={`text-left rounded-xl border px-2.5 py-2 transition-all duration-150 active:scale-[0.99] cursor-pointer ${
-                          isSelected
-                            ? 'border-indigo-800 bg-indigo-50/70 ring-1 ring-indigo-800/15'
-                            : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-[11px] font-semibold text-slate-900">{item.label}</span>
-                          {isSelected && <IconCheck className="h-3 w-3 text-indigo-800 shrink-0" stroke={2.5} />}
-                        </div>
-                        <div className="text-[10px] text-slate-500 mt-0.5">{item.hint}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-                {activeDemoRole && (
-                  <p className="rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 py-1.5 text-[11px] text-slate-600 leading-relaxed">
-                    <strong className="text-slate-800">{activeDemoRole.label}:</strong> {activeDemoRole.preview}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Bottom grounded note */}
-          <div className="pt-4 border-t border-slate-100 text-[11px] text-slate-400 leading-relaxed">
-            <strong className="text-slate-500">Audit-logged access:</strong> Every sanction, rework request, and rejection requires a human credit officer rationale.
+          <div className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1">
+            <IconLanguage className="h-3.5 w-3.5 text-slate-500" stroke={1.75} />
+            <select
+              aria-label="Select language"
+              value={language}
+              onChange={(e) => onLanguageChange(e.target.value as Language)}
+              className="compact-chip text-[11px] font-medium bg-transparent text-slate-700 focus:outline-none cursor-pointer"
+            >
+              <option value="en">EN</option>
+              <option value="ta">தமிழ்</option>
+              <option value="hi">हिन्दी</option>
+            </select>
           </div>
         </div>
 
-        {/* RIGHT: Deep Indigo / Violet Branded Welcome Panel */}
-        <div
-          className="hidden lg:flex lg:col-span-7 relative flex-col justify-between p-12 text-white overflow-hidden"
-          style={{
-            background:
-              'radial-gradient(circle at 88% 18%, rgba(217, 70, 239, 0.34) 0%, transparent 42%), radial-gradient(circle at 18% 82%, rgba(16, 185, 129, 0.22) 0%, transparent 45%), linear-gradient(135deg, #1e1b4b 0%, #312e81 52%, #172554 100%)',
-          }}
+        {/* Center Minimal Form */}
+        <div className="w-full max-w-[320px] mx-auto my-auto py-8 space-y-6">
+          <div className="flex items-center gap-5 border-b border-slate-100 pb-2.5">
+            <button
+              type="button"
+              onClick={() => handleModeSwitch('login')}
+              className={`compact-chip text-xs font-semibold pb-1 border-b-2 transition-colors duration-150 cursor-pointer ${
+                mode === 'login'
+                  ? 'border-[#3b2878] text-slate-900'
+                  : 'border-transparent text-slate-400 hover:text-slate-700'
+              }`}
+            >
+              {t.signIn}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleModeSwitch('register')}
+              className={`compact-chip text-xs font-semibold pb-1 border-b-2 transition-colors duration-150 cursor-pointer ${
+                mode === 'register'
+                  ? 'border-[#3b2878] text-slate-900'
+                  : 'border-transparent text-slate-400 hover:text-slate-700'
+              }`}
+            >
+              {t.register}
+            </button>
+          </div>
+
+          {error && (
+            <AlertBanner variant="error" message={error} onDismiss={() => setError(null)} />
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {mode === 'register' && (
+              <div>
+                <label htmlFor="auth-fullname" className="block text-[11px] font-medium text-slate-400 mb-0.5">
+                  {t.fullName}
+                </label>
+                <input
+                  id="auth-fullname"
+                  type="text"
+                  required
+                  placeholder="Sri Murugan Precision Works"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="w-full border-b border-slate-200 bg-transparent py-2 text-sm font-medium text-slate-900 placeholder:text-slate-300 focus:outline-none focus:border-[#4c1d95] transition-colors duration-150"
+                />
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="auth-email" className="block text-[11px] font-medium text-slate-400 mb-0.5">
+                {t.email}
+              </label>
+              <input
+                id="auth-email"
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="name@company.in"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full border-b border-slate-200 bg-transparent py-2 text-sm font-medium text-[#4c1d95] placeholder:text-slate-300 focus:outline-none focus:border-[#4c1d95] transition-colors duration-150"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-0.5">
+                <label htmlFor="auth-password" className="block text-[11px] font-medium text-slate-400">
+                  {t.password}
+                </label>
+                {mode === 'register' && (
+                  <span
+                    className={`text-[10px] tabular-nums ${
+                      password.length >= 8 ? 'text-emerald-700 font-medium' : 'text-slate-400'
+                    }`}
+                  >
+                    {password.length}/8 min
+                  </span>
+                )}
+              </div>
+              <div className="relative">
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  placeholder="••••••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full border-b border-slate-200 bg-transparent pr-8 py-2 text-sm text-slate-900 placeholder:text-slate-300 focus:outline-none focus:border-[#4c1d95] transition-colors duration-150"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="compact-chip absolute right-0 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+                >
+                  {showPassword ? (
+                    <IconEyeOff className="h-4 w-4" stroke={1.75} />
+                  ) : (
+                    <IconEye className="h-4 w-4" stroke={1.75} />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => handleModeSwitch(mode === 'login' ? 'register' : 'login')}
+                className="compact-chip text-[11px] font-medium text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+              >
+                {mode === 'login' ? 'New borrower?' : 'Already registered?'}
+              </button>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#3b2878] px-7 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[#4c1d95] active:scale-[0.98] disabled:opacity-50 transition-all duration-150 cursor-pointer"
+              >
+                {loading && <IconLoader2 className="h-3.5 w-3.5 animate-spin" />}
+                {loading ? t.loading : mode === 'login' ? 'Log In' : 'Register'}
+              </button>
+            </div>
+          </form>
+
+          {isDemoEnabled && (
+            <div className="pt-4 border-t border-slate-100 space-y-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Quick-Fill Workspaces
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {DEMO_ROLES.map((item) => {
+                  const isSelected = activeDemoRole?.id === item.id;
+                  return (
+                    <button
+                      key={item.email}
+                      type="button"
+                      onClick={() => fillDemo(item.email)}
+                      className={`compact-chip flex items-center justify-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-medium transition-all duration-150 active:scale-[0.98] cursor-pointer ${
+                        isSelected
+                          ? 'border-[#3b2878] bg-[#3b2878]/8 text-[#3b2878] font-semibold'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {isSelected && <IconCheck className="h-3 w-3 shrink-0" stroke={2.5} />}
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {activeDemoRole && (
+                <p className="text-[11px] text-slate-500 leading-relaxed pt-0.5">
+                  {activeDemoRole.preview}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Warning / Security Notice */}
+        <div className="flex items-end justify-between gap-3 pt-4">
+          <div className="text-[10px] text-slate-400 leading-relaxed max-w-[240px]">
+            <div className="font-semibold text-slate-600 mb-0.5">Security Notice</div>
+            {showSecurityMore
+              ? 'All sessions are encrypted and every underwriting action is recorded in an immutable audit log.'
+              : 'CredNexus never requires third-party browser plugins. Access is audit-logged.'}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowSecurityMore((prev) => !prev)}
+            className="compact-chip rounded-full border border-slate-200 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 hover:bg-slate-50 transition-colors shrink-0 cursor-pointer"
+          >
+            {showSecurityMore ? 'Less' : 'More'}
+          </button>
+        </div>
+      </div>
+
+      {/* RIGHT: Deep Indigo / Violet Organic Vector Welcome Canvas */}
+      <div
+        className="hidden lg:flex flex-1 relative flex-col justify-center px-14 xl:px-20 text-white overflow-hidden"
+        style={{
+          background: 'linear-gradient(135deg, #271a5c 0%, #3b2878 48%, #221c56 100%)',
+        }}
+      >
+        {/* Layered Organic Curves & Angled Gradient Pills (matching reference art + CN palette) */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 900 700"
+          preserveAspectRatio="xMidYMid slice"
+          className="pointer-events-none absolute inset-0 h-full w-full"
         >
-          {/* Subtle decorative wave curves matching brand palette */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-24 -bottom-24 h-96 w-96 rounded-full border-[28px] border-cyan-400/10"
+          <defs>
+            <linearGradient id="cnPink" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#ec4899" stopOpacity="0.88" />
+              <stop offset="100%" stopColor="#7c3aed" stopOpacity="0.65" />
+            </linearGradient>
+            <linearGradient id="cnCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="#10b981" stopOpacity="0.65" />
+            </linearGradient>
+            <linearGradient id="cnDeep" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#1e1548" stopOpacity="0.7" />
+              <stop offset="100%" stopColor="#312e81" stopOpacity="0.3" />
+            </linearGradient>
+          </defs>
+
+          {/* Soft organic blobs */}
+          <path
+            d="M0,0 C180,40 240,210 150,350 C70,480 180,620 0,700 Z"
+            fill="url(#cnDeep)"
           />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -left-16 top-16 h-72 w-72 rounded-full border-[2px] border-fuchsia-400/15"
+          <path
+            d="M420,0 C510,95 720,120 820,40 L900,0 Z"
+            fill="url(#cnPink)"
+          />
+          <circle cx="780" cy="140" r="170" fill="#1b1444" fillOpacity="0.45" />
+
+          {/* Angled pill capsules */}
+          <rect
+            x="660"
+            y="85"
+            width="280"
+            height="92"
+            rx="46"
+            transform="rotate(-38 780 130)"
+            fill="url(#cnCyan)"
+          />
+          <rect
+            x="490"
+            y="540"
+            width="290"
+            height="96"
+            rx="48"
+            transform="rotate(-38 620 590)"
+            fill="url(#cnCyan)"
           />
 
-          <div className="relative z-10 flex items-center justify-between text-xs text-indigo-200/90">
-            <span>CredNexus Underwriting Platform</span>
-            <span>RBI &amp; Policy-Backed MSME Lending</span>
+          {/* Flowing ribbon stroke */}
+          <path
+            d="M-30,660 C80,580 120,420 220,425 C310,430 255,585 375,575 C490,565 620,415 745,295"
+            fill="none"
+            stroke="url(#cnPink)"
+            strokeWidth="12"
+            strokeLinecap="round"
+            opacity="0.78"
+          />
+          <path
+            d="M785,360 L875,270"
+            fill="none"
+            stroke="url(#cnPink)"
+            strokeWidth="12"
+            strokeLinecap="round"
+            opacity="0.75"
+          />
+        </svg>
+
+        {/* Hero Typography & Grounded Content */}
+        <div className="relative z-10 max-w-lg space-y-6">
+          <div className="space-y-3">
+            <h1 className="text-4xl xl:text-5xl font-light tracking-tight text-white leading-[1.12]">
+              Welcome to <strong className="font-bold">CredNexus</strong>
+            </h1>
+            <p className="text-sm xl:text-base text-indigo-100/90 leading-relaxed">
+              Log in to evaluate MSME loan applications with verified GST filings, bank statements, ITRs, Account Aggregator, and DigiLocker KYC.
+            </p>
           </div>
 
-          <div className="relative z-10 my-auto space-y-6 max-w-xl">
-            <div className="space-y-3">
-              <h2 className="text-4xl font-light tracking-tight text-white leading-tight">
-                Welcome to <strong className="font-bold">CredNexus</strong>
-              </h2>
-              <p className="text-sm text-indigo-100/90 leading-relaxed">
-                MSME credit appraisal backed by verified cash flows — connecting Bank Statements, GST filings, ITRs, Account Aggregator, and DigiLocker in one desk.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
-              <div className="rounded-xl bg-white/10 border border-white/15 p-4 space-y-1.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                  <IconFileCheck className="h-4 w-4 text-emerald-300 shrink-0" stroke={1.75} />
-                  Cash-Flow &amp; KYC Verification
-                </div>
-                <p className="text-xs text-indigo-100/80 leading-relaxed">
-                  Upload PDFs, pull records via AA &amp; DigiLocker, and complete Video KYC in EN, தமிழ், or हिन्दी.
-                </p>
-              </div>
-              <div className="rounded-xl bg-white/10 border border-white/15 p-4 space-y-1.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                  <IconUserCheck className="h-4 w-4 text-amber-200 shrink-0" stroke={1.75} />
-                  Human-Gated Decisions
-                </div>
-                <p className="text-xs text-indigo-100/80 leading-relaxed">
-                  Deterministic DSCR, FOIR, and 33 policy checks—reviewed and signed off by a credit officer.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="relative z-10 flex items-center gap-2 text-xs text-indigo-200/85">
-            <IconShieldCheck className="h-4 w-4 text-emerald-300 shrink-0" stroke={1.75} />
-            <span>{t.humanGateNote}</span>
+          <div className="flex flex-wrap items-center gap-3 pt-2 text-xs text-indigo-100/90">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3.5 py-1.5">
+              <IconFileCheck className="h-3.5 w-3.5 text-emerald-300" stroke={1.75} />
+              Cash-Flow &amp; KYC Verification
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3.5 py-1.5">
+              <IconUserCheck className="h-3.5 w-3.5 text-amber-200" stroke={1.75} />
+              Human Credit Officer Gate
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3.5 py-1.5">
+              <IconShieldCheck className="h-3.5 w-3.5 text-cyan-300" stroke={1.75} />
+              33 Auditable Policy Rules
+            </span>
           </div>
         </div>
       </div>
