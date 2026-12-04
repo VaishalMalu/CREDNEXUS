@@ -193,8 +193,8 @@ async def _seed_ci_fallback_cases(session: AsyncSession) -> None:
     session.add(
         LendingPolicyORM(
             policy_id="POL001",
-            policy_name="Minimum DSCR",
             category="Cash Flow",
+            applies_to="ALL",
             parameter="dscr_bank_verified",
             operator=">=",
             threshold="1.25",
