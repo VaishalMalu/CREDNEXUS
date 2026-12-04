@@ -117,6 +117,98 @@ async def init_dev_database_if_needed() -> None:
             await session.commit()
 
 
+async def _seed_ci_fallback_cases(session: AsyncSession) -> None:
+    """Seed minimal CI test cases (CASE00001, CASE00003) when external dataset/ is absent."""
+    borrowers = [
+        BorrowerORM(
+            borrower_id="MSME00001",
+            user_id="USR_BORROWER_001",
+            business_name="Surya Mart",
+            constitution="Proprietorship",
+            owner_name="Karthik Subramanian",
+            sector="Retail Trade",
+            state="Tamil Nadu",
+            district="Chennai",
+            vintage_years=Decimal("4.5"),
+            annual_turnover_ttm_inr=Decimal("8500000"),
+            application_date=date(2025, 11, 9),
+            loan_product="WORKING_CAPITAL_TERM",
+            loan_purpose="Working Capital",
+            requested_amount_inr=Decimal("2100000"),
+            requested_tenure_months=36,
+            proposed_rate_pct=Decimal("10.75"),
+            data_origin="ci_fixture",
+        ),
+        BorrowerORM(
+            borrower_id="MSME00003",
+            user_id=None,
+            business_name="Cauvery Auto Components",
+            constitution="Proprietorship",
+            owner_name="Ramesh Natarajan",
+            sector="Manufacturing",
+            state="Tamil Nadu",
+            district="Coimbatore",
+            vintage_years=Decimal("5.0"),
+            annual_turnover_ttm_inr=Decimal("9000000"),
+            application_date=date(2025, 11, 10),
+            loan_product="WORKING_CAPITAL_TERM",
+            loan_purpose="Working Capital",
+            requested_amount_inr=Decimal("1200000"),
+            requested_tenure_months=36,
+            proposed_rate_pct=Decimal("11.00"),
+            data_origin="ci_fixture",
+        ),
+    ]
+    session.add_all(borrowers)
+    await session.flush()
+
+    session.add_all(
+        [
+            LoanApplicationORM(
+                case_id="CASE00001",
+                borrower_id="MSME00001",
+                product_code="WORKING_CAPITAL_TERM",
+                application_date=date(2025, 11, 9),
+                requested_amount_inr=Decimal("2100000"),
+                requested_tenure_months=36,
+                loan_purpose="Working Capital",
+                status="READY_FOR_REVIEW",
+                current_stage="OFFICER_REVIEW",
+                is_synthetic_demo=False,
+            ),
+            LoanApplicationORM(
+                case_id="CASE00003",
+                borrower_id="MSME00003",
+                product_code="WORKING_CAPITAL_TERM",
+                application_date=date(2025, 11, 10),
+                requested_amount_inr=Decimal("1200000"),
+                requested_tenure_months=36,
+                loan_purpose="Working Capital",
+                status="READY_FOR_REVIEW",
+                current_stage="OFFICER_REVIEW",
+                is_synthetic_demo=False,
+            ),
+        ]
+    )
+    session.add(
+        LendingPolicyORM(
+            policy_id="POL001",
+            policy_name="Minimum DSCR",
+            category="Cash Flow",
+            parameter="dscr_bank_verified",
+            operator=">=",
+            threshold="1.25",
+            unit="x",
+            severity="Soft flag",
+            action_on_breach="Flag",
+            rule_text="DSCR >= 1.25x",
+            source_type="CI",
+            is_active=True,
+        )
+    )
+    await session.flush()
+
+
 async def _seed_core_data(session: AsyncSession, dataset_dir: Path) -> None:
     session.add_all(
         [
@@ -146,6 +238,7 @@ async def _seed_core_data(session: AsyncSession, dataset_dir: Path) -> None:
     )
 
     if not dataset_dir.exists():
+        await _seed_ci_fallback_cases(session)
         return
 
     # Load 33 lending policies
