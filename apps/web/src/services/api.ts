@@ -71,6 +71,22 @@ class ApiClient {
     });
   }
 
+  listProducts() {
+    return this.request<
+      Array<{
+        product_code: string;
+        product_name: string;
+        description: string;
+        min_amount_inr: number;
+        max_amount_inr: number;
+        min_tenure_months: number;
+        max_tenure_months: number;
+        base_interest_rate_pct: number;
+        collateral_free_limit_inr: number;
+      }>
+    >('/applications/products');
+  }
+
   listApplications(params: { page?: number; status?: string; search?: string } = {}) {
     const qs = new URLSearchParams();
     if (params.page) qs.set('page', String(params.page));
@@ -88,11 +104,12 @@ class ApiClient {
     });
   }
 
-  uploadDocument(caseId: string, docType: string, file: File) {
+  uploadDocument(caseId: string, docType: string, file: File, linkedGapId?: string) {
     const fd = new FormData();
     fd.append('data', file);
+    const gapParam = linkedGapId ? `&linked_gap_id=${encodeURIComponent(linkedGapId)}` : '';
     return this.request<any>(
-      `/documents/upload?case_id=${encodeURIComponent(caseId)}&doc_type=${encodeURIComponent(docType)}`,
+      `/documents/upload?case_id=${encodeURIComponent(caseId)}&doc_type=${encodeURIComponent(docType)}${gapParam}`,
       { method: 'POST', body: fd }
     );
   }

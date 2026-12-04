@@ -8,13 +8,16 @@ import {
   IconClock,
   IconDownload,
   IconFileDescription,
+  IconFiles,
   IconGavel,
   IconGitFork,
+  IconLoader2,
   IconPlayerPlay,
   IconRefresh,
   IconScale,
   IconShieldCheck,
   IconShieldExclamation,
+  IconVideo,
   IconX,
 } from '@tabler/icons-react';
 import { api } from '../../services/api';
@@ -36,7 +39,15 @@ interface Props {
   onBack: () => void;
 }
 
-type TabKey = 'overview' | 'fraud' | 'policies' | 'graph' | 'simulator' | 'cam' | 'timeline';
+type TabKey = 'overview' | 'docs' | 'fraud' | 'policies' | 'graph' | 'simulator' | 'cam' | 'timeline';
+
+function calcMonthlyEmi(principal: number, annualRatePct: number, months: number): number {
+  if (!principal || !months || months <= 0) return 0;
+  const r = annualRatePct / 12 / 100;
+  if (r <= 0) return principal / months;
+  const factor = Math.pow(1 + r, months);
+  return (principal * r * factor) / (factor - 1);
+}
 
 export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack }) => {
   const t = TRANSLATIONS[language];
@@ -64,15 +75,31 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
 
   // Officer decision state
   const [decisionReason, setDecisionReason] = useState('');
+  const [approvedAmount, setApprovedAmount] = useState(1000000);
+  const [approvedTenure, setApprovedTenure] = useState(36);
+  const [approvedRate, setApprovedRate] = useState(10.75);
+
+  // Video KYC sessions state
+  const [videoSessions, setVideoSessions] = useState<any[]>([]);
+  const [videoReviewNotes, setVideoReviewNotes] = useState('Verified promoter identity and live consent.');
 
   const loadWorkspace = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.getCaseWorkspace(caseId);
+      const [res, vs] = await Promise.all([
+        api.getCaseWorkspace(caseId),
+        api.listVideoSessions(caseId).catch(() => []),
+      ]);
       setData(res);
-      setSimAmount(Number(res.application?.requested_amount_inr || 1000000));
-      setSimTenure(Number(res.application?.requested_tenure_months || 36));
+      setVideoSessions(vs || []);
+      const reqAmt = Number(res.application?.requested_amount_inr || 1000000);
+      const reqTen = Number(res.application?.requested_tenure_months || 36);
+      setSimAmount(reqAmt);
+      setSimTenure(reqTen);
+      setApprovedAmount(Number(res.proposal?.recommended_amount_inr || reqAmt));
+      setApprovedTenure(Number(res.proposal?.recommended_tenure_months || reqTen));
+      setApprovedRate(Number(res.proposal?.illustrative_rate_pct || 10.75));
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -143,6 +170,27 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
     }
   };
 
+  const handleReviewVideo = async (
+    videoSessionId: string,
+    review_status: 'VERIFIED_BY_OFFICER' | 'FLAGGED_FOR_FOLLOWUP' | 'REJECTED'
+  ) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.reviewVideoSession(
+        videoSessionId,
+        review_status,
+        videoReviewNotes.trim() || 'Reviewed by Credit Officer'
+      );
+      setNotice(`Video KYC ${videoSessionId} marked ${review_status}.`);
+      await loadWorkspace();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDecision = async (decision: 'APPROVE' | 'REJECT' | 'RETURN_FOR_REWORK') => {
     if (decisionReason.trim().length < 5) {
       setError('Mandatory officer decision reason (min 5 characters) is required.');
@@ -154,9 +202,9 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
       const res = await api.submitDecision(caseId, {
         decision,
         decision_reason: decisionReason,
-        approved_amount_inr: data.proposal?.recommended_amount_inr || data.application?.requested_amount_inr,
-        approved_tenure_months: data.proposal?.recommended_tenure_months || data.application?.requested_tenure_months,
-        approved_rate_pct: data.proposal?.illustrative_rate_pct || 10.75,
+        approved_amount_inr: approvedAmount,
+        approved_tenure_months: approvedTenure,
+        approved_rate_pct: approvedRate,
       });
       setNotice(
         res.ledger_id
@@ -205,69 +253,123 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
   const passCount = policy_evaluations.filter((p: any) => p.result === 'PASS').length;
   const failCount = policy_evaluations.filter((p: any) => p.result === 'FAIL').length;
 
-  const renderDecisionControls = () => (
-    <div className="space-y-3.5">
-      <div className="rounded-xl border border-amber-200/90 bg-amber-50/70 px-3.5 py-2.5 text-[11px] text-amber-950 leading-relaxed flex items-start gap-2">
-        <IconShieldCheck className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" stroke={1.75} />
-        <span>{t.humanGateNote}</span>
-      </div>
-
-      {proposal && (
-        <div className="rounded-xl border border-stone-200 bg-stone-50/80 p-3 text-xs space-y-1">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            Recommended Terms (Illustrative)
-          </div>
-          <div className="font-semibold text-slate-900 tabular-nums">
-            {formatINR(proposal.recommended_amount_inr)} · {proposal.recommended_tenure_months}m · {proposal.illustrative_rate_pct}%
-          </div>
-          <div className="text-[11px] text-slate-600 tabular-nums">
-            Estimated EMI: {formatINR(proposal.estimated_emi_inr)}
-          </div>
+  const renderDecisionControls = () => {
+    const liveEmi = Math.round(calcMonthlyEmi(approvedAmount, approvedRate, approvedTenure));
+    return (
+      <div className="space-y-3.5">
+        <div className="rounded-xl border border-amber-200/90 bg-amber-50/70 px-3.5 py-2.5 text-[11px] text-amber-950 leading-relaxed flex items-start gap-2">
+          <IconShieldCheck className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" stroke={1.75} />
+          <span>{t.humanGateNote}</span>
         </div>
-      )}
 
-      <div>
-        <div className="flex items-center justify-between mb-1.5">
-          <label className="text-xs font-medium text-slate-700">Officer Rationale (Mandatory)</label>
-          <span className="text-[10px] text-slate-400 tabular-nums">{decisionReason.trim().length}/5 min</span>
+        <div className="rounded-xl border border-stone-200 bg-stone-50/80 p-3 text-xs space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Sanction Terms (Editable)
+            </span>
+            <span className="text-[11px] font-semibold text-slate-800 tabular-nums">
+              Est. EMI: {formatINR(liveEmi)}/mo
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="block text-[10px] text-slate-500 mb-0.5">Amount (INR)</label>
+              <input
+                type="number"
+                step={25000}
+                value={approvedAmount}
+                onChange={(e) => setApprovedAmount(Number(e.target.value))}
+                className="w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-500 mb-0.5">Tenure (m)</label>
+              <input
+                type="number"
+                min={6}
+                max={120}
+                value={approvedTenure}
+                onChange={(e) => setApprovedTenure(Number(e.target.value))}
+                className="w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-500 mb-0.5">Rate (%)</label>
+              <input
+                type="number"
+                step={0.25}
+                value={approvedRate}
+                onChange={(e) => setApprovedRate(Number(e.target.value))}
+                className="w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs tabular-nums"
+              />
+            </div>
+          </div>
+          {proposal && (
+            <div className="text-[11px] text-slate-600 tabular-nums">
+              AI Suggested: {formatINR(proposal.recommended_amount_inr)} · {proposal.recommended_tenure_months}m · {proposal.illustrative_rate_pct}%
+            </div>
+          )}
         </div>
-        <textarea
-          rows={3}
-          placeholder="Document your underwriting rationale and supporting evidence references..."
-          value={decisionReason}
-          onChange={(e) => setDecisionReason(e.target.value)}
-          className="w-full rounded-xl border border-stone-300 bg-white p-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-500"
-        />
-      </div>
 
-      <div className="space-y-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => handleDecision('APPROVE')}
-          className="w-full rounded-xl bg-emerald-700 text-white py-2.5 px-3 text-xs font-medium hover:bg-emerald-800 disabled:opacity-50 transition-colors cursor-pointer"
-        >
-          {t.approve} &amp; Post Mock Ledger
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => handleDecision('RETURN_FOR_REWORK')}
-          className="w-full rounded-xl bg-amber-600 text-white py-2.5 px-3 text-xs font-medium hover:bg-amber-700 disabled:opacity-50 transition-colors cursor-pointer"
-        >
-          {t.returnRework}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => handleDecision('REJECT')}
-          className="w-full rounded-xl bg-rose-700 text-white py-2.5 px-3 text-xs font-medium hover:bg-rose-800 disabled:opacity-50 transition-colors cursor-pointer"
-        >
-          {t.reject}
-        </button>
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-xs font-medium text-slate-700">Officer Rationale (Mandatory)</label>
+            <span className="text-[10px] text-slate-400 tabular-nums">{decisionReason.trim().length}/5 min</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5 mb-2">
+            {[
+              'Strong DSCR & clean GST/Bank reconciliation.',
+              'Sanctioned with conservative exposure for DSCR comfort.',
+              'Returned for updated bank statement / GST clarification.',
+            ].map((tpl) => (
+              <button
+                key={tpl}
+                type="button"
+                onClick={() => setDecisionReason(tpl)}
+                className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[10px] text-slate-700 hover:bg-stone-100 cursor-pointer"
+              >
+                {tpl}
+              </button>
+            ))}
+          </div>
+          <textarea
+            rows={3}
+            placeholder="Document your underwriting rationale and supporting evidence references..."
+            value={decisionReason}
+            onChange={(e) => setDecisionReason(e.target.value)}
+            className="w-full rounded-xl border border-stone-300 bg-white p-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-500"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => handleDecision('APPROVE')}
+            className="w-full rounded-xl bg-emerald-700 text-white py-2.5 px-3 text-xs font-medium hover:bg-emerald-800 disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            {t.approve} &amp; Post Mock Ledger
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => handleDecision('RETURN_FOR_REWORK')}
+            className="w-full rounded-xl bg-amber-600 text-white py-2.5 px-3 text-xs font-medium hover:bg-amber-700 disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            {t.returnRework}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => handleDecision('REJECT')}
+            className="w-full rounded-xl bg-rose-700 text-white py-2.5 px-3 text-xs font-medium hover:bg-rose-800 disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            {t.reject}
+          </button>
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="space-y-5">
@@ -309,8 +411,12 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
               onClick={() => handleRunUnderwriting(null)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-white text-slate-900 px-3.5 py-2 text-xs font-semibold hover:bg-stone-100 disabled:opacity-50 transition-colors cursor-pointer"
             >
-              <IconPlayerPlay className="h-3.5 w-3.5" stroke={1.75} />
-              {t.runUnderwriting}
+              {busy ? (
+                <IconLoader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <IconPlayerPlay className="h-3.5 w-3.5" stroke={1.75} />
+              )}
+              {busy ? 'Running...' : t.runUnderwriting}
             </button>
 
             <div className="flex items-center border border-white/20 rounded-xl overflow-hidden bg-white">
@@ -351,11 +457,73 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
       {error && <AlertBanner variant="error" message={error} onDismiss={() => setError(null)} />}
       {notice && <AlertBanner variant="success" message={notice} onDismiss={() => setNotice(null)} />}
 
+      {/* Guided Underwriting Readiness & Next-Action Strip */}
+      <div className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <button
+            type="button"
+            onClick={() => setTab('docs')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-stone-100 cursor-pointer"
+          >
+            <span className={`h-2 w-2 rounded-full ${data.documents.length > 0 ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+            1. Docs &amp; KYC ({data.documents.length} files · {videoSessions.length} video)
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('timeline')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-stone-100 cursor-pointer"
+          >
+            <span className={`h-2 w-2 rounded-full ${cam ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+            2. AI Underwriting ({cam ? 'Completed' : 'Pending'})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('policies')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-stone-100 cursor-pointer"
+          >
+            <span className={`h-2 w-2 rounded-full ${failCount === 0 && passCount > 0 ? 'bg-emerald-500' : failCount > 0 ? 'bg-rose-500' : 'bg-slate-300'}`} />
+            3. Policy Rules ({passCount} PASS / {failCount} FAIL)
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('cam')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-stone-100 cursor-pointer"
+          >
+            <span className={`h-2 w-2 rounded-full ${data.approvals.length > 0 ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+            4. Human Decision ({data.approvals.length > 0 ? data.approvals[0].decision : 'Pending'})
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {!cam ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleRunUnderwriting(null)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 text-white px-3 py-1.5 text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+            >
+              <IconPlayerPlay className="h-3.5 w-3.5" stroke={1.75} />
+              Next: Run AI Underwriting
+            </button>
+          ) : data.approvals.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 text-slate-950 px-3 py-1.5 text-xs font-semibold hover:bg-amber-400 cursor-pointer"
+            >
+              <IconGavel className="h-3.5 w-3.5" stroke={1.75} />
+              Next: Record Final Decision
+            </button>
+          ) : null}
+        </div>
+      </div>
+
       {/* Polished Tab Bar */}
       <div className="flex flex-wrap gap-1.5 rounded-2xl border border-stone-200/90 bg-white p-1.5 shadow-xs">
         {(
           [
             ['overview', 'Financials & Metrics', IconCalculator],
+            ['docs', `Docs & Video KYC (${data.documents.length})`, IconFiles],
             ['fraud', `Fraud & Txns (${findings.length})`, IconShieldExclamation],
             ['policies', `Policy Rules (${policy_evaluations.length})`, IconScale],
             ['graph', 'Evidence Graph', IconGitFork],
@@ -434,6 +602,37 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
               description="Notify the borrower when statements are missing or mismatched."
             >
               <form onSubmit={handleRequestGap} className="space-y-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    {
+                      label: 'Bank Statement',
+                      desc: 'Missing latest 6 months bank statement',
+                      ev: 'Latest 6m Bank Statement (PDF/CSV)',
+                    },
+                    {
+                      label: 'GSTR-3B',
+                      desc: 'GSTR-3B vs Bank mismatch >15%',
+                      ev: 'Sales Ledger & GSTR-3B Reconciliation',
+                    },
+                    {
+                      label: 'KYC / Udyam',
+                      desc: 'Promoter PAN or Udyam certificate unclear',
+                      ev: 'Clear PAN & Udyam Certificate',
+                    },
+                  ].map((tpl) => (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      onClick={() => {
+                        setGapDesc(tpl.desc);
+                        setGapEvidence(tpl.ev);
+                      }}
+                      className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[10px] font-medium text-slate-700 hover:bg-stone-100 cursor-pointer"
+                    >
+                      + {tpl.label}
+                    </button>
+                  ))}
+                </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-1">Gap Description</label>
                   <input
@@ -478,6 +677,130 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                         <StatusPill label={g.severity} />
                       </div>
                       <div className="text-amber-900">{g.required_evidence}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SurfaceCard>
+          </div>
+        </div>
+      )}
+
+      {/* Docs & Video KYC Tab */}
+      {tab === 'docs' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-7">
+            <SurfaceCard
+              flush
+              eyebrow="Borrower Submissions"
+              title="Uploaded Documents & OCR Status"
+              description="All files uploaded by the borrower or fetched via AA / DigiLocker."
+            >
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-xs">
+                  <thead className="bg-stone-50 text-slate-500 border-b border-stone-200/80 uppercase text-[10px] tracking-wider">
+                    <tr>
+                      <th className="text-left py-2.5 px-4 font-semibold">File</th>
+                      <th className="text-left py-2.5 px-4 font-semibold">Category</th>
+                      <th className="text-right py-2.5 px-4 font-semibold">OCR Conf</th>
+                      <th className="text-left py-2.5 px-4 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {data.documents.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="p-6">
+                          <EmptyState compact title="No documents uploaded yet" />
+                        </td>
+                      </tr>
+                    ) : (
+                      data.documents.map((d: any) => (
+                        <tr key={d.document_id} className="hover:bg-stone-50/80">
+                          <td className="py-2.5 px-4">
+                            <div className="font-medium text-slate-900">{d.file_name}</div>
+                            {d.is_duplicate && (
+                              <span className="text-[10px] text-amber-700 font-medium">Duplicate SHA-256</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-4 font-mono text-[11px] text-slate-600">{d.doc_type}</td>
+                          <td className="py-2.5 px-4 text-right tabular-nums text-slate-700">
+                            {d.ocr_confidence !== null && d.ocr_confidence !== undefined
+                              ? `${Math.round(Number(d.ocr_confidence) * 100)}%`
+                              : '—'}
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <StatusPill label={d.processing_status} />
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </SurfaceCard>
+          </div>
+
+          <div className="lg:col-span-5">
+            <SurfaceCard
+              eyebrow="Live Verification"
+              title="Video KYC Sessions"
+              description="Review consent-based borrower video sessions and record officer verification."
+              icon={<IconVideo className="h-4.5 w-4.5" stroke={1.75} />}
+            >
+              {videoSessions.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<IconVideo className="h-4 w-4" stroke={1.75} />}
+                  title="No Video KYC sessions yet"
+                  description="Borrower has not started a Video KYC session for this case."
+                />
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Officer Review Notes
+                    </label>
+                    <input
+                      value={videoReviewNotes}
+                      onChange={(e) => setVideoReviewNotes(e.target.value)}
+                      className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
+                    />
+                  </div>
+                  {videoSessions.map((vs: any) => (
+                    <div
+                      key={vs.video_session_id}
+                      className="rounded-xl border border-stone-200 bg-stone-50/80 p-3.5 space-y-2.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-slate-800">{vs.video_session_id}</span>
+                        <StatusPill label={vs.review_status} />
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleReviewVideo(vs.video_session_id, 'VERIFIED_BY_OFFICER')}
+                          className="rounded-lg bg-emerald-700 text-white px-2.5 py-1.5 text-[11px] font-medium hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                        >
+                          Verify KYC
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleReviewVideo(vs.video_session_id, 'FLAGGED_FOR_FOLLOWUP')}
+                          className="rounded-lg bg-amber-600 text-white px-2.5 py-1.5 text-[11px] font-medium hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+                        >
+                          Flag Follow-up
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleReviewVideo(vs.video_session_id, 'REJECTED')}
+                          className="rounded-lg bg-rose-700 text-white px-2.5 py-1.5 text-[11px] font-medium hover:bg-rose-800 disabled:opacity-50 cursor-pointer"
+                        >
+                          Reject
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

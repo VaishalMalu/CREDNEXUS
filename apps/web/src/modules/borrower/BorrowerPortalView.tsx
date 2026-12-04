@@ -1,20 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  IconAlertCircle,
+  IconArrowRight,
+  IconBuildingBank,
+  IconCheck,
+  IconCircleCheck,
   IconCloudUpload,
+  IconFileCheck,
+  IconFilePlus,
+  IconIdBadge2,
+  IconLoader2,
   IconMicrophone,
   IconMicrophoneOff,
-  IconVolume,
+  IconPlus,
+  IconSend,
+  IconSparkles,
   IconVideo,
   IconVideoOff,
-  IconFilePlus,
-  IconBuildingBank,
-  IconIdBadge2,
-  IconFileCheck,
-  IconSend,
+  IconVolume,
 } from '@tabler/icons-react';
 import { api } from '../../services/api';
 import { formatINR, Language, TRANSLATIONS } from '../../i18n/translations';
 import { IconBadge, StatusPill } from '../../components/ui';
+import { AlertBanner } from '../../components';
 
 const SPEECH_LANG_MAP: Record<Language, string> = {
   en: 'en-IN',
@@ -22,22 +30,62 @@ const SPEECH_LANG_MAP: Record<Language, string> = {
   hi: 'hi-IN',
 };
 
+type BorrowerStep = 'apply' | 'documents' | 'kyc';
+
+const DOC_CHECKLIST = [
+  { type: 'BANK_STATEMENT', label: 'Bank Statement (6–12m)', hint: 'PDF or CSV' },
+  { type: 'GST_RETURN', label: 'GST Returns (GSTR-1 / 3B)', hint: 'PDF or JSON/CSV' },
+  { type: 'ITR', label: 'Income Tax Return (ITR-V)', hint: 'Latest assessment year' },
+  { type: 'KYC_PAN', label: 'Business / Promoter PAN', hint: 'Or pull via DigiLocker' },
+  { type: 'UDYAM_CERT', label: 'Udyam Registration', hint: 'MSME certificate' },
+];
+
+function estimateMonthlyEmi(principal: number, annualRatePct: number, months: number): number {
+  if (!principal || !months || months <= 0) return 0;
+  const r = annualRatePct / 12 / 100;
+  if (r <= 0) return principal / months;
+  const factor = Math.pow(1 + r, months);
+  return (principal * r * factor) / (factor - 1);
+}
+
 export const BorrowerPortalView: React.FC<{
   language: Language;
   cases: any[];
   onRefresh: () => void;
 }> = ({ language, cases, onRefresh }) => {
   const t = TRANSLATIONS[language];
+
+  const [step, setStep] = useState<BorrowerStep>(cases.length > 0 ? 'documents' : 'apply');
+  const [selectedCaseId, setSelectedCaseId] = useState<string>(cases[0]?.case_id || '');
+  const [caseDetail, setCaseDetail] = useState<any>(null);
+  const [videoSessions, setVideoSessions] = useState<any[]>([]);
+  const [products, setProducts] = useState<any[]>([]);
+
+  // Application form state
   const [businessName, setBusinessName] = useState('');
   const [ownerName, setOwnerName] = useState('');
+  const [productCode, setProductCode] = useState('WORKING_CAPITAL_TERM');
   const [sector, setSector] = useState('Fabricated Metal Products');
+  const [stateName, setStateName] = useState('Tamil Nadu');
+  const [vintageYears, setVintageYears] = useState(3.5);
   const [turnover, setTurnover] = useState(5000000);
   const [amount, setAmount] = useState(800000);
   const [tenure, setTenure] = useState(36);
-  const [selectedCaseId, setSelectedCaseId] = useState<string>(cases[0]?.case_id || '');
+  const [loanPurpose, setLoanPurpose] = useState('Working Capital & Inventory');
+
+  // Document upload & AA/DigiLocker state
   const [docType, setDocType] = useState('BANK_STATEMENT');
+  const [linkedGapId, setLinkedGapId] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  // Busy flags
+  const [submittingApp, setSubmittingApp] = useState(false);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [fetchingAA, setFetchingAA] = useState(false);
+  const [fetchingDigi, setFetchingDigi] = useState(false);
+  const [sendingVoice, setSendingVoice] = useState(false);
+  const [creatingVideo, setCreatingVideo] = useState(false);
 
   // Voice STT / TTS state
   const [voiceMsg, setVoiceMsg] = useState('');
@@ -60,16 +108,80 @@ export const BorrowerPortalView: React.FC<{
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    api
+      .listProducts()
+      .then((rows) => {
+        if (rows?.length) {
+          setProducts(rows);
+          setProductCode(rows[0].product_code);
+        }
+      })
+      .catch(() => {
+        // Fallback to default product code if catalog unavailable
+      });
+  }, []);
+
+  useEffect(() => {
     if (!selectedCaseId && cases.length > 0) {
       setSelectedCaseId(cases[0].case_id);
+      setStep((prev) => (prev === 'apply' ? 'documents' : prev));
     }
   }, [cases, selectedCaseId]);
+
+  const loadCaseDetails = async (cid: string) => {
+    if (!cid) {
+      setCaseDetail(null);
+      setVideoSessions([]);
+      return;
+    }
+    try {
+      const [ws, vs] = await Promise.all([
+        api.getCaseWorkspace(cid).catch(() => null),
+        api.listVideoSessions(cid).catch(() => []),
+      ]);
+      setCaseDetail(ws);
+      setVideoSessions(vs || []);
+      if (vs?.length && !videoSession) {
+        setVideoSession(vs[0]);
+      }
+    } catch {
+      // ignore background detail fetch errors
+    }
+  };
+
+  useEffect(() => {
+    loadCaseDetails(selectedCaseId);
+  }, [selectedCaseId]);
 
   useEffect(() => {
     return () => {
       streamRef.current?.getTracks().forEach((tr) => tr.stop());
     };
   }, []);
+
+  const activeCase = useMemo(
+    () => cases.find((c) => c.case_id === selectedCaseId) || null,
+    [cases, selectedCaseId]
+  );
+
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.product_code === productCode) || null,
+    [products, productCode]
+  );
+
+  const illustrativeRate = selectedProduct?.base_interest_rate_pct ?? 11.25;
+  const estimatedEmi = useMemo(
+    () => estimateMonthlyEmi(amount, illustrativeRate, tenure),
+    [amount, illustrativeRate, tenure]
+  );
+
+  const uploadedDocs: any[] = caseDetail?.documents || [];
+  const openGaps: any[] = (caseDetail?.evidence_gaps || []).filter(
+    (g: any) => g.status === 'OPEN' || g.status === 'REQUESTED'
+  );
+  const uploadedDocTypes = new Set(uploadedDocs.map((d) => d.doc_type));
+  const hasVideoKyc =
+    videoSessions.length > 0 || uploadedDocTypes.has('VIDEO_KYC');
 
   const speakText = (text: string) => {
     if (!ttsEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -83,24 +195,33 @@ export const BorrowerPortalView: React.FC<{
     e.preventDefault();
     setError(null);
     setFeedback(null);
+    setSubmittingApp(true);
     try {
       const res = await api.createApplication({
         business_name: businessName,
         owner_name: ownerName,
+        product_code: productCode,
         sector,
-        vintage_years: 3.5,
+        state: stateName,
+        vintage_years: vintageYears,
         annual_turnover_ttm_inr: turnover,
         requested_amount_inr: amount,
         requested_tenure_months: tenure,
+        loan_purpose: loanPurpose,
         submit_immediately: true,
       });
-      setFeedback(`Application submitted successfully: ${res.case_id}`);
+      setFeedback(
+        `Application ${res.case_id} created! Next: upload your bank/GST documents or fetch them in one click.`
+      );
       setSelectedCaseId(res.case_id);
       setBusinessName('');
       setOwnerName('');
       onRefresh();
+      setStep('documents');
     } catch (err: any) {
       setError(err.message);
+    } finally {
+      setSubmittingApp(false);
     }
   };
 
@@ -109,27 +230,79 @@ export const BorrowerPortalView: React.FC<{
     if (!file || !selectedCaseId) return;
     setError(null);
     setFeedback(null);
+    setUploadingDoc(true);
     try {
-      const res = await api.uploadDocument(selectedCaseId, docType, file);
+      const res = await api.uploadDocument(
+        selectedCaseId,
+        docType,
+        file,
+        linkedGapId || undefined
+      );
       if (res.extraction?.needs_manual_review || res.extraction?.doc_type_match === false) {
         setError(
-          `Flagged for Manual Review (${res.processing_status}, OCR conf: ${res.extraction.ocr_confidence}, engine: ${res.extraction.ocr_engine}): ` +
-            (res.extraction.review_reason || 'Document type mismatch or low readability.')
+          `Uploaded ${res.doc_type}, flagged for quick officer check: ` +
+            (res.extraction.review_reason || 'Low readability or category mismatch.')
         );
       } else {
         setFeedback(
-          `Uploaded ${res.doc_type} (${res.processing_status}, OCR conf: ${res.extraction.ocr_confidence}, engine: ${res.extraction.ocr_engine})`
+          `${res.doc_type.replace(/_/g, ' ')} verified and attached to ${selectedCaseId}.`
         );
       }
       setFile(null);
+      setLinkedGapId(null);
+      await loadCaseDetails(selectedCaseId);
     } catch (err: any) {
       setError(err.message);
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
+  const handleAAFetch = async () => {
+    if (!selectedCaseId) return;
+    setError(null);
+    setFeedback(null);
+    setFetchingAA(true);
+    try {
+      const c = await api.createAAConsent(selectedCaseId);
+      const f = await api.fetchAAData(selectedCaseId, c.consent_id);
+      setFeedback(
+        `Account Aggregator linked (${c.aa_handle}): ` +
+          f.fip_sources_fetched.map((s: any) => `${s.fip}: ${s.records} records`).join(', ')
+      );
+      await loadCaseDetails(selectedCaseId);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setFetchingAA(false);
+    }
+  };
+
+  const handleDigiLockerFetch = async () => {
+    if (!selectedCaseId) return;
+    setError(null);
+    setFeedback(null);
+    setFetchingDigi(true);
+    try {
+      const dl = await api.fetchDigiLocker(selectedCaseId);
+      setFeedback(
+        `DigiLocker Pull ${dl.pull_id}: ` +
+          (dl.pulled_documents.length > 0
+            ? dl.pulled_documents.map((d: any) => d.doc_type).join(', ')
+            : 'No KYC/Udyam records found on file for this case.')
+      );
+      await loadCaseDetails(selectedCaseId);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setFetchingDigi(false);
     }
   };
 
   const sendVoiceTurn = async (textToSend: string) => {
     if (!textToSend.trim() || !selectedCaseId) return;
     setError(null);
+    setSendingVoice(true);
     try {
       const res = await api.voiceInteract({
         case_id: selectedCaseId,
@@ -146,13 +319,18 @@ export const BorrowerPortalView: React.FC<{
       setVoiceMsg('');
     } catch (err: any) {
       setError(err.message);
+    } finally {
+      setSendingVoice(false);
     }
   };
 
   const handleToggleMic = () => {
-    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const SpeechRec =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRec) {
-      setError('Browser SpeechRecognition is not supported in this browser; please type your question.');
+      setError(
+        'Voice microphone is not supported in this browser; please type your question below.'
+      );
       return;
     }
     if (listening && recognitionRef.current) {
@@ -211,10 +389,15 @@ export const BorrowerPortalView: React.FC<{
       };
       mr.onstop = async () => {
         const blob = new Blob(chunksRef.current, { type: 'video/webm' });
-        const videoFile = new File([blob], `video_kyc_${selectedCaseId}.webm`, { type: 'video/webm' });
+        const videoFile = new File([blob], `video_kyc_${selectedCaseId}.webm`, {
+          type: 'video/webm',
+        });
         try {
           await api.uploadDocument(selectedCaseId, 'VIDEO_KYC', videoFile);
-          setFeedback(`Recorded Video KYC uploaded for ${selectedCaseId} and queued for Officer review.`);
+          setFeedback(
+            `Recorded Video KYC uploaded for ${selectedCaseId} and sent to your Credit Officer.`
+          );
+          await loadCaseDetails(selectedCaseId);
         } catch (err: any) {
           setError(err.message);
         }
@@ -231,6 +414,7 @@ export const BorrowerPortalView: React.FC<{
   const handleStartVideoSession = async () => {
     if (!selectedCaseId) return;
     setError(null);
+    setCreatingVideo(true);
     try {
       const res = await api.createVideoSession({
         case_id: selectedCaseId,
@@ -238,16 +422,35 @@ export const BorrowerPortalView: React.FC<{
         language,
       });
       setVideoSession(res);
+      setFeedback('Video KYC session started. Enable your camera to record a short clip.');
+      await loadCaseDetails(selectedCaseId);
     } catch (err: any) {
       setError(err.message);
+    } finally {
+      setCreatingVideo(false);
     }
   };
 
+  const journeySteps = [
+    { id: 'apply', num: 1, title: 'Loan Request', done: Boolean(activeCase) },
+    {
+      id: 'documents',
+      num: 2,
+      title: 'Documents & Bank Fetch',
+      done: uploadedDocs.length > 0,
+    },
+    { id: 'kyc', num: 3, title: 'Video KYC & Help', done: hasVideoKyc },
+  ] as const;
+
   return (
     <div className="space-y-5">
+      {/* Warm MSME Hero Banner */}
       <div
         className="rounded-xl border border-slate-200 bg-white px-6 py-4 bg-cover bg-right shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-4"
-        style={{ backgroundImage: "linear-gradient(90deg, rgba(255,255,255,0.97) 58%, rgba(255,255,255,0.75) 100%), url('/assets/ribbon-flow.jpg')" }}
+        style={{
+          backgroundImage:
+            "linear-gradient(90deg, rgba(255,255,255,0.97) 58%, rgba(255,255,255,0.75) 100%), url('/assets/ribbon-flow.jpg')",
+        }}
       >
         <div className="flex items-center gap-3.5">
           <img
@@ -256,95 +459,455 @@ export const BorrowerPortalView: React.FC<{
             className="h-11 w-11 rounded-full object-cover border border-slate-200 shadow-xs shrink-0"
           />
           <div>
-            <h1 className="text-base font-semibold text-slate-900">MSME Borrower Onboarding & Verification Portal</h1>
+            <h1 className="text-base font-semibold text-slate-900">
+              MSME Loan Application &amp; Verification
+            </h1>
             <p className="text-xs text-slate-600 mt-0.5">
-              Submit loan applications, upload statements or pull verified records via Account Aggregator & DigiLocker, and complete Voice or Video KYC.
+              Follow the 3 simple steps below — apply in 2 minutes, share statements securely, and track your sanction status.
             </p>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setStep('apply')}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 text-white px-3.5 py-2 text-xs font-medium hover:bg-slate-800 transition-colors cursor-pointer"
+        >
+          <IconPlus className="h-3.5 w-3.5" stroke={2} />
+          New Loan Application
+        </button>
       </div>
 
-      {error && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">{error}</div>}
-      {feedback && <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">{feedback}</div>}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* New Application */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          <div className="flex items-center gap-3">
-            <IconBadge tone="indigo">
-              <IconFilePlus className="h-4 w-4" stroke={1.75} />
-            </IconBadge>
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">{t.newApplication}</h2>
-              <p className="text-[11px] text-slate-500">Enter your MSME business profile and facility request</p>
+      {/* Active Case Switcher + Progress Tracker */}
+      {cases.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Active Application
+              </span>
+              <select
+                value={selectedCaseId}
+                onChange={(e) => setSelectedCaseId(e.target.value)}
+                className="text-xs font-medium border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 text-slate-900"
+              >
+                {cases.map((c) => (
+                  <option key={c.case_id} value={c.case_id}>
+                    {c.case_id} — {c.business_name} ({formatINR(c.requested_amount_inr)})
+                  </option>
+                ))}
+              </select>
+              {activeCase && <StatusPill label={activeCase.status} />}
             </div>
+
+            {activeCase && (
+              <div className="text-xs text-slate-600 tabular-nums">
+                Stage: <strong className="text-slate-900">{activeCase.current_stage || 'DOCUMENT_INTAKE'}</strong> ·{' '}
+                Docs uploaded: <strong className="text-slate-900">{uploadedDocs.length}</strong>
+              </div>
+            )}
           </div>
 
-          <form onSubmit={handleCreateApp} className="space-y-3 text-xs">
-            <div>
-              <label className="block text-[11px] font-medium text-slate-700 mb-1">MSME Legal / Business Name</label>
-              <input required placeholder="e.g. Sri Murugan Auto Components" value={businessName} onChange={(e) => setBusinessName(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/15" />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium text-slate-700 mb-1">Promoter / Authorized Signatory</label>
-              <input required placeholder="e.g. Karthik Subramanian" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/15" />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  Annual Turnover ({formatINR(turnover)})
-                </label>
-                <input type="number" value={turnover} onChange={(e) => setTurnover(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-2 tabular-nums" />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  Requested Loan ({formatINR(amount)})
-                </label>
-                <input type="number" value={amount} onChange={(e) => setAmount(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-2 tabular-nums" />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">Industry Sector</label>
-                <input value={sector} onChange={(e) => setSector(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2" />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">Tenure (Months)</label>
-                <input type="number" value={tenure} onChange={(e) => setTenure(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-2 tabular-nums" />
-              </div>
-            </div>
-            <button type="submit" className="w-full rounded-lg bg-slate-900 text-white py-2.5 font-medium hover:bg-slate-800 transition-colors">
-              Submit MSME Loan Application
-            </button>
-          </form>
+          {/* Step Navigation Pills */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+            {journeySteps.map((s) => {
+              const isCurrent = step === s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setStep(s.id)}
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-all cursor-pointer ${
+                    isCurrent
+                      ? 'border-slate-900 bg-slate-900 text-white shadow-xs'
+                      : s.done
+                        ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950 hover:bg-emerald-50'
+                        : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={`h-6 w-6 rounded-full text-[11px] font-semibold flex items-center justify-center shrink-0 ${
+                        isCurrent
+                          ? 'bg-white text-slate-900'
+                          : s.done
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {s.done && !isCurrent ? <IconCheck className="h-3.5 w-3.5" stroke={2.25} /> : s.num}
+                    </span>
+                    <span className="text-xs font-semibold">{s.title}</span>
+                  </div>
+                  <IconArrowRight className="h-3.5 w-3.5 opacity-60 shrink-0" stroke={1.75} />
+                </button>
+              );
+            })}
+          </div>
         </div>
+      )}
 
-        {/* Document Upload Dropzone + AA / DigiLocker */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          <div className="flex items-center gap-3">
-            <IconBadge tone="blue">
-              <IconCloudUpload className="h-4 w-4" stroke={1.75} />
-            </IconBadge>
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">Document Intake & Consent Pull</h2>
-              <p className="text-[11px] text-slate-500">PyMuPDF + Tesseract OCR verification or direct AA / DigiLocker fetch</p>
+      {/* Bank Action Required Banner (Open Evidence Gaps) */}
+      {openGaps.length > 0 && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50/90 p-4 space-y-2.5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-amber-950">
+            <IconAlertCircle className="h-4 w-4 text-amber-700 shrink-0" stroke={2} />
+            Action Requested by Credit Officer ({openGaps.length})
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {openGaps.map((g: any) => (
+              <div
+                key={g.gap_id}
+                className="rounded-lg bg-white border border-amber-200 p-3 flex items-center justify-between gap-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold text-slate-900 truncate">{g.required_evidence}</div>
+                  <div className="text-[11px] text-slate-600 truncate">{g.description}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLinkedGapId(g.gap_id);
+                    setStep('documents');
+                  }}
+                  className="shrink-0 rounded-lg bg-amber-600 text-white px-2.5 py-1.5 text-[11px] font-medium hover:bg-amber-700 cursor-pointer"
+                >
+                  Upload Now
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {error && <AlertBanner variant="error" message={error} onDismiss={() => setError(null)} />}
+      {feedback && (
+        <AlertBanner variant="success" message={feedback} onDismiss={() => setFeedback(null)} />
+      )}
+
+      {/* STEP 1: Loan Application */}
+      {step === 'apply' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+            <div className="flex items-center gap-3">
+              <IconBadge tone="indigo">
+                <IconFilePlus className="h-4 w-4" stroke={1.75} />
+              </IconBadge>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">{t.newApplication}</h2>
+                <p className="text-[11px] text-slate-500">
+                  Tell us about your business and how much working capital or term loan you need.
+                </p>
+              </div>
             </div>
+
+            <form onSubmit={handleCreateApp} className="space-y-3.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    MSME Legal / Business Name
+                  </label>
+                  <input
+                    required
+                    placeholder="e.g. Sri Murugan Auto Components"
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    Promoter / Authorized Signatory
+                  </label>
+                  <input
+                    required
+                    placeholder="e.g. Karthik Subramanian"
+                    value={ownerName}
+                    onChange={(e) => setOwnerName(e.target.value)}
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    Loan Product
+                  </label>
+                  <select
+                    value={productCode}
+                    onChange={(e) => setProductCode(e.target.value)}
+                    className="w-full border border-slate-200 rounded-lg px-2.5 py-2 bg-white"
+                  >
+                    {products.length > 0 ? (
+                      products.map((p) => (
+                        <option key={p.product_code} value={p.product_code}>
+                          {p.product_name} ({p.base_interest_rate_pct}%)
+                        </option>
+                      ))
+                    ) : (
+                      <option value="WORKING_CAPITAL_TERM">Working Capital Term Loan</option>
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    Industry Sector
+                  </label>
+                  <input
+                    value={sector}
+                    onChange={(e) => setSector(e.target.value)}
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    State &amp; Vintage (Years)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      value={stateName}
+                      onChange={(e) => setStateName(e.target.value)}
+                      className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-2"
+                    />
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="60"
+                      value={vintageYears}
+                      onChange={(e) => setVintageYears(Number(e.target.value))}
+                      className="w-20 border border-slate-200 rounded-lg px-2.5 py-2 tabular-nums"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    Annual Turnover ({formatINR(turnover)})
+                  </label>
+                  <input
+                    type="number"
+                    min={100000}
+                    step={50000}
+                    value={turnover}
+                    onChange={(e) => setTurnover(Number(e.target.value))}
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2 tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    Requested Loan ({formatINR(amount)})
+                  </label>
+                  <input
+                    type="number"
+                    min={50000}
+                    step={25000}
+                    value={amount}
+                    onChange={(e) => setAmount(Number(e.target.value))}
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2 tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    Tenure (Months)
+                  </label>
+                  <input
+                    type="number"
+                    min={6}
+                    max={120}
+                    value={tenure}
+                    onChange={(e) => setTenure(Number(e.target.value))}
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2 tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                  Purpose of Loan
+                </label>
+                <input
+                  value={loanPurpose}
+                  onChange={(e) => setLoanPurpose(e.target.value)}
+                  placeholder="e.g. Machinery purchase, raw material inventory"
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submittingApp}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 text-white py-2.5 font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {submittingApp && <IconLoader2 className="h-4 w-4 animate-spin" />}
+                {submittingApp ? 'Submitting Application...' : 'Submit & Continue to Documents'}
+              </button>
+            </form>
           </div>
 
-          <form onSubmit={handleUpload} className="space-y-3 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {/* Live EMI Preview Card */}
+          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] h-fit">
+            <div className="flex items-center gap-2.5">
+              <IconBadge tone="emerald">
+                <IconSparkles className="h-4 w-4" stroke={1.75} />
+              </IconBadge>
               <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">Target Case</label>
-                <select value={selectedCaseId} onChange={(e) => setSelectedCaseId(e.target.value)} className="w-full border border-slate-200 rounded-lg px-2.5 py-2 bg-white">
-                  <option value="">Select Case...</option>
-                  {cases.map((c) => (
-                    <option key={c.case_id} value={c.case_id}>{c.case_id} — {c.business_name}</option>
-                  ))}
-                </select>
+                <h3 className="text-sm font-semibold text-slate-900">Indicative Loan Estimate</h3>
+                <p className="text-[11px] text-slate-500">Updates live as you adjust amount or tenure</p>
               </div>
+            </div>
+
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
               <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">Document Category</label>
-                <select value={docType} onChange={(e) => setDocType(e.target.value)} className="w-full border border-slate-200 rounded-lg px-2.5 py-2 bg-white">
+                <div className="text-[11px] text-slate-500">Estimated Monthly EMI</div>
+                <div className="text-2xl font-semibold text-slate-900 tabular-nums mt-0.5">
+                  {formatINR(Math.round(estimatedEmi))}
+                  <span className="text-xs font-normal text-slate-500"> / mo</span>
+                </div>
+              </div>
+              <div className="pt-2 border-t border-slate-200/80 grid grid-cols-2 gap-2 text-xs">
+                <div>
+                  <div className="text-[10px] text-slate-500">Base Rate</div>
+                  <div className="font-semibold text-slate-800 tabular-nums">{illustrativeRate}% p.a.</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-500">Tenure</div>
+                  <div className="font-semibold text-slate-800 tabular-nums">{tenure} months</div>
+                </div>
+              </div>
+            </div>
+
+            {selectedProduct && (
+              <div className="text-[11px] text-slate-600 leading-relaxed space-y-1">
+                <div className="font-semibold text-slate-800">{selectedProduct.product_name}</div>
+                <p>{selectedProduct.description}</p>
+                <p className="text-emerald-700 font-medium">
+                  Collateral-free up to {formatINR(selectedProduct.collateral_free_limit_inr)}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* STEP 2: Documents & Instant Bank/KYC Fetch */}
+      {step === 'documents' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Left: Document Checklist + Uploaded List */}
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Required Document Checklist</h2>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Click any item below to upload it, or use Instant Fetch on the right.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              {DOC_CHECKLIST.map((item) => {
+                const isUploaded = uploadedDocTypes.has(item.type);
+                const isSelected = docType === item.type;
+                return (
+                  <button
+                    key={item.type}
+                    type="button"
+                    onClick={() => setDocType(item.type)}
+                    className={`w-full flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'border-slate-900 bg-slate-50'
+                        : 'border-slate-200 hover:bg-slate-50/70'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900">{item.label}</div>
+                      <div className="text-[11px] text-slate-500">{item.hint}</div>
+                    </div>
+                    {isUploaded ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 shrink-0">
+                        <IconCircleCheck className="h-3 w-3" stroke={2} />
+                        Uploaded
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 shrink-0">
+                        Select
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {uploadedDocs.length > 0 && (
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Uploaded Files ({uploadedDocs.length})
+                </div>
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                  {uploadedDocs.map((d: any) => (
+                    <div
+                      key={d.document_id}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11px]"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-medium text-slate-800 truncate">{d.file_name}</div>
+                        <div className="text-[10px] text-slate-500">{d.doc_type}</div>
+                      </div>
+                      <StatusPill label={d.processing_status} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right: Upload Dropzone + 1-Click AA / DigiLocker */}
+          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <IconBadge tone="blue">
+                  <IconCloudUpload className="h-4 w-4" stroke={1.75} />
+                </IconBadge>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Upload or Auto-Fetch Records</h2>
+                  <p className="text-[11px] text-slate-500">
+                    Instant smart verification — or pull verified records directly via RBI Account Aggregator &amp; DigiLocker.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStep('kyc')}
+                className="shrink-0 text-xs font-medium text-indigo-700 hover:text-indigo-900 cursor-pointer"
+              >
+                Next: Video KYC →
+              </button>
+            </div>
+
+            {linkedGapId && (
+              <div className="flex items-center justify-between rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
+                <span>Uploading to resolve officer request ({linkedGapId})</span>
+                <button
+                  type="button"
+                  onClick={() => setLinkedGapId(null)}
+                  className="text-[11px] underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+
+            <form onSubmit={handleUpload} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                  Document Category
+                </label>
+                <select
+                  value={docType}
+                  onChange={(e) => setDocType(e.target.value)}
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white"
+                >
                   <option value="BANK_STATEMENT">Bank Statement (PDF/CSV)</option>
                   <option value="GST_RETURN">GST Return (GSTR-1/3B)</option>
                   <option value="ITR">Income Tax Return (ITR-V)</option>
@@ -353,193 +916,286 @@ export const BorrowerPortalView: React.FC<{
                   <option value="UDYAM_CERT">Udyam Certificate</option>
                 </select>
               </div>
-            </div>
 
-            {/* 21st.dev-inspired Drag & Drop Dropzone */}
-            <label
-              onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDragging(false);
-                const dropped = e.dataTransfer.files?.[0];
-                if (dropped) setFile(dropped);
-              }}
-              className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-5 cursor-pointer transition-colors ${
-                isDragging ? 'border-indigo-500 bg-indigo-50/50' : 'border-slate-300 bg-slate-50/70 hover:bg-slate-50'
-              }`}
-            >
-              <span className="h-10 w-10 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center mb-2 text-slate-700">
-                <IconCloudUpload className="h-5 w-5" stroke={1.75} />
-              </span>
-              <span className="font-medium text-slate-800">
-                {file ? file.name : 'Drop file here or click to browse'}
-              </span>
-              <span className="text-[11px] text-slate-500 mt-0.5">
-                {file ? `${(file.size / 1024).toFixed(1)} KB selected` : 'PDF, CSV, PNG, or JPG · max 25 MB'}
-              </span>
-              <input type="file" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-            </label>
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragging(false);
+                  const dropped = e.dataTransfer.files?.[0];
+                  if (dropped) setFile(dropped);
+                }}
+                className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-6 cursor-pointer transition-colors ${
+                  isDragging
+                    ? 'border-indigo-500 bg-indigo-50/50'
+                    : 'border-slate-300 bg-slate-50/70 hover:bg-slate-50'
+                }`}
+              >
+                <span className="h-10 w-10 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center mb-2 text-slate-700">
+                  <IconCloudUpload className="h-5 w-5" stroke={1.75} />
+                </span>
+                <span className="font-medium text-slate-800">
+                  {file ? file.name : 'Drop file here or click to browse'}
+                </span>
+                <span className="text-[11px] text-slate-500 mt-0.5">
+                  {file
+                    ? `${(file.size / 1024).toFixed(1)} KB selected`
+                    : 'PDF, CSV, PNG, or JPG · max 25 MB'}
+                </span>
+                <input
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                />
+              </label>
 
-            <button type="submit" disabled={!file || !selectedCaseId} className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 text-white py-2.5 font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors">
-              <IconFileCheck className="h-4 w-4" stroke={1.75} />
-              Upload & Verify Document
-            </button>
-          </form>
-
-          <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              disabled={!selectedCaseId}
-              onClick={async () => {
-                if (!selectedCaseId) return;
-                setError(null);
-                try {
-                  const c = await api.createAAConsent(selectedCaseId);
-                  const f = await api.fetchAAData(selectedCaseId, c.consent_id);
-                  setFeedback(
-                    `AA Consent ${c.consent_id} (${c.aa_handle}) fetched: ` +
-                      f.fip_sources_fetched.map((s: any) => `${s.fip}: ${s.records}`).join(', ')
-                  );
-                } catch (err: any) {
-                  setError(err.message);
-                }
-              }}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50/80 text-slate-800 py-2 px-3 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 transition-colors"
-            >
-              <IconBuildingBank className="h-4 w-4 text-indigo-600" stroke={1.75} />
-              Account Aggregator Fetch
-            </button>
-            <button
-              type="button"
-              disabled={!selectedCaseId}
-              onClick={async () => {
-                if (!selectedCaseId) return;
-                setError(null);
-                try {
-                  const dl = await api.fetchDigiLocker(selectedCaseId);
-                  setFeedback(
-                    `DigiLocker Pull ${dl.pull_id}: ` +
-                      (dl.pulled_documents.length > 0
-                        ? dl.pulled_documents.map((d: any) => d.doc_type).join(', ')
-                        : 'No KYC/Udyam records on file for this case.')
-                  );
-                } catch (err: any) {
-                  setError(err.message);
-                }
-              }}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50/80 text-slate-800 py-2 px-3 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 transition-colors"
-            >
-              <IconIdBadge2 className="h-4 w-4 text-emerald-600" stroke={1.75} />
-              DigiLocker KYC / Udyam
-            </button>
-          </div>
-        </div>
-
-        {/* Voice Assistant with Live Mic STT & TTS */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <IconBadge tone="emerald">
-                <IconMicrophone className="h-4 w-4" stroke={1.75} />
-              </IconBadge>
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">{t.voiceAssistant}</h2>
-                <p className="text-[11px] text-slate-500">Multilingual support: English · தமிழ் · हिन्दी</p>
-              </div>
-            </div>
-            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
-              <input type="checkbox" checked={ttsEnabled} onChange={(e) => setTtsEnabled(e.target.checked)} />
-              <IconVolume className="h-3.5 w-3.5" stroke={1.75} /> Speak Reply
-            </label>
-          </div>
-          <div className="h-36 overflow-y-auto border border-slate-200/70 bg-slate-50/70 rounded-xl p-3 space-y-2 text-xs">
-            {voiceLog.length === 0 ? (
-              <p className="text-slate-400">Click Speak or type below to check your loan status or pending documents...</p>
-            ) : (
-              voiceLog.map((m, i) => (
-                <div key={i} className="leading-relaxed">
-                  <span className="font-semibold text-slate-900">{m.speaker}: </span>
-                  <span className="text-slate-700">{m.text}</span>
-                </div>
-              ))
-            )}
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendVoiceTurn(voiceMsg);
-            }}
-            className="flex gap-2 text-xs"
-          >
-            <button
-              type="button"
-              onClick={handleToggleMic}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 font-medium border transition-colors ${
-                listening ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {listening ? <IconMicrophoneOff className="h-3.5 w-3.5" stroke={1.75} /> : <IconMicrophone className="h-3.5 w-3.5" stroke={1.75} />}
-              {listening ? 'Listening...' : 'Speak'}
-            </button>
-            <input value={voiceMsg} onChange={(e) => setVoiceMsg(e.target.value)} placeholder="Type or speak your question..." className="flex-1 border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/15" />
-            <button type="submit" className="inline-flex items-center gap-1 rounded-lg bg-slate-900 text-white px-4 py-2 font-medium hover:bg-slate-800">
-              <IconSend className="h-3.5 w-3.5" stroke={1.75} />
-              Send
-            </button>
-          </form>
-        </div>
-
-        {/* Video Verification with Live Webcam & Recording */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <IconBadge tone="amber">
-                <IconVideo className="h-4 w-4" stroke={1.75} />
-              </IconBadge>
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">{t.videoKyc}</h2>
-                <p className="text-[11px] text-slate-500">Consent-based session routed to human Credit Officer</p>
-              </div>
-            </div>
-            {videoSession && <StatusPill label={videoSession.review_status} />}
-          </div>
-          <label className="flex items-center gap-2 text-xs text-slate-700">
-            <input type="checkbox" checked={videoConsent} onChange={(e) => setVideoConsent(e.target.checked)} />
-            I consent to recording this verification session for Credit Officer review.
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <button onClick={handleStartVideoSession} disabled={!selectedCaseId} className="rounded-lg bg-slate-900 text-white px-3.5 py-2 text-xs font-medium disabled:opacity-50 hover:bg-slate-800">
-              Create Video Session
-            </button>
-            {!cameraOn ? (
-              <button type="button" onClick={handleStartCamera} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium hover:bg-slate-50">
-                <IconVideo className="h-3.5 w-3.5" stroke={1.75} /> Enable Camera
+              <button
+                type="submit"
+                disabled={!file || !selectedCaseId || uploadingDoc}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 text-white py-2.5 font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {uploadingDoc ? (
+                  <IconLoader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <IconFileCheck className="h-4 w-4" stroke={1.75} />
+                )}
+                {uploadingDoc ? 'Verifying & Uploading...' : 'Upload & Verify Document'}
               </button>
-            ) : (
-              <>
-                <button type="button" onClick={handleToggleRecord} className={`rounded-lg px-3.5 py-2 text-xs font-medium text-white ${recording ? 'bg-rose-600' : 'bg-emerald-700'}`}>
-                  {recording ? 'Stop & Upload Recording' : 'Start Recording'}
+            </form>
+
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <div className="text-[11px] font-medium text-slate-500">
+                Prefer instant digital verification? Fetch verified data in one click:
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={!selectedCaseId || fetchingAA}
+                  onClick={handleAAFetch}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 text-slate-800 py-2.5 px-3 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {fetchingAA ? (
+                    <IconLoader2 className="h-4 w-4 animate-spin text-indigo-600" />
+                  ) : (
+                    <IconBuildingBank className="h-4 w-4 text-indigo-600" stroke={1.75} />
+                  )}
+                  {fetchingAA ? 'Fetching via AA...' : 'Account Aggregator Fetch'}
                 </button>
-                <button type="button" onClick={handleStopCamera} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium">
-                  <IconVideoOff className="h-3.5 w-3.5" stroke={1.75} /> Stop Camera
+                <button
+                  type="button"
+                  disabled={!selectedCaseId || fetchingDigi}
+                  onClick={handleDigiLockerFetch}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 text-slate-800 py-2.5 px-3 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {fetchingDigi ? (
+                    <IconLoader2 className="h-4 w-4 animate-spin text-emerald-600" />
+                  ) : (
+                    <IconIdBadge2 className="h-4 w-4 text-emerald-600" stroke={1.75} />
+                  )}
+                  {fetchingDigi ? 'Pulling DigiLocker...' : 'DigiLocker KYC / Udyam'}
                 </button>
-              </>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 3: Video KYC & Multilingual Voice Help */}
+      {step === 'kyc' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* Video Verification */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <IconBadge tone="amber">
+                  <IconVideo className="h-4 w-4" stroke={1.75} />
+                </IconBadge>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">{t.videoKyc}</h2>
+                  <p className="text-[11px] text-slate-500">
+                    30-second self-recorded verification reviewed by a human Credit Officer
+                  </p>
+                </div>
+              </div>
+              {videoSession && <StatusPill label={videoSession.review_status} />}
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-700 bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2">
+              <input
+                type="checkbox"
+                checked={videoConsent}
+                onChange={(e) => setVideoConsent(e.target.checked)}
+              />
+              I consent to recording this verification session for Credit Officer review.
+            </label>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleStartVideoSession}
+                disabled={!selectedCaseId || creatingVideo || !videoConsent}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 text-white px-3.5 py-2 text-xs font-medium disabled:opacity-50 hover:bg-slate-800 cursor-pointer"
+              >
+                {creatingVideo && <IconLoader2 className="h-3.5 w-3.5 animate-spin" />}
+                1. Start Video Session
+              </button>
+              {!cameraOn ? (
+                <button
+                  type="button"
+                  onClick={handleStartCamera}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-medium hover:bg-slate-50 cursor-pointer"
+                >
+                  <IconVideo className="h-3.5 w-3.5" stroke={1.75} /> 2. Enable Camera
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleToggleRecord}
+                    className={`rounded-xl px-3.5 py-2 text-xs font-medium text-white cursor-pointer ${
+                      recording ? 'bg-rose-600' : 'bg-emerald-700'
+                    }`}
+                  >
+                    {recording ? 'Stop & Upload Clip' : '3. Start Recording'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleStopCamera}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-medium cursor-pointer"
+                  >
+                    <IconVideoOff className="h-3.5 w-3.5" stroke={1.75} /> Stop Camera
+                  </button>
+                </>
+              )}
+            </div>
+
+            <video
+              ref={videoElRef}
+              autoPlay
+              muted
+              playsInline
+              className={`w-full rounded-xl border border-slate-200 bg-slate-900 ${
+                cameraOn ? 'h-44' : 'hidden'
+              }`}
+            />
+
+            {videoSession && (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1">
+                <div className="font-semibold text-slate-800">
+                  Session: {videoSession.video_session_id}
+                </div>
+                {videoSession.checklist?.map((item: any) => (
+                  <div key={item.item_id} className="text-[11px] text-slate-600">
+                    [{item.checked ? '✓' : ' '}] {item.label}
+                  </div>
+                ))}
+              </div>
             )}
           </div>
-          <video ref={videoElRef} autoPlay muted playsInline className={`w-full rounded-xl border border-slate-200 bg-slate-900 ${cameraOn ? 'h-44' : 'hidden'}`} />
-          {videoSession && (
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1">
-              <div className="font-semibold text-slate-800">Session: {videoSession.video_session_id}</div>
-              {videoSession.checklist.map((item: any) => (
-                <div key={item.item_id} className="text-[11px] text-slate-600">
-                  [{item.checked ? '✓' : ' '}] {item.label}
+
+          {/* Multilingual Voice & Chat Assistant */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <IconBadge tone="emerald">
+                  <IconMicrophone className="h-4 w-4" stroke={1.75} />
+                </IconBadge>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">{t.voiceAssistant}</h2>
+                  <p className="text-[11px] text-slate-500">
+                    Ask in English · தமிழ் · हिन्दी
+                  </p>
                 </div>
+              </div>
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                <input
+                  type="checkbox"
+                  checked={ttsEnabled}
+                  onChange={(e) => setTtsEnabled(e.target.checked)}
+                />
+                <IconVolume className="h-3.5 w-3.5" stroke={1.75} /> Speak Reply
+              </label>
+            </div>
+
+            {/* Quick-ask starter chips */}
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                'What is my application status?',
+                'Which documents are pending?',
+                'How long does sanction take?',
+              ].map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  disabled={!selectedCaseId || sendingVoice}
+                  onClick={() => sendVoiceTurn(prompt)}
+                  className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+                >
+                  {prompt}
+                </button>
               ))}
             </div>
-          )}
+
+            <div className="h-36 overflow-y-auto border border-slate-200/70 bg-slate-50/70 rounded-xl p-3 space-y-2 text-xs">
+              {voiceLog.length === 0 ? (
+                <p className="text-slate-400">
+                  Tap a quick question above, click Speak, or type below...
+                </p>
+              ) : (
+                voiceLog.map((m, i) => (
+                  <div key={i} className="leading-relaxed">
+                    <span className="font-semibold text-slate-900">{m.speaker}: </span>
+                    <span className="text-slate-700">{m.text}</span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendVoiceTurn(voiceMsg);
+              }}
+              className="flex gap-2 text-xs"
+            >
+              <button
+                type="button"
+                onClick={handleToggleMic}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 font-medium border transition-colors cursor-pointer ${
+                  listening
+                    ? 'bg-rose-600 text-white border-rose-600'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {listening ? (
+                  <IconMicrophoneOff className="h-3.5 w-3.5" stroke={1.75} />
+                ) : (
+                  <IconMicrophone className="h-3.5 w-3.5" stroke={1.75} />
+                )}
+                {listening ? 'Listening...' : 'Speak'}
+              </button>
+              <input
+                value={voiceMsg}
+                onChange={(e) => setVoiceMsg(e.target.value)}
+                placeholder="Type or speak your question..."
+                className="flex-1 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+              />
+              <button
+                type="submit"
+                disabled={!selectedCaseId || sendingVoice || !voiceMsg.trim()}
+                className="inline-flex items-center gap-1 rounded-xl bg-slate-900 text-white px-4 py-2 font-medium hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+              >
+                <IconSend className="h-3.5 w-3.5" stroke={1.75} />
+                Send
+              </button>
+            </form>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
