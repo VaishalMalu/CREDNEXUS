@@ -1,6 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { IconActivityHeartbeat, IconShieldLock, IconAdjustmentsHorizontal, IconWorld } from '@tabler/icons-react';
+import {
+  IconActivityHeartbeat,
+  IconAdjustmentsHorizontal,
+  IconClock,
+  IconCpu,
+  IconGauge,
+  IconHash,
+  IconPlayerPlay,
+  IconShieldLock,
+  IconWorld,
+} from '@tabler/icons-react';
 import { api } from '../../services/api';
+import {
+  AlertBanner,
+  BannerHero,
+  EmptyState,
+  KpiTile,
+  LoadingSkeleton,
+  StatusPill,
+  SurfaceCard,
+} from '../../components';
 
 export const AdminPortalView: React.FC<{ role: string }> = ({ role }) => {
   const [subTab, setSubTab] = useState<'monitoring' | 'policies' | 'intel' | 'audit'>('monitoring');
@@ -8,19 +27,30 @@ export const AdminPortalView: React.FC<{ role: string }> = ({ role }) => {
   const [policies, setPolicies] = useState<any[]>([]);
   const [intel, setIntel] = useState<any>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const loadAll = async () => {
-    const [m, p, pi, a] = await Promise.all([
-      api.getMonitoring(),
-      api.listPolicies(),
-      api.getPolicyIntelligence(),
-      api.getAuditLogs(),
-    ]);
-    setMonitoring(m);
-    setPolicies(p);
-    setIntel(pi);
-    setAuditLogs(a);
+    setLoading(true);
+    setError(null);
+    try {
+      const [m, p, pi, a] = await Promise.all([
+        api.getMonitoring(),
+        api.listPolicies(),
+        api.getPolicyIntelligence(),
+        api.getAuditLogs(),
+      ]);
+      setMonitoring(m);
+      setPolicies(p);
+      setIntel(pi);
+      setAuditLogs(a);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load governance console data.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -29,211 +59,400 @@ export const AdminPortalView: React.FC<{ role: string }> = ({ role }) => {
 
   const handleTogglePolicy = async (pol: any) => {
     if (role !== 'admin') return;
-    await api.updatePolicy(pol.policy_id, pol.threshold, !pol.is_active);
-    setNotice(`Updated policy ${pol.policy_id}`);
-    loadAll();
+    setTogglingId(pol.policy_id);
+    setError(null);
+    try {
+      await api.updatePolicy(pol.policy_id, pol.threshold, !pol.is_active);
+      setNotice(`Updated policy ${pol.policy_id} (${!pol.is_active ? 'ACTIVE' : 'DISABLED'}).`);
+      await loadAll();
+    } catch (err: any) {
+      setError(err.message || `Failed to update policy ${pol.policy_id}`);
+    } finally {
+      setTogglingId(null);
+    }
   };
+
+  const activePolicyCount = policies.filter((p) => p.is_active).length;
 
   return (
     <div className="space-y-5">
-      <div
-        className="relative overflow-hidden rounded-xl border border-slate-200 bg-white px-6 py-5 bg-cover bg-right shadow-sm"
-        style={{
-          backgroundImage:
-            "linear-gradient(95deg, rgba(255,255,255,0.98) 48%, rgba(248,250,252,0.82) 78%, rgba(241,245,249,0.55) 100%), url('/assets/ai-solutions.png')",
-        }}
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/5 border border-slate-200 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 mb-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
-              Admin &amp; Governance Console
+      {/* Governance Hero Banner with light-spheres.jpg */}
+      <BannerHero
+        imageSrc="/assets/light-spheres.jpg"
+        badge={
+          <>
+            <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+            Admin &amp; Governance Console
+          </>
+        }
+        title="Governance, Policy &amp; Agent Telemetry Console"
+        subtitle={`Monitor Agno agent latency, manage ${policies.length} lending policies, inspect Government & RBI benchmarks, and verify SHA-256 audit logs.`}
+        rightSlot={
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="rounded-xl bg-white/95 border border-stone-200 px-3.5 py-2 text-slate-700 shadow-xs tabular-nums">
+              Active Policies: <strong className="text-slate-900">{activePolicyCount}/{policies.length}</strong>
             </div>
-            <h1 className="text-lg font-semibold text-slate-900 tracking-tight">
-              Governance, Policy &amp; Agent Telemetry Console
-            </h1>
-            <p className="text-xs text-slate-600 mt-0.5 max-w-2xl">
-              Monitor Agno agent latency, manage {policies.length} lending policies, inspect Government/RBI benchmarks, and audit SHA-256 logs.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium">
-            <span className="rounded-lg bg-white/90 border border-slate-200 px-3 py-1.5 text-slate-700 shadow-xs tabular-nums">
-              Policies: <strong className="text-slate-900">{policies.length}</strong>
-            </span>
-            <span className="rounded-lg bg-white/90 border border-slate-200 px-3 py-1.5 text-slate-700 shadow-xs tabular-nums">
+            <div className="rounded-xl bg-white/95 border border-stone-200 px-3.5 py-2 text-slate-700 shadow-xs tabular-nums">
               Audit Entries: <strong className="text-slate-900">{auditLogs.length}</strong>
-            </span>
+            </div>
           </div>
-        </div>
+        }
+      />
+
+      {/* Unified Sub-navigation Tabs */}
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-stone-200/90 bg-white p-1.5 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setSubTab('monitoring')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-all cursor-pointer ${
+            subTab === 'monitoring'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-stone-100'
+          }`}
+        >
+          <IconActivityHeartbeat className="h-3.5 w-3.5" stroke={1.75} />
+          Agent &amp; LLM Telemetry
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('policies')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-all cursor-pointer ${
+            subTab === 'policies'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-stone-100'
+          }`}
+        >
+          <IconAdjustmentsHorizontal className="h-3.5 w-3.5" stroke={1.75} />
+          Lending Policies ({policies.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('intel')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-all cursor-pointer ${
+            subTab === 'intel'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-stone-100'
+          }`}
+        >
+          <IconWorld className="h-3.5 w-3.5" stroke={1.75} />
+          Gov &amp; Private Policy Intel
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('audit')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-xl transition-all cursor-pointer ${
+            subTab === 'audit'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-stone-100'
+          }`}
+        >
+          <IconShieldLock className="h-3.5 w-3.5" stroke={1.75} />
+          Audit Hash Chain
+        </button>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2.5">
-        <button onClick={() => setSubTab('monitoring')} className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors ${subTab === 'monitoring' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'}`}>
-          <IconActivityHeartbeat className="h-3.5 w-3.5" stroke={1.75} /> Agent &amp; LLM Telemetry
-        </button>
-        <button onClick={() => setSubTab('policies')} className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors ${subTab === 'policies' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'}`}>
-          <IconAdjustmentsHorizontal className="h-3.5 w-3.5" stroke={1.75} /> Lending Policies ({policies.length})
-        </button>
-        <button onClick={() => setSubTab('intel')} className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors ${subTab === 'intel' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'}`}>
-          <IconWorld className="h-3.5 w-3.5" stroke={1.75} /> Gov &amp; Private Policy Intel
-        </button>
-        <button onClick={() => setSubTab('audit')} className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors ${subTab === 'audit' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'}`}>
-          <IconShieldLock className="h-3.5 w-3.5" stroke={1.75} /> Audit Hash Chain
-        </button>
-      </div>
+      {error && <AlertBanner variant="error" message={error} onDismiss={() => setError(null)} />}
+      {notice && <AlertBanner variant="success" message={notice} onDismiss={() => setNotice(null)} />}
 
-      {notice && <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">{notice}</div>}
+      {loading && !monitoring ? (
+        <LoadingSkeleton rows={4} label="Loading governance telemetry..." />
+      ) : (
+        <>
+          {/* 1. Telemetry Tab */}
+          {subTab === 'monitoring' && (
+            monitoring ? (
+              <div className="space-y-5">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  <KpiTile
+                    label="Primary LLM (Ollama)"
+                    value={monitoring.llm_primary_health?.model || 'N/A'}
+                    hint={monitoring.llm_primary_health?.available ? 'Primary runtime online' : 'Deterministic fallback active'}
+                    icon={<IconCpu className="h-4.5 w-4.5" stroke={1.75} />}
+                    accent={monitoring.llm_primary_health?.available ? 'emerald' : 'amber'}
+                  />
+                  <KpiTile
+                    label="Total Agent Runs"
+                    value={monitoring.total_agent_runs ?? 0}
+                    hint="Multi-agent underwriting executions"
+                    icon={<IconPlayerPlay className="h-4.5 w-4.5" stroke={1.75} />}
+                    accent="indigo"
+                  />
+                  <KpiTile
+                    label="Avg Latency"
+                    value={`${monitoring.avg_duration_ms ?? 0} ms`}
+                    hint="Mean execution duration per run"
+                    icon={<IconGauge className="h-4.5 w-4.5" stroke={1.75} />}
+                    accent="sky"
+                  />
+                  <KpiTile
+                    label="Total Tokens"
+                    value={Number(monitoring.total_tokens ?? 0).toLocaleString('en-IN')}
+                    hint="Cumulative model token usage"
+                    icon={<IconHash className="h-4.5 w-4.5" stroke={1.75} />}
+                    accent="slate"
+                  />
+                </div>
 
-      {subTab === 'monitoring' && monitoring && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs">
-              <div className="text-[11px] text-slate-500">Primary LLM (Ollama)</div>
-              <div className="text-sm font-semibold text-slate-900 mt-0.5">
-                {monitoring.llm_primary_health?.model} ({monitoring.llm_primary_health?.available ? 'Online' : 'Fallback Active'})
+                <SurfaceCard
+                  flush
+                  title="Recent Agent Executions"
+                  description="Live log of agent orchestration runs, model providers, and execution latency."
+                >
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full text-xs">
+                      <thead className="bg-stone-50 text-slate-500 border-b border-stone-200/80 uppercase text-[10px] tracking-wider">
+                        <tr>
+                          <th className="text-left py-2.5 px-4 font-semibold">Run ID</th>
+                          <th className="text-left py-2.5 px-4 font-semibold">Case</th>
+                          <th className="text-left py-2.5 px-4 font-semibold">Agent</th>
+                          <th className="text-left py-2.5 px-4 font-semibold">Model / Provider</th>
+                          <th className="text-left py-2.5 px-4 font-semibold">Status</th>
+                          <th className="text-right py-2.5 px-4 font-semibold">Duration</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-stone-100">
+                        {!monitoring.recent_runs || monitoring.recent_runs.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="p-6">
+                              <EmptyState compact title="No recent agent executions" />
+                            </td>
+                          </tr>
+                        ) : (
+                          monitoring.recent_runs.map((r: any) => (
+                            <tr key={r.run_id} className="hover:bg-stone-50/80">
+                              <td className="py-2.5 px-4 font-mono text-[11px] text-slate-700">{r.run_id}</td>
+                              <td className="py-2.5 px-4 font-mono text-[11px] font-semibold text-slate-900">{r.case_id}</td>
+                              <td className="py-2.5 px-4 font-medium text-slate-800">{r.agent}</td>
+                              <td className="py-2.5 px-4 font-mono text-[11px] text-slate-600">{r.model}</td>
+                              <td className="py-2.5 px-4">
+                                <StatusPill label={r.status} />
+                              </td>
+                              <td className="py-2.5 px-4 text-right tabular-nums font-medium text-slate-800">
+                                {r.duration_ms} ms
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </SurfaceCard>
               </div>
-            </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs">
-              <div className="text-[11px] text-slate-500">Total Agent Runs</div>
-              <div className="text-sm font-semibold tabular-nums mt-0.5">{monitoring.total_agent_runs}</div>
-            </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs">
-              <div className="text-[11px] text-slate-500">Avg Latency</div>
-              <div className="text-sm font-semibold tabular-nums mt-0.5">{monitoring.avg_duration_ms} ms</div>
-            </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs">
-              <div className="text-[11px] text-slate-500">Total Tokens</div>
-              <div className="text-sm font-semibold tabular-nums mt-0.5">{monitoring.total_tokens}</div>
-            </div>
-          </div>
+            ) : (
+              <EmptyState title="Telemetry data unavailable" />
+            )
+          )}
 
-          <div className="bg-white border border-slate-200 rounded p-4 overflow-x-auto">
-            <h3 className="text-sm font-semibold text-slate-900 mb-2">Recent Agent Executions</h3>
-            <table className="min-w-full text-xs">
-              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                <tr>
-                  <th className="text-left py-2 px-2">Run ID</th>
-                  <th className="text-left py-2 px-2">Case</th>
-                  <th className="text-left py-2 px-2">Agent</th>
-                  <th className="text-left py-2 px-2">Model / Provider</th>
-                  <th className="text-left py-2 px-2">Status</th>
-                  <th className="text-right py-2 px-2">Duration</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {monitoring.recent_runs.map((r: any) => (
-                  <tr key={r.run_id}>
-                    <td className="py-1.5 px-2 font-mono">{r.run_id}</td>
-                    <td className="py-1.5 px-2 font-mono">{r.case_id}</td>
-                    <td className="py-1.5 px-2">{r.agent}</td>
-                    <td className="py-1.5 px-2 font-mono text-[11px]">{r.model}</td>
-                    <td className="py-1.5 px-2">{r.status}</td>
-                    <td className="py-1.5 px-2 text-right tabular-nums">{r.duration_ms} ms</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+          {/* 2. Lending Policies Toggle Table */}
+          {subTab === 'policies' && (
+            <SurfaceCard
+              flush
+              title="Lending Policy Ruleset"
+              description={
+                role === 'admin'
+                  ? 'Toggle active status for deterministic underwriting rules.'
+                  : 'Read-only policy view (Admin role required to toggle policies).'
+              }
+              action={
+                <StatusPill label={`${activePolicyCount} Active`} tone="success" />
+              }
+            >
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-xs">
+                  <thead className="bg-stone-50 text-slate-500 border-b border-stone-200/80 uppercase text-[10px] tracking-wider">
+                    <tr>
+                      <th className="text-left py-2.5 px-4 font-semibold">Policy ID</th>
+                      <th className="text-left py-2.5 px-4 font-semibold">Category</th>
+                      <th className="text-left py-2.5 px-4 font-semibold">Parameter</th>
+                      <th className="text-left py-2.5 px-4 font-semibold">Rule</th>
+                      <th className="text-left py-2.5 px-4 font-semibold">Severity</th>
+                      <th className="text-right py-2.5 px-4 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {policies.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="p-6">
+                          <EmptyState compact title="No lending policies configured" />
+                        </td>
+                      </tr>
+                    ) : (
+                      policies.map((p) => (
+                        <tr key={p.policy_id} className="hover:bg-stone-50/80">
+                          <td className="py-2.5 px-4 font-mono text-[11px] font-semibold text-slate-900">{p.policy_id}</td>
+                          <td className="py-2.5 px-4 text-slate-600">{p.category}</td>
+                          <td className="py-2.5 px-4 font-medium text-slate-800">{p.parameter}</td>
+                          <td className="py-2.5 px-4 font-mono tabular-nums text-slate-700">
+                            {p.operator} {p.threshold} {p.unit}
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <StatusPill label={p.severity} />
+                          </td>
+                          <td className="py-2.5 px-4 text-right">
+                            <button
+                              type="button"
+                              disabled={role !== 'admin' || togglingId === p.policy_id}
+                              onClick={() => handleTogglePolicy(p)}
+                              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                                role === 'admin' ? 'cursor-pointer' : 'cursor-not-allowed opacity-75'
+                              } ${
+                                p.is_active
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                                  : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200/70'
+                              }`}
+                            >
+                              <span
+                                className={`h-2 w-2 rounded-full ${
+                                  p.is_active ? 'bg-emerald-500' : 'bg-stone-400'
+                                }`}
+                              />
+                              {togglingId === p.policy_id ? 'Updating...' : p.is_active ? 'ACTIVE' : 'DISABLED'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </SurfaceCard>
+          )}
 
-      {subTab === 'policies' && (
-        <div className="bg-white border border-slate-200 rounded p-4 overflow-x-auto">
-          <table className="min-w-full text-xs">
-            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-              <tr>
-                <th className="text-left py-2 px-2">ID</th>
-                <th className="text-left py-2 px-2">Category</th>
-                <th className="text-left py-2 px-2">Parameter</th>
-                <th className="text-left py-2 px-2">Rule</th>
-                <th className="text-left py-2 px-2">Severity</th>
-                <th className="text-left py-2 px-2">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {policies.map((p) => (
-                <tr key={p.policy_id}>
-                  <td className="py-1.5 px-2 font-mono">{p.policy_id}</td>
-                  <td className="py-1.5 px-2">{p.category}</td>
-                  <td className="py-1.5 px-2">{p.parameter}</td>
-                  <td className="py-1.5 px-2 font-mono">{p.operator} {p.threshold} {p.unit}</td>
-                  <td className="py-1.5 px-2">{p.severity}</td>
-                  <td className="py-1.5 px-2">
-                    <button
-                      disabled={role !== 'admin'}
-                      onClick={() => handleTogglePolicy(p)}
-                      className={`px-2 py-0.5 rounded text-[11px] font-medium ${p.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}
+          {/* 3. Gov & Private Policy Intel */}
+          {subTab === 'intel' && (
+            intel ? (
+              <div className="space-y-5">
+                <SurfaceCard
+                  eyebrow="Macro &amp; Regulatory Context"
+                  title="Government &amp; Public MSME Benchmarks"
+                  icon={<IconWorld className="h-4.5 w-4.5" stroke={1.75} />}
+                  action={
+                    <StatusPill
+                      label={intel.agno_runtime_available ? 'Agno Runtime Active' : 'Fallback Registry'}
+                      tone={intel.agno_runtime_available ? 'success' : 'warning'}
+                    />
+                  }
+                >
+                  {!intel.public_india_context || intel.public_india_context.length === 0 ? (
+                    <EmptyState compact title="No public MSME context indicators loaded" />
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {intel.public_india_context.map((c: any) => (
+                        <div
+                          key={c.indicator_id}
+                          className="p-3.5 rounded-xl bg-stone-50/80 border border-stone-200 text-xs space-y-1"
+                        >
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="font-semibold text-slate-900">{c.indicator}</span>
+                            <span className="font-semibold text-indigo-800 tabular-nums">
+                              {Number(c.value).toLocaleString('en-IN')} {c.unit}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-600">
+                            {c.source} ({c.reference_date}) — {c.use_limit}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </SurfaceCard>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <SurfaceCard
+                    title={`Government / Regulatory Reference Rules (${intel.gov_regulatory_policies?.length || 0})`}
+                  >
+                    {!intel.gov_regulatory_policies || intel.gov_regulatory_policies.length === 0 ? (
+                      <EmptyState compact title="No regulatory rules available" />
+                    ) : (
+                      <div className="space-y-2">
+                        {intel.gov_regulatory_policies.map((p: any) => (
+                          <div
+                            key={p.policy_id}
+                            className="p-3 border border-stone-200 bg-stone-50/60 rounded-xl text-xs leading-relaxed"
+                          >
+                            <span className="font-mono font-semibold text-slate-900">{p.policy_id}</span>:{' '}
+                            <span className="text-slate-700">{p.rule_text}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </SurfaceCard>
+
+                  <SurfaceCard title="Public Data Sources (RBI, Udyam, MoSPI)">
+                    {!intel.public_source_registry || intel.public_source_registry.length === 0 ? (
+                      <EmptyState compact title="No public sources registered" />
+                    ) : (
+                      <div className="space-y-2">
+                        {intel.public_source_registry.map((s: any) => (
+                          <div
+                            key={s.public_source_id}
+                            className="p-3 border border-stone-200 bg-stone-50/60 rounded-xl text-xs space-y-0.5"
+                          >
+                            <div className="font-semibold text-slate-900">
+                              {s.publisher} — {s.dataset}
+                            </div>
+                            <div className="text-[11px] text-slate-600">{s.crednexus_use}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </SurfaceCard>
+                </div>
+              </div>
+            ) : (
+              <EmptyState title="Policy intelligence unavailable" />
+            )
+          )}
+
+          {/* 4. Audit Hash Chain Timeline */}
+          {subTab === 'audit' && (
+            <SurfaceCard
+              eyebrow="Tamper-Evident Ledger"
+              title="SHA-256 Audit Hash Chain Timeline"
+              description="Chronological event trail linking actors, case IDs, and cryptographic hashes."
+              icon={<IconShieldLock className="h-4.5 w-4.5" stroke={1.75} />}
+            >
+              {auditLogs.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<IconClock className="h-4 w-4" stroke={1.75} />}
+                  title="No audit log entries recorded yet"
+                />
+              ) : (
+                <div className="relative pl-6 space-y-3 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-px before:bg-stone-200">
+                  {auditLogs.map((a) => (
+                    <div
+                      key={a.event_id}
+                      className="relative rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 text-xs hover:bg-white transition-colors"
                     >
-                      {p.is_active ? 'ACTIVE' : 'DISABLED'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {subTab === 'intel' && intel && (
-        <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded p-4">
-            <h3 className="text-sm font-semibold text-slate-900 mb-2">
-              Government & Public MSME Context (Agno Runtime: {intel.agno_runtime_available ? 'Active' : 'Fallback'})
-            </h3>
-            {intel.public_india_context?.map((c: any) => (
-              <div key={c.indicator_id} className="p-2.5 rounded bg-slate-50 border border-slate-200 text-xs mb-2">
-                <div className="font-semibold text-slate-900">{c.indicator}: {Number(c.value).toLocaleString('en-IN')} {c.unit}</div>
-                <div className="text-slate-600">{c.source} ({c.reference_date}) — {c.use_limit}</div>
-              </div>
-            ))}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
-              <div>
-                <div className="text-xs font-semibold text-slate-800 mb-1.5">Government / Regulatory Reference Rules ({intel.gov_regulatory_policies?.length || 0})</div>
-                {intel.gov_regulatory_policies?.map((p: any) => (
-                  <div key={p.policy_id} className="p-2 border border-slate-100 rounded text-[11px] mb-1.5">
-                    <span className="font-mono font-semibold">{p.policy_id}</span>: {p.rule_text}
-                  </div>
-                ))}
-              </div>
-              <div>
-                <div className="text-xs font-semibold text-slate-800 mb-1.5">Public Data Sources (RBI, Udyam, MoSPI)</div>
-                {intel.public_source_registry?.map((s: any) => (
-                  <div key={s.public_source_id} className="p-2 border border-slate-100 rounded text-[11px] mb-1.5">
-                    <div className="font-semibold text-slate-900">{s.publisher} — {s.dataset}</div>
-                    <div className="text-slate-600">{s.crednexus_use}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {subTab === 'audit' && (
-        <div className="bg-white border border-slate-200 rounded p-4 overflow-x-auto">
-          <table className="min-w-full text-xs">
-            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-              <tr>
-                <th className="text-left py-2 px-2">Event ID</th>
-                <th className="text-left py-2 px-2">Case</th>
-                <th className="text-left py-2 px-2">Actor</th>
-                <th className="text-left py-2 px-2">Action</th>
-                <th className="text-left py-2 px-2">SHA-256 Event Hash</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {auditLogs.map((a) => (
-                <tr key={a.event_id}>
-                  <td className="py-1.5 px-2 font-mono">{a.event_id}</td>
-                  <td className="py-1.5 px-2 font-mono">{a.case_id}</td>
-                  <td className="py-1.5 px-2">{a.actor_type} ({a.actor_id})</td>
-                  <td className="py-1.5 px-2">{a.action}</td>
-                  <td className="py-1.5 px-2 font-mono text-[10px] text-slate-500">{a.event_hash?.slice(0, 24)}…</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-[19px] top-4 h-2.5 w-2.5 rounded-full bg-slate-900 ring-4 ring-white"
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-slate-900">{a.action}</span>
+                          <span className="rounded-md bg-white border border-stone-200 px-2 py-0.5 font-mono text-[10px] text-slate-700">
+                            {a.case_id}
+                          </span>
+                        </div>
+                        <span className="font-mono text-[10px] text-slate-400">{a.event_id}</span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                        <span>
+                          Actor: <strong className="text-slate-800">{a.actor_type}</strong> ({a.actor_id})
+                        </span>
+                        <span className="font-mono text-[10px] text-slate-500">
+                          sha256: {a.event_hash?.slice(0, 24)}…
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SurfaceCard>
+          )}
+        </>
       )}
     </div>
   );

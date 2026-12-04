@@ -1,19 +1,34 @@
 import React, { useEffect, useState } from 'react';
 import {
-  IconPlayerPlay,
-  IconRefresh,
-  IconFileDescription,
   IconAlertTriangle,
+  IconArrowLeft,
+  IconCalculator,
   IconCircleCheck,
   IconCircleX,
-  IconCalculator,
-  IconGitFork,
-  IconShieldExclamation,
   IconClock,
+  IconDownload,
+  IconFileDescription,
+  IconGavel,
+  IconGitFork,
+  IconPlayerPlay,
+  IconRefresh,
+  IconScale,
+  IconShieldCheck,
+  IconShieldExclamation,
+  IconX,
 } from '@tabler/icons-react';
 import { api } from '../../services/api';
 import { formatINR, Language, TRANSLATIONS } from '../../i18n/translations';
 import { EvidenceGraphView } from './EvidenceGraphView';
+import {
+  AlertBanner,
+  BannerHero,
+  EmptyState,
+  KpiTile,
+  LoadingSkeleton,
+  StatusPill,
+  SurfaceCard,
+} from '../../components';
 
 interface Props {
   caseId: string;
@@ -31,6 +46,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>('overview');
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   // Delta recalculation selector
   const [deltaModule, setDeltaModule] = useState('gst_reconciliation');
@@ -148,6 +164,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
           : `Decision recorded: ${res.decision}.`
       );
       setDecisionReason('');
+      setDrawerOpen(false);
       await loadWorkspace();
     } catch (err: any) {
       setError(err.message);
@@ -174,84 +191,173 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
     URL.revokeObjectURL(url);
   };
 
-  if (loading) return <div className="p-8 text-sm text-slate-500">{t.loading}</div>;
-  if (!data) return <div className="p-8 text-sm text-red-600">{error || 'Unable to load case.'}</div>;
+  if (loading) return <LoadingSkeleton rows={5} label={t.loading} />;
+  if (!data) {
+    return (
+      <AlertBanner
+        variant="error"
+        message={error || 'Unable to load case workspace.'}
+      />
+    );
+  }
 
   const { application, borrower, bureau, financial_metrics: fm, findings, policy_evaluations, proposal, cam } = data;
+  const passCount = policy_evaluations.filter((p: any) => p.result === 'PASS').length;
+  const failCount = policy_evaluations.filter((p: any) => p.result === 'FAIL').length;
+
+  const renderDecisionControls = () => (
+    <div className="space-y-3.5">
+      <div className="rounded-xl border border-amber-200/90 bg-amber-50/70 px-3.5 py-2.5 text-[11px] text-amber-950 leading-relaxed flex items-start gap-2">
+        <IconShieldCheck className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" stroke={1.75} />
+        <span>{t.humanGateNote}</span>
+      </div>
+
+      {proposal && (
+        <div className="rounded-xl border border-stone-200 bg-stone-50/80 p-3 text-xs space-y-1">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Recommended Terms (Illustrative)
+          </div>
+          <div className="font-semibold text-slate-900 tabular-nums">
+            {formatINR(proposal.recommended_amount_inr)} · {proposal.recommended_tenure_months}m · {proposal.illustrative_rate_pct}%
+          </div>
+          <div className="text-[11px] text-slate-600 tabular-nums">
+            Estimated EMI: {formatINR(proposal.estimated_emi_inr)}
+          </div>
+        </div>
+      )}
+
+      <div>
+        <div className="flex items-center justify-between mb-1.5">
+          <label className="text-xs font-medium text-slate-700">Officer Rationale (Mandatory)</label>
+          <span className="text-[10px] text-slate-400 tabular-nums">{decisionReason.trim().length}/5 min</span>
+        </div>
+        <textarea
+          rows={3}
+          placeholder="Document your underwriting rationale and supporting evidence references..."
+          value={decisionReason}
+          onChange={(e) => setDecisionReason(e.target.value)}
+          className="w-full rounded-xl border border-stone-300 bg-white p-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-500"
+        />
+      </div>
+
+      <div className="space-y-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => handleDecision('APPROVE')}
+          className="w-full rounded-xl bg-emerald-700 text-white py-2.5 px-3 text-xs font-medium hover:bg-emerald-800 disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          {t.approve} &amp; Post Mock Ledger
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => handleDecision('RETURN_FOR_REWORK')}
+          className="w-full rounded-xl bg-amber-600 text-white py-2.5 px-3 text-xs font-medium hover:bg-amber-700 disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          {t.returnRework}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => handleDecision('REJECT')}
+          className="w-full rounded-xl bg-rose-700 text-white py-2.5 px-3 text-xs font-medium hover:bg-rose-800 disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          {t.reject}
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-5">
-      {/* Header Bar */}
-      <div
-        className="bg-slate-900 text-white border border-slate-800 rounded-lg p-4 flex flex-wrap items-center justify-between gap-4 bg-cover bg-center"
-        style={{ backgroundImage: "linear-gradient(90deg, rgba(15,23,42,0.94), rgba(15,23,42,0.82)), url('/assets/dark-dots.jpg')" }}
-      >
-        <div>
-          <button onClick={onBack} className="text-xs text-slate-300 hover:text-white mb-1">
-            ← Back to Queue
-          </button>
-          <div className="flex items-center gap-3">
-            <h2 className="text-lg font-semibold text-white">{borrower.business_name}</h2>
-            <span className="text-xs font-mono px-2 py-0.5 rounded bg-white/10 text-slate-200 border border-white/20">
-              {caseId}
-            </span>
-            <span className="text-xs font-medium px-2 py-0.5 rounded bg-blue-500/20 text-blue-200 border border-blue-400/30">
-              {application.status}
-            </span>
-          </div>
-          <p className="text-xs text-slate-300 mt-1">
-            {borrower.sector} · {borrower.state} · Vintage: {borrower.vintage_years} yrs · Requested:{' '}
-            <span className="font-semibold text-white tabular-nums">
-              {formatINR(application.requested_amount_inr)}
-            </span>{' '}
-            ({application.requested_tenure_months}m)
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Dark-Dots Case Workspace Header */}
+      <BannerHero
+        variant="dark"
+        imageSrc="/assets/dark-dots.jpg"
+        topSlot={
           <button
-            disabled={busy}
-            onClick={() => handleRunUnderwriting(null)}
-            className="inline-flex items-center gap-1.5 rounded bg-white text-slate-900 px-3.5 py-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-50"
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
           >
-            <IconPlayerPlay className="h-3.5 w-3.5" stroke={1.75} />
-            {t.runUnderwriting}
+            <IconArrowLeft className="h-3.5 w-3.5" stroke={1.75} />
+            Back to Queue
           </button>
-
-          <div className="flex items-center border border-slate-300 rounded overflow-hidden bg-white">
-            <select
-              value={deltaModule}
-              onChange={(e) => setDeltaModule(e.target.value)}
-              className="text-xs px-2 py-2 bg-white text-slate-700 border-r border-slate-200 focus:outline-none"
-            >
-              <option value="gst_reconciliation">GST Reconciliation</option>
-              <option value="bank_statement_analysis">Bank Statement</option>
-              <option value="financial_spreading">Financial Statements</option>
-              <option value="credit_bureau_analysis">Bureau Debt</option>
-              <option value="kyc_verification">KYC Verification</option>
-            </select>
+        }
+        badge={
+          <span className="font-mono text-slate-200">{caseId}</span>
+        }
+        title={
+          <span className="flex flex-wrap items-center gap-2.5">
+            <span>{borrower.business_name}</span>
+            <StatusPill label={application.status} />
+          </span>
+        }
+        subtitle={
+          <span>
+            {borrower.sector} · {borrower.state} · Vintage: {borrower.vintage_years} yrs · Requested:{' '}
+            <strong className="text-white tabular-nums">{formatINR(application.requested_amount_inr)}</strong> (
+            <span className="tabular-nums">{application.requested_tenure_months}m</span>)
+          </span>
+        }
+        rightSlot={
+          <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
               disabled={busy}
-              onClick={() => handleRunUnderwriting([deltaModule])}
-              className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+              onClick={() => handleRunUnderwriting(null)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white text-slate-900 px-3.5 py-2 text-xs font-semibold hover:bg-stone-100 disabled:opacity-50 transition-colors cursor-pointer"
             >
-              <IconRefresh className="h-3.5 w-3.5" stroke={1.75} />
-              {t.deltaRecalc}
+              <IconPlayerPlay className="h-3.5 w-3.5" stroke={1.75} />
+              {t.runUnderwriting}
+            </button>
+
+            <div className="flex items-center border border-white/20 rounded-xl overflow-hidden bg-white">
+              <select
+                value={deltaModule}
+                onChange={(e) => setDeltaModule(e.target.value)}
+                className="text-xs px-2.5 py-2 bg-white text-slate-800 border-r border-stone-200 focus:outline-none"
+              >
+                <option value="gst_reconciliation">GST Reconciliation</option>
+                <option value="bank_statement_analysis">Bank Statement</option>
+                <option value="financial_spreading">Financial Statements</option>
+                <option value="credit_bureau_analysis">Bureau Debt</option>
+                <option value="kyc_verification">KYC Verification</option>
+              </select>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleRunUnderwriting([deltaModule])}
+                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-stone-100 disabled:opacity-50 cursor-pointer"
+              >
+                <IconRefresh className="h-3.5 w-3.5" stroke={1.75} />
+                {t.deltaRecalc}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 text-slate-950 px-3.5 py-2 text-xs font-semibold hover:bg-amber-400 transition-colors cursor-pointer"
+            >
+              <IconGavel className="h-3.5 w-3.5" stroke={1.75} />
+              Decision Drawer
             </button>
           </div>
-        </div>
-      </div>
+        }
+      />
 
-      {error && <div className="p-3 rounded border border-red-200 bg-red-50 text-xs text-red-700">{error}</div>}
-      {notice && <div className="p-3 rounded border border-emerald-200 bg-emerald-50 text-xs text-emerald-800">{notice}</div>}
+      {error && <AlertBanner variant="error" message={error} onDismiss={() => setError(null)} />}
+      {notice && <AlertBanner variant="success" message={notice} onDismiss={() => setNotice(null)} />}
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-1 border-b border-slate-200">
+      {/* Polished Tab Bar */}
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-stone-200/90 bg-white p-1.5 shadow-xs">
         {(
           [
             ['overview', 'Financials & Metrics', IconCalculator],
             ['fraud', `Fraud & Txns (${findings.length})`, IconShieldExclamation],
-            ['policies', `Policy Rules (${policy_evaluations.length})`, IconAlertTriangle],
+            ['policies', `Policy Rules (${policy_evaluations.length})`, IconScale],
             ['graph', 'Evidence Graph', IconGitFork],
             ['simulator', 'EMI & Stress Simulator', IconCalculator],
             ['cam', 'CAM & Officer Decision', IconFileDescription],
@@ -260,333 +366,532 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
         ).map(([key, label, Icon]) => (
           <button
             key={key}
+            type="button"
             onClick={() => setTab(key)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border-b-2 transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer ${
               tab === key
-                ? 'border-slate-900 text-slate-900'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-stone-100'
             }`}
           >
-            <Icon className="h-3.5 w-3.5" />
+            <Icon className="h-3.5 w-3.5" stroke={1.75} />
             {label}
           </button>
         ))}
       </div>
 
-      {/* Tab Content */}
+      {/* Overview Tab */}
       {tab === 'overview' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-4">
-            <h3 className="text-sm font-semibold text-slate-900 mb-3">
-              Deterministic Financial & Reconciliation Metrics
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {[
-                ['Annualised Bank Credits', formatINR(fm.annualised_bank_credits_inr)],
-                ['GST Turnover (GSTR-3B)', formatINR(fm.gst_turnover_inr)],
-                ['ITR Gross Receipts', formatINR(fm.itr_gross_receipts_inr)],
-                ['DSCR (Bank Verified)', fm.dscr_bank_verified !== null ? `${fm.dscr_bank_verified}x` : 'N/A'],
-                ['FOIR', fm.foir !== null ? `${(fm.foir * 100).toFixed(1)}%` : 'N/A'],
-                ['GST vs Bank Mismatch', fm.gst_vs_bank_mismatch_pct !== null ? `${(fm.gst_vs_bank_mismatch_pct * 100).toFixed(1)}%` : 'N/A'],
-                ['Avg Monthly Balance', formatINR(fm.avg_monthly_balance_inr)],
-                ['Cheque Bounces (12m)', String(fm.bounce_count_12m ?? 0)],
-                ['Bureau Score', bureau?.promoter_bureau_score ?? 'Thin/Missing'],
-              ].map(([k, v]) => (
-                <div key={k} className="p-3 rounded border border-slate-100 bg-slate-50">
-                  <div className="text-[11px] text-slate-500">{k}</div>
-                  <div className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">{v}</div>
-                </div>
-              ))}
-            </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-8">
+            <SurfaceCard
+              eyebrow="Deterministic Calculation"
+              title="Financial &amp; Reconciliation Metrics"
+              description="Triangulated from bank statements, GSTR-3B filings, ITR, and credit bureau reports."
+            >
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+                <KpiTile label="Annualised Bank Credits" value={formatINR(fm.annualised_bank_credits_inr)} accent="emerald" />
+                <KpiTile label="GST Turnover (GSTR-3B)" value={formatINR(fm.gst_turnover_inr)} accent="indigo" />
+                <KpiTile label="ITR Gross Receipts" value={formatINR(fm.itr_gross_receipts_inr)} accent="sky" />
+                <KpiTile
+                  label="DSCR (Bank Verified)"
+                  value={fm.dscr_bank_verified !== null ? `${fm.dscr_bank_verified}x` : 'N/A'}
+                  accent={fm.dscr_bank_verified !== null && fm.dscr_bank_verified >= 1.25 ? 'emerald' : 'amber'}
+                />
+                <KpiTile
+                  label="FOIR"
+                  value={fm.foir !== null ? `${(fm.foir * 100).toFixed(1)}%` : 'N/A'}
+                  accent="slate"
+                />
+                <KpiTile
+                  label="GST vs Bank Mismatch"
+                  value={fm.gst_vs_bank_mismatch_pct !== null ? `${(fm.gst_vs_bank_mismatch_pct * 100).toFixed(1)}%` : 'N/A'}
+                  accent={
+                    fm.gst_vs_bank_mismatch_pct !== null && Math.abs(fm.gst_vs_bank_mismatch_pct) > 0.15
+                      ? 'rose'
+                      : 'emerald'
+                  }
+                />
+                <KpiTile label="Avg Monthly Balance" value={formatINR(fm.avg_monthly_balance_inr)} accent="slate" />
+                <KpiTile
+                  label="Cheque Bounces (12m)"
+                  value={String(fm.bounce_count_12m ?? 0)}
+                  accent={(fm.bounce_count_12m ?? 0) > 0 ? 'rose' : 'emerald'}
+                />
+                <KpiTile
+                  label="Bureau Score"
+                  value={bureau?.promoter_bureau_score ?? 'Thin/Missing'}
+                  accent="indigo"
+                />
+              </div>
+            </SurfaceCard>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <h3 className="text-sm font-semibold text-slate-900 mb-3">Request Additional Evidence</h3>
-            <form onSubmit={handleRequestGap} className="space-y-2.5">
-              <input
-                type="text"
-                placeholder="Gap description (e.g. GSTR-3B vs Bank mismatch >15%)"
-                value={gapDesc}
-                onChange={(e) => setGapDesc(e.target.value)}
-                className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
-              />
-              <input
-                type="text"
-                placeholder="Required document (e.g. Sales Ledger & E-Invoice CSV)"
-                value={gapEvidence}
-                onChange={(e) => setGapEvidence(e.target.value)}
-                className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
-              />
-              <button
-                type="submit"
-                disabled={busy}
-                className="w-full rounded bg-slate-800 text-white py-1.5 text-xs font-medium hover:bg-slate-700"
-              >
-                Raise Evidence Request
-              </button>
-            </form>
-            {data.evidence_gaps.length > 0 && (
-              <div className="mt-4 space-y-2">
-                <div className="text-xs font-medium text-slate-700">Open Evidence Gaps</div>
-                {data.evidence_gaps.map((g: any) => (
-                  <div key={g.gap_id} className="p-2 rounded border border-amber-200 bg-amber-50 text-[11px]">
-                    <div className="font-semibold text-amber-900">[{g.severity}] {g.gap_type}</div>
-                    <div className="text-amber-800">{g.required_evidence}</div>
+          <div className="lg:col-span-4">
+            <SurfaceCard
+              eyebrow="Closed-Loop Evidence"
+              title="Request Additional Evidence"
+              description="Notify the borrower when statements are missing or mismatched."
+            >
+              <form onSubmit={handleRequestGap} className="space-y-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Gap Description</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. GSTR-3B vs Bank mismatch >15%"
+                    value={gapDesc}
+                    onChange={(e) => setGapDesc(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Required Document</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Sales Ledger & E-Invoice CSV"
+                    value={gapEvidence}
+                    onChange={(e) => setGapEvidence(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy || !gapDesc.trim() || !gapEvidence.trim()}
+                  className="w-full rounded-xl bg-slate-900 text-white py-2.5 text-xs font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  Raise Evidence Request
+                </button>
+              </form>
+
+              {data.evidence_gaps.length > 0 && (
+                <div className="mt-5 pt-4 border-t border-stone-100 space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Open Evidence Gaps ({data.evidence_gaps.length})
                   </div>
-                ))}
-              </div>
-            )}
+                  {data.evidence_gaps.map((g: any) => (
+                    <div
+                      key={g.gap_id}
+                      className="p-3 rounded-xl border border-amber-200 bg-amber-50/70 text-[11px] space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-amber-950">{g.gap_type}</span>
+                        <StatusPill label={g.severity} />
+                      </div>
+                      <div className="text-amber-900">{g.required_evidence}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SurfaceCard>
           </div>
         </div>
       )}
 
+      {/* Fraud & Txns Tab */}
       {tab === 'fraud' && (
-        <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <h3 className="text-sm font-semibold text-slate-900 mb-3">Evidence-Linked Fraud & Anomaly Findings</h3>
+        <div className="space-y-5">
+          <SurfaceCard
+            eyebrow="Forensic Inspection"
+            title="Evidence-Linked Fraud &amp; Anomaly Findings"
+            description="Every flag cites specific transaction IDs or reconciliation mismatches."
+          >
             {findings.length === 0 ? (
-              <p className="text-xs text-slate-500">No fraud findings recorded yet. Run underwriting to inspect.</p>
+              <EmptyState
+                compact
+                icon={<IconShieldExclamation className="h-4 w-4" stroke={1.75} />}
+                title="No fraud findings recorded yet"
+                description="Run Multi-Agent Underwriting to inspect bank patterns and circular transactions."
+              />
             ) : (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {findings.map((f: any) => (
-                  <div key={f.finding_id} className="p-3 rounded border border-slate-200 bg-slate-50">
-                    <div className="flex items-center justify-between">
+                  <div
+                    key={f.finding_id}
+                    className="p-4 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-slate-900">{f.title}</span>
-                      <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-amber-100 text-amber-900">
-                        {f.severity} · {f.agent_name}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono text-slate-500">{f.agent_name}</span>
+                        <StatusPill label={f.severity} />
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-700 mt-1">{f.explanation}</p>
+                    <p className="text-xs text-slate-700 leading-relaxed">{f.explanation}</p>
                     {f.related_transaction_ids?.length > 0 && (
-                      <p className="text-[11px] font-mono text-slate-500 mt-1">
-                        Linked Txns: {f.related_transaction_ids.slice(0, 6).join(', ')}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                          Linked Txns:
+                        </span>
+                        {f.related_transaction_ids.slice(0, 6).map((tid: string) => (
+                          <span
+                            key={tid}
+                            className="rounded-md bg-white border border-stone-200 px-2 py-0.5 font-mono text-[10px] text-slate-700"
+                          >
+                            {tid}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </SurfaceCard>
 
-          <div className="bg-white border border-slate-200 rounded-lg p-4 overflow-x-auto">
-            <h3 className="text-sm font-semibold text-slate-900 mb-2">Sample Bank Transactions</h3>
+          <SurfaceCard
+            flush
+            title="Sample Bank Transactions"
+            description="Recent ledger entries parsed from borrower bank statements."
+          >
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-xs">
+                <thead className="bg-stone-50 text-slate-500 border-b border-stone-200/80 uppercase text-[10px] tracking-wider">
+                  <tr>
+                    <th className="text-left py-2.5 px-4 font-semibold">Txn ID</th>
+                    <th className="text-left py-2.5 px-4 font-semibold">Date</th>
+                    <th className="text-left py-2.5 px-4 font-semibold">Mode</th>
+                    <th className="text-left py-2.5 px-4 font-semibold">Counterparty</th>
+                    <th className="text-right py-2.5 px-4 font-semibold">Debit</th>
+                    <th className="text-right py-2.5 px-4 font-semibold">Credit</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {data.sample_transactions.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="p-6">
+                        <EmptyState compact title="No transactions parsed yet" />
+                      </td>
+                    </tr>
+                  ) : (
+                    data.sample_transactions.slice(0, 15).map((tx: any) => (
+                      <tr key={tx.txn_id} className="hover:bg-stone-50/80">
+                        <td className="py-2 px-4 font-mono text-[11px] text-slate-800">{tx.txn_id}</td>
+                        <td className="py-2 px-4 text-slate-600 tabular-nums">{tx.txn_date}</td>
+                        <td className="py-2 px-4 text-slate-600">{tx.mode}</td>
+                        <td className="py-2 px-4 font-medium text-slate-800">{tx.counterparty}</td>
+                        <td className="py-2 px-4 text-right tabular-nums text-rose-700">{formatINR(tx.debit)}</td>
+                        <td className="py-2 px-4 text-right tabular-nums text-emerald-700 font-medium">{formatINR(tx.credit)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </SurfaceCard>
+        </div>
+      )}
+
+      {/* Policy Rules Tab */}
+      {tab === 'policies' && (
+        <SurfaceCard
+          flush
+          title="Deterministic Policy Evaluation Results"
+          description="Auditable rule checks evaluated against verified borrower metrics."
+          action={
+            <div className="flex items-center gap-2">
+              <StatusPill label={`${passCount} PASS`} tone="success" />
+              <StatusPill label={`${failCount} FAIL`} tone="danger" />
+            </div>
+          }
+        >
+          <div className="overflow-x-auto">
             <table className="min-w-full text-xs">
-              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+              <thead className="bg-stone-50 text-slate-500 border-b border-stone-200/80 uppercase text-[10px] tracking-wider">
                 <tr>
-                  <th className="text-left py-2 px-2">Txn ID</th>
-                  <th className="text-left py-2 px-2">Date</th>
-                  <th className="text-left py-2 px-2">Mode</th>
-                  <th className="text-left py-2 px-2">Counterparty</th>
-                  <th className="text-right py-2 px-2">Debit</th>
-                  <th className="text-right py-2 px-2">Credit</th>
+                  <th className="text-left py-2.5 px-4 font-semibold">Policy</th>
+                  <th className="text-left py-2.5 px-4 font-semibold">Parameter</th>
+                  <th className="text-left py-2.5 px-4 font-semibold">Observed</th>
+                  <th className="text-left py-2.5 px-4 font-semibold">Rule</th>
+                  <th className="text-left py-2.5 px-4 font-semibold">Severity</th>
+                  <th className="text-left py-2.5 px-4 font-semibold">Result</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {data.sample_transactions.slice(0, 15).map((tx: any) => (
-                  <tr key={tx.txn_id}>
-                    <td className="py-1.5 px-2 font-mono">{tx.txn_id}</td>
-                    <td className="py-1.5 px-2">{tx.txn_date}</td>
-                    <td className="py-1.5 px-2">{tx.mode}</td>
-                    <td className="py-1.5 px-2">{tx.counterparty}</td>
-                    <td className="py-1.5 px-2 text-right tabular-nums">{formatINR(tx.debit)}</td>
-                    <td className="py-1.5 px-2 text-right tabular-nums">{formatINR(tx.credit)}</td>
+              <tbody className="divide-y divide-stone-100">
+                {policy_evaluations.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-6">
+                      <EmptyState compact title="No policy evaluations yet" description="Run Multi-Agent Underwriting to evaluate lending rules." />
+                    </td>
                   </tr>
-                ))}
+                ) : (
+                  policy_evaluations.map((p: any) => (
+                    <tr key={p.evaluation_id} className="hover:bg-stone-50/80">
+                      <td className="py-2.5 px-4 font-mono text-[11px] font-semibold text-slate-800">{p.policy_id}</td>
+                      <td className="py-2.5 px-4 text-slate-700">{p.parameter}</td>
+                      <td className="py-2.5 px-4 font-mono tabular-nums text-slate-900">{p.observed_value ?? 'MISSING'}</td>
+                      <td className="py-2.5 px-4 font-mono tabular-nums text-slate-600">{p.operator} {p.threshold}</td>
+                      <td className="py-2.5 px-4">
+                        <StatusPill label={p.severity} />
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <StatusPill
+                          label={p.result}
+                          icon={
+                            p.result === 'PASS' ? (
+                              <IconCircleCheck className="h-3 w-3" stroke={1.75} />
+                            ) : p.result === 'FAIL' ? (
+                              <IconCircleX className="h-3 w-3" stroke={1.75} />
+                            ) : undefined
+                          }
+                        />
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
-        </div>
+        </SurfaceCard>
       )}
 
-      {tab === 'policies' && (
-        <div className="bg-white border border-slate-200 rounded-lg p-4 overflow-x-auto">
-          <h3 className="text-sm font-semibold text-slate-900 mb-3">Deterministic Policy Evaluation Results</h3>
-          <table className="min-w-full text-xs">
-            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-              <tr>
-                <th className="text-left py-2 px-2">Policy</th>
-                <th className="text-left py-2 px-2">Parameter</th>
-                <th className="text-left py-2 px-2">Observed</th>
-                <th className="text-left py-2 px-2">Rule</th>
-                <th className="text-left py-2 px-2">Severity</th>
-                <th className="text-left py-2 px-2">Result</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {policy_evaluations.map((p: any) => (
-                <tr key={p.evaluation_id}>
-                  <td className="py-1.5 px-2 font-mono">{p.policy_id}</td>
-                  <td className="py-1.5 px-2">{p.parameter}</td>
-                  <td className="py-1.5 px-2 font-mono">{p.observed_value ?? 'MISSING'}</td>
-                  <td className="py-1.5 px-2 font-mono">{p.operator} {p.threshold}</td>
-                  <td className="py-1.5 px-2">{p.severity}</td>
-                  <td className="py-1.5 px-2">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium ${
-                        p.result === 'PASS'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : p.result === 'FAIL'
-                          ? 'bg-rose-50 text-rose-700'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {p.result === 'PASS' && <IconCircleCheck className="h-3 w-3" stroke={1.75} />}
-                      {p.result === 'FAIL' && <IconCircleX className="h-3 w-3" stroke={1.75} />}
-                      {p.result}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
+      {/* Evidence Graph Tab */}
       {tab === 'graph' && <EvidenceGraphView graph={data.evidence_graph} />}
 
+      {/* EMI & Stress Simulator Tab */}
       {tab === 'simulator' && (
-        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
-          <h3 className="text-sm font-semibold text-slate-900">Financial & EMI Stress Simulator</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <label className="block text-xs text-slate-600 mb-1">Loan Amount (INR)</label>
-              <input type="number" value={simAmount} onChange={(e) => setSimAmount(Number(e.target.value))} className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs" />
+        <SurfaceCard
+          eyebrow="Sensitivity Modeling"
+          title="Financial &amp; EMI Stress Simulator"
+          description="Test facility size, tenure, rate, and cash-flow stress before sanctioning."
+          icon={<IconCalculator className="h-4.5 w-4.5" stroke={1.75} />}
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">Loan Amount (INR)</label>
+                <input
+                  type="number"
+                  value={simAmount}
+                  onChange={(e) => setSimAmount(Number(e.target.value))}
+                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">Tenure (Months)</label>
+                <input
+                  type="number"
+                  value={simTenure}
+                  onChange={(e) => setSimTenure(Number(e.target.value))}
+                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">Illustrative Rate (%)</label>
+                <input
+                  type="number"
+                  step="0.25"
+                  value={simRate}
+                  onChange={(e) => setSimRate(Number(e.target.value))}
+                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">Cash-Flow Stress (%)</label>
+                <input
+                  type="number"
+                  value={simStress}
+                  onChange={(e) => setSimStress(Number(e.target.value))}
+                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-xs text-slate-600 mb-1">Tenure (Months)</label>
-              <input type="number" value={simTenure} onChange={(e) => setSimTenure(Number(e.target.value))} className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs" />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-600 mb-1">Illustrative Rate (%)</label>
-              <input type="number" step="0.25" value={simRate} onChange={(e) => setSimRate(Number(e.target.value))} className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs" />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-600 mb-1">Cash-Flow Stress (%)</label>
-              <input type="number" value={simStress} onChange={(e) => setSimStress(Number(e.target.value))} className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs" />
-            </div>
-          </div>
-          <button onClick={handleSimulate} disabled={busy} className="rounded bg-slate-900 text-white px-4 py-2 text-xs font-medium">
-            Simulate Scenario
-          </button>
 
-          {simResult && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-              <div className="p-3 bg-slate-50 rounded border border-slate-200">
-                <div className="text-[11px] text-slate-500">Proposed EMI</div>
-                <div className="text-sm font-semibold tabular-nums">{formatINR(simResult.proposed_emi_inr)}</div>
+            <button
+              type="button"
+              onClick={handleSimulate}
+              disabled={busy}
+              className="rounded-xl bg-slate-900 text-white px-5 py-2.5 text-xs font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              Simulate Scenario
+            </button>
+
+            {simResult && (
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 pt-2">
+                <KpiTile label="Proposed EMI" value={formatINR(simResult.proposed_emi_inr)} accent="indigo" />
+                <KpiTile
+                  label="Projected DSCR"
+                  value={`${simResult.projected_dscr ?? 'N/A'}x`}
+                  accent={simResult.projected_dscr >= 1.25 ? 'emerald' : 'amber'}
+                />
+                <KpiTile label="Total Interest" value={formatINR(simResult.total_interest_inr)} accent="slate" />
+                <KpiTile label="Total Repayment" value={formatINR(simResult.total_repayment_inr)} accent="sky" />
               </div>
-              <div className="p-3 bg-slate-50 rounded border border-slate-200">
-                <div className="text-[11px] text-slate-500">Projected DSCR</div>
-                <div className="text-sm font-semibold tabular-nums">{simResult.projected_dscr ?? 'N/A'}x</div>
-              </div>
-              <div className="p-3 bg-slate-50 rounded border border-slate-200">
-                <div className="text-[11px] text-slate-500">Total Interest</div>
-                <div className="text-sm font-semibold tabular-nums">{formatINR(simResult.total_interest_inr)}</div>
-              </div>
-              <div className="p-3 bg-slate-50 rounded border border-slate-200">
-                <div className="text-[11px] text-slate-500">Total Repayment</div>
-                <div className="text-sm font-semibold tabular-nums">{formatINR(simResult.total_repayment_inr)}</div>
-              </div>
-            </div>
-          )}
+            )}
+          </div>
+        </SurfaceCard>
+      )}
+
+      {/* CAM & Officer Decision Tab */}
+      {tab === 'cam' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-7">
+            <SurfaceCard
+              eyebrow="Appraisal Memo"
+              title="Credit Appraisal Memo (CAM)"
+              icon={<IconFileDescription className="h-4.5 w-4.5" stroke={1.75} />}
+              action={
+                <button
+                  type="button"
+                  onClick={handleDownloadCamPdf}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-stone-50 transition-colors cursor-pointer"
+                >
+                  <IconDownload className="h-3.5 w-3.5" stroke={1.75} />
+                  {t.downloadCam}
+                </button>
+              }
+            >
+              {cam ? (
+                <div className="space-y-4 text-xs">
+                  <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900">
+                        AI Recommendation: {cam.cam_payload?.ai_recommendation}
+                      </span>
+                      <StatusPill label={cam.cam_payload?.ai_recommendation || 'REVIEW'} />
+                    </div>
+                    <p className="text-slate-700 leading-relaxed">{cam.executive_summary}</p>
+                  </div>
+                  {proposal && (
+                    <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">
+                      <div className="font-semibold text-emerald-950">Proposed Structure (Illustrative)</div>
+                      <div className="text-emerald-900 tabular-nums">
+                        Amount: <strong>{formatINR(proposal.recommended_amount_inr)}</strong> · Tenure:{' '}
+                        <strong>{proposal.recommended_tenure_months}m</strong> · Rate:{' '}
+                        <strong>{proposal.illustrative_rate_pct}%</strong> · EMI:{' '}
+                        <strong>{formatINR(proposal.estimated_emi_inr)}</strong>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <EmptyState
+                  compact
+                  icon={<IconFileDescription className="h-4 w-4" stroke={1.75} />}
+                  title="CAM not generated yet"
+                  description={`Click "${t.runUnderwriting}" above to synthesize the appraisal memo.`}
+                />
+              )}
+            </SurfaceCard>
+          </div>
+
+          <div className="lg:col-span-5">
+            <SurfaceCard
+              eyebrow="Mandatory Human Gate"
+              title="Human Credit Officer Decision"
+              icon={<IconGavel className="h-4.5 w-4.5" stroke={1.75} />}
+            >
+              {renderDecisionControls()}
+
+              {data.ledger_entries.length > 0 && (
+                <div className="mt-5 pt-4 border-t border-stone-100 text-xs space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Mock Core-Banking Ledger
+                  </div>
+                  {data.ledger_entries.map((l: any) => (
+                    <div
+                      key={l.ledger_id}
+                      className="p-2.5 bg-stone-50 rounded-xl border border-stone-200 font-mono text-[11px] flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">
+                        {l.ledger_id} · {l.entry_type} · {formatINR(l.amount_inr)}
+                      </span>
+                      <StatusPill label={l.status} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SurfaceCard>
+          </div>
         </div>
       )}
 
-      {tab === 'cam' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">Credit Appraisal Memo (CAM)</h3>
-              <button onClick={handleDownloadCamPdf} className="rounded border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50">
-                {t.downloadCam}
-              </button>
-            </div>
-            {cam ? (
-              <div className="space-y-3 text-xs">
-                <div className="p-3 rounded bg-slate-50 border border-slate-200">
-                  <div className="font-semibold text-slate-900">AI Recommendation: {cam.cam_payload?.ai_recommendation}</div>
-                  <p className="text-slate-700 mt-1">{cam.executive_summary}</p>
-                </div>
-                {proposal && (
-                  <div className="p-3 rounded bg-emerald-50 border border-emerald-200">
-                    <div className="font-semibold text-emerald-950">Proposed Structure (Illustrative)</div>
-                    <div className="text-emerald-900 mt-1 tabular-nums">
-                      Amount: {formatINR(proposal.recommended_amount_inr)} · Tenure: {proposal.recommended_tenure_months}m · Rate: {proposal.illustrative_rate_pct}% · EMI: {formatINR(proposal.estimated_emi_inr)}
-                    </div>
-                  </div>
-                )}
-              </div>
+      {/* Timeline Tab */}
+      {tab === 'timeline' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <SurfaceCard
+            title="Agent Execution History"
+            description="Latency, loop count, and model fallback trace."
+          >
+            {data.agent_runs.length === 0 ? (
+              <EmptyState compact title="No agent runs recorded yet" />
             ) : (
-              <p className="text-xs text-slate-500">CAM not generated yet. Click "{t.runUnderwriting}" above.</p>
-            )}
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-            <h3 className="text-sm font-semibold text-slate-900">Human Credit Officer Decision</h3>
-            <p className="text-[11px] text-slate-500">{t.humanGateNote}</p>
-            <textarea
-              rows={3}
-              placeholder="Mandatory decision rationale and evidence notes..."
-              value={decisionReason}
-              onChange={(e) => setDecisionReason(e.target.value)}
-              className="w-full rounded border border-slate-300 p-2 text-xs"
-            />
-            <div className="space-y-2">
-              <button disabled={busy} onClick={() => handleDecision('APPROVE')} className="w-full rounded bg-emerald-700 text-white py-2 text-xs font-medium hover:bg-emerald-800">
-                {t.approve} & Post Mock Ledger
-              </button>
-              <button disabled={busy} onClick={() => handleDecision('RETURN_FOR_REWORK')} className="w-full rounded bg-amber-600 text-white py-2 text-xs font-medium hover:bg-amber-700">
-                {t.returnRework}
-              </button>
-              <button disabled={busy} onClick={() => handleDecision('REJECT')} className="w-full rounded bg-rose-700 text-white py-2 text-xs font-medium hover:bg-rose-800">
-                {t.reject}
-              </button>
-            </div>
-            {data.ledger_entries.length > 0 && (
-              <div className="pt-3 border-t border-slate-100 text-xs">
-                <div className="font-semibold text-slate-800 mb-1">Mock Core-Banking Ledger</div>
-                {data.ledger_entries.map((l: any) => (
-                  <div key={l.ledger_id} className="p-2 bg-slate-50 rounded border border-slate-200 font-mono text-[11px]">
-                    {l.ledger_id} · {l.entry_type} · {formatINR(l.amount_inr)} ({l.status})
+              <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                {data.agent_runs.map((r: any) => (
+                  <div
+                    key={r.run_id}
+                    className="p-3 rounded-xl border border-stone-200 bg-stone-50/70 text-xs flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900">
+                        {r.agent} <span className="text-slate-500 font-normal">(Loop #{r.loop_no})</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-mono truncate">
+                        {r.model} · {r.fallback_level}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 space-y-1">
+                      <StatusPill label={r.status} />
+                      <div className="text-[11px] text-slate-500 tabular-nums">{r.duration_ms} ms</div>
+                    </div>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </SurfaceCard>
+
+          <SurfaceCard
+            title="SHA-256 Hash-Chained Audit Trail"
+            description="Tamper-evident event log for every state transition."
+          >
+            {data.audit_trail.length === 0 ? (
+              <EmptyState compact title="No audit events recorded yet" />
+            ) : (
+              <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                {data.audit_trail.map((a: any) => (
+                  <div
+                    key={a.event_id}
+                    className="p-3 rounded-xl border border-stone-200 bg-stone-50/70 text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900">{a.action}</span>
+                      <span className="text-[11px] text-slate-500">
+                        {a.actor_type}: {a.actor_id}
+                      </span>
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-400 truncate">
+                      hash: {a.event_hash}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </SurfaceCard>
         </div>
       )}
 
-      {tab === 'timeline' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <h3 className="text-sm font-semibold text-slate-900 mb-2">Agent Execution History</h3>
-            <div className="space-y-2 max-h-96 overflow-y-auto">
-              {data.agent_runs.map((r: any) => (
-                <div key={r.run_id} className="p-2 rounded border border-slate-100 bg-slate-50 text-xs flex justify-between">
-                  <div>
-                    <span className="font-semibold">{r.agent}</span> (Loop #{r.loop_no})
-                    <div className="text-[11px] text-slate-500">{r.model} · {r.fallback_level}</div>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-mono text-[11px]">{r.status}</span>
-                    <div className="text-[11px] text-slate-500">{r.duration_ms} ms</div>
-                  </div>
+      {/* Slide-Over Human Decision Drawer */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40 backdrop-blur-[1px]">
+          <div className="w-full max-w-md bg-white h-full shadow-2xl border-l border-stone-200 flex flex-col">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-stone-200 bg-stone-50">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">
+                  Mandatory Human Gate
                 </div>
-              ))}
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Credit Decision — {borrower.business_name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Close decision drawer"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-stone-200/70 hover:text-slate-900 cursor-pointer"
+              >
+                <IconX className="h-4 w-4" stroke={1.75} />
+              </button>
             </div>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <h3 className="text-sm font-semibold text-slate-900 mb-2">SHA-256 Hash-Chained Audit Trail</h3>
-            <div className="space-y-2 max-h-96 overflow-y-auto">
-              {data.audit_trail.map((a: any) => (
-                <div key={a.event_id} className="p-2 rounded border border-slate-100 bg-slate-50 text-xs">
-                  <div className="font-semibold text-slate-800">{a.action}</div>
-                  <div className="text-[11px] text-slate-500">{a.actor_type}: {a.actor_id}</div>
-                  <div className="text-[10px] font-mono text-slate-400 truncate">hash: {a.event_hash}</div>
-                </div>
-              ))}
-            </div>
+            <div className="flex-1 overflow-y-auto p-5">{renderDecisionControls()}</div>
           </div>
         </div>
       )}
