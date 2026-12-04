@@ -198,16 +198,16 @@ copy .env.example .env
 ```powershell
 # Terminal 1 — Backend API (http://127.0.0.1:8000, OpenAPI at /schema)
 cd crednexus-stage2
-.\.venv\Scripts\uvicorn.exe apps.api.main:app --reload --port 8000
+.\.venv\Scripts\python.exe -m uvicorn apps.api.main:app --reload --port 8000
 
 # Terminal 2 — Frontend Portal (http://localhost:5173)
 cd crednexus-stage2\apps\web
 npm install
 npm run dev
 
-# Run Full Automated Test Suite (14/14 unit, security & E2E tests)
+# Run Full Automated Test Suite (17/17 unit, boundary, security & E2E tests)
 cd crednexus-stage2
-.\.venv\Scripts\pytest.exe -v
+.\.venv\Scripts\python.exe -m pytest -v
 ```
 
 ### Demo Accounts (POC Synthetic Data — Password: `CredNexus@2026`)
