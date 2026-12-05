@@ -913,7 +913,64 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
 
       {/* Docs & Video KYC Tab */}
       {tab === 'docs' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <>
+          <SurfaceCard
+            eyebrow="Mandatory Checklist"
+            title="Required Documents (Uploaded vs. Not Uploaded)"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              {[
+                { code: 'BANK_STATEMENT', label: 'Bank Statement (6-12m)' },
+                { code: 'GST_RETURN', label: 'GST Returns (GSTR-1/3B)' },
+                { code: 'ITR', label: 'ITR & Financials' },
+                { code: 'PAN_CARD', label: 'PAN / KYC' },
+                { code: 'UDYAM_CERT', label: 'Udyam Certificate' },
+              ].map((req) => {
+                const uploaded = data.documents.some(
+                  (d: any) => String(d.doc_type || '').toUpperCase() === req.code
+                );
+                return (
+                  <div
+                    key={req.code}
+                    className={`p-3 rounded-xl border text-xs flex flex-col justify-between gap-2 ${
+                      uploaded
+                        ? 'border-emerald-200 bg-emerald-50/60 text-emerald-950'
+                        : 'border-rose-200 bg-rose-50/70 text-rose-950'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">{req.label}</span>
+                      <StatusPill label={uploaded ? 'UPLOADED' : 'MISSING'} />
+                    </div>
+                    {!uploaded && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await api.requestEvidenceGap(caseId, {
+                              gap_type: `MISSING_${req.code}`,
+                              description: `${req.label} has not been uploaded yet.`,
+                              required_evidence: `Please upload ${req.label} in the Borrower Portal.`,
+                              severity: 'HIGH',
+                            });
+                            await loadWorkspace();
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="w-full rounded-lg bg-rose-700 text-white py-1.5 px-2 text-[11px] font-medium hover:bg-rose-800 disabled:opacity-50 cursor-pointer"
+                      >
+                        Request &amp; Notify Borrower
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </SurfaceCard>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-7">
             <SurfaceCard
               flush
@@ -1073,6 +1130,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
             </SurfaceCard>
           </div>
         </div>
+        </>
       )}
 
       {/* Fraud & Txns Tab */}
