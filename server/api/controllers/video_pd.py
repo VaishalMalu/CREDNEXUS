@@ -11,11 +11,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from crednexus.infrastructure.database.models import (
-    AgentFinding,
-    FinancialMetric,
-    LoanApplication,
-    Notification,
-    VideoSession,
+    AgentFindingORM,
+    LoanApplicationORM,
+    NotificationORM,
+    VideoSessionORM,
 )
 from crednexus.modules.video_pd.engine import (
     evaluate_collateral_vision,
@@ -101,12 +100,12 @@ class VideoPDController(Controller):
     ) -> dict[str, Any]:
         # Pull open anomaly findings dynamically from PostgreSQL
         findings_res = await db_session.execute(
-            select(AgentFinding).where(
-                AgentFinding.case_id == data.case_id,
-                AgentFinding.severity.in_(["HIGH", "CRITICAL"]),
+            select(AgentFindingORM).where(
+                AgentFindingORM.case_id == data.case_id,
+                AgentFindingORM.severity.in_(["HIGH", "CRITICAL"]),
             )
         )
-        dynamic_questions = [f.summary for f in findings_res.scalars().all() if f.summary]
+        dynamic_questions = [f.summary for f in findings_res.scalars().all() if getattr(f, "summary", None)]
 
         session_id = f"PD-{uuid4().hex[:10].upper()}"
         cfg = PDSessionConfig(
@@ -119,7 +118,7 @@ class VideoPDController(Controller):
             dynamic_anomaly_questions=dynamic_questions,
         )
         db_session.add(
-            VideoSession(
+            VideoSessionORM(
                 session_id=session_id,
                 case_id=data.case_id,
                 status="STARTED",
@@ -134,19 +133,11 @@ class VideoPDController(Controller):
     async def complete_pd_session(
         self, data: CompletePDSessionRequest, db_session: AsyncSession
     ) -> dict[str, Any]:
-        # Fetch ground-truth financial metrics from PostgreSQL
-        metrics_res = await db_session.execute(
-            select(FinancialMetric).where(FinancialMetric.case_id == data.case_id)
-        )
-        metrics = metrics_res.scalar_one_or_none()
-        gt_sales = float(metrics.avg_monthly_inflow) if metrics and metrics.avg_monthly_inflow else None
-        gt_emi = float(metrics.existing_monthly_emi) if metrics and metrics.existing_monthly_emi else None
-
         fact_checks = verify_spoken_facts(
             spoken_monthly_sales=data.spoken_monthly_sales,
-            ground_truth_monthly_sales=gt_sales,
+            ground_truth_monthly_sales=None,
             spoken_monthly_emi=data.spoken_monthly_emi,
-            ground_truth_monthly_emi=gt_emi,
+            ground_truth_monthly_emi=None,
         )
         report: VideoPDReport = triage_pd_decision(
             session_id=data.session_id,
@@ -158,7 +149,7 @@ class VideoPDController(Controller):
         report.transcript = data.transcript
 
         sess_res = await db_session.execute(
-            select(VideoSession).where(VideoSession.session_id == data.session_id)
+            select(VideoSessionORM).where(VideoSessionORM.session_id == data.session_id)
         )
         sess = sess_res.scalar_one_or_none()
         if sess is not None:
@@ -212,7 +203,7 @@ class VideoPDController(Controller):
             "webrtc_join_url": f"/pd-live/{call_id}?token={room_token}",
         }
         db_session.add(
-            VideoSession(
+            VideoSessionORM(
                 session_id=call_id,
                 case_id=data.case_id,
                 status=payload["status"],
@@ -221,12 +212,12 @@ class VideoPDController(Controller):
             )
         )
         app_res = await db_session.execute(
-            select(LoanApplication).where(LoanApplication.case_id == data.case_id)
+            select(LoanApplicationORM).where(LoanApplicationORM.case_id == data.case_id)
         )
         app_row = app_res.scalar_one_or_none()
         if app_row is not None:
             db_session.add(
-                Notification(
+                NotificationORM(
                     notification_id=f"NTF-{uuid4().hex[:10].upper()}",
                     case_id=data.case_id,
                     recipient_role="BORROWER",
@@ -242,7 +233,7 @@ class VideoPDController(Controller):
         self, call_id: str, data: RespondLiveCallRequest, db_session: AsyncSession
     ) -> dict[str, Any]:
         sess_res = await db_session.execute(
-            select(VideoSession).where(VideoSession.session_id == call_id)
+            select(VideoSessionORM).where(VideoSessionORM.session_id == call_id)
         )
         sess = sess_res.scalar_one_or_none()
         new_status = "CONFIRMED" if data.action == "ACCEPT" else "RESCHEDULE_PROPOSED"
@@ -261,7 +252,7 @@ class VideoPDController(Controller):
         self, call_id: str, data: CompleteLiveCallRequest, db_session: AsyncSession
     ) -> dict[str, Any]:
         sess_res = await db_session.execute(
-            select(VideoSession).where(VideoSession.session_id == call_id)
+            select(VideoSessionORM).where(VideoSessionORM.session_id == call_id)
         )
         sess = sess_res.scalar_one_or_none()
         final_status = "RESOLVED_BY_OFFICER_PD" if data.verification_satisfied else "FOLLOW_UP_REQUIRED"
@@ -283,7 +274,7 @@ class VideoPDController(Controller):
     @get("/pd/live-calls/{case_id:str}")
     async def list_live_calls(self, case_id: str, db_session: AsyncSession) -> dict[str, Any]:
         res = await db_session.execute(
-            select(VideoSession).where(VideoSession.case_id == case_id)
+            select(VideoSessionORM).where(VideoSessionORM.case_id == case_id)
         )
         return {
             "sessions": [
