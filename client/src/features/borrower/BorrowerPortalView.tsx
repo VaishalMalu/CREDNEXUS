@@ -65,6 +65,21 @@ export const BorrowerPortalView: React.FC<{
   const [businessName, setBusinessName] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [constitution, setConstitution] = useState('Proprietorship');
+  const [promoterMobile, setPromoterMobile] = useState('');
+  const [promoterEmail, setPromoterEmail] = useState('');
+  const [promoterDob, setPromoterDob] = useState('');
+  const [entityPan, setEntityPan] = useState('');
+  const [businessAddress, setBusinessAddress] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [declaredMonthlyEmi, setDeclaredMonthlyEmi] = useState('0');
+  const [primaryBankName, setPrimaryBankName] = useState('HDFC Bank');
+  const [accountType, setAccountType] = useState('Current');
+  const [collateralType, setCollateralType] = useState('Commercial');
+  const [estimatedPropertyValue, setEstimatedPropertyValue] = useState('');
+  const [collateralAddress, setCollateralAddress] = useState('');
+  const [consentBureau, setConsentBureau] = useState(false);
+  const [consentGst, setConsentGst] = useState(false);
+  const [consentAa, setConsentAa] = useState(false);
   const [gstin, setGstin] = useState('');
   const [udyamNumber, setUdyamNumber] = useState('');
   const [panNumber, setPanNumber] = useState('');
@@ -862,9 +877,159 @@ export const BorrowerPortalView: React.FC<{
                 />
               </div>
 
+              {/* Contact, KYC & Registered Address */}
+              <div className="pt-2 border-t border-slate-100 space-y-3">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Contact, KYC &amp; Registered Premises
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="tel"
+                    required
+                    placeholder="Promoter Mobile (10-digit)*"
+                    value={promoterMobile}
+                    onChange={(e) => setPromoterMobile(e.target.value)}
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                  />
+                  <input
+                    type="email"
+                    required
+                    placeholder="Promoter Email*"
+                    value={promoterEmail}
+                    onChange={(e) => setPromoterEmail(e.target.value)}
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                  />
+                  <input
+                    type="date"
+                    required
+                    title="Promoter Date of Birth"
+                    value={promoterDob}
+                    onChange={(e) => setPromoterDob(e.target.value)}
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                  />
+                </div>
+                {constitution !== 'Proprietorship' && (
+                  <input
+                    type="text"
+                    required
+                    placeholder="Entity PAN (Required for Partnership / Pvt Ltd / LLP)*"
+                    value={entityPan}
+                    onChange={(e) => setEntityPan(e.target.value.toUpperCase())}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                  />
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Registered Business Address (for GPS Geofence)*"
+                    value={businessAddress}
+                    onChange={(e) => setBusinessAddress(e.target.value)}
+                    className="sm:col-span-2 rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                  />
+                  <input
+                    type="text"
+                    required
+                    maxLength={6}
+                    placeholder="Pin Code (6-digit)*"
+                    value={pincode}
+                    onChange={(e) => setPincode(e.target.value)}
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Financial & Debt Obligations */}
+              <div className="pt-2 border-t border-slate-100 space-y-3">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Existing Debt &amp; Primary Bank
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Declared Monthly EMIs (₹)"
+                    value={declaredMonthlyEmi}
+                    onChange={(e) => setDeclaredMonthlyEmi(e.target.value)}
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Primary Operating Bank*"
+                    value={primaryBankName}
+                    onChange={(e) => setPrimaryBankName(e.target.value)}
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                  />
+                  <select
+                    value={accountType}
+                    onChange={(e) => setAccountType(e.target.value)}
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs bg-white"
+                  >
+                    <option value="Current">Current Account</option>
+                    <option value="CC">Cash Credit (CC)</option>
+                    <option value="OD">Overdraft (OD)</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Conditional Collateral Section (> ₹20L) */}
+              {Number(amount || 0) > 2000000 && (
+                <div className="p-3 rounded-xl border border-amber-200 bg-amber-50/60 space-y-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
+                    Collateral Details (Required Above ₹20,00,000 RBI MSE Cap)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <select
+                      value={collateralType}
+                      onChange={(e) => setCollateralType(e.target.value)}
+                      className="rounded-lg border border-amber-200 px-3 py-2 text-xs bg-white"
+                    >
+                      <option value="Commercial">Commercial Property</option>
+                      <option value="Residential">Residential Property</option>
+                      <option value="Industrial">Industrial Shed</option>
+                      <option value="Open Land">Open Land</option>
+                      <option value="CGTMSE">CGTMSE Guarantee Cover</option>
+                    </select>
+                    <input
+                      type="number"
+                      required
+                      placeholder="Estimated Value (₹)*"
+                      value={estimatedPropertyValue}
+                      onChange={(e) => setEstimatedPropertyValue(e.target.value)}
+                      className="rounded-lg border border-amber-200 px-3 py-2 text-xs bg-white"
+                    />
+                    <input
+                      type="text"
+                      required
+                      placeholder="Property Address / GPS*"
+                      value={collateralAddress}
+                      onChange={(e) => setCollateralAddress(e.target.value)}
+                      className="rounded-lg border border-amber-200 px-3 py-2 text-xs bg-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Mandatory Regulatory Consents */}
+              <div className="pt-2 border-t border-slate-100 space-y-2 text-xs text-slate-700">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={consentBureau} onChange={(e) => setConsentBureau(e.target.checked)} />
+                  <span>I consent to Consumer &amp; Commercial Credit Bureau (CIBIL/CMR) pull.</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={consentGst} onChange={(e) => setConsentGst(e.target.checked)} />
+                  <span>I consent to GSTIN &amp; Udyam API verification.</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={consentAa} onChange={(e) => setConsentAa(e.target.checked)} />
+                  <span>I consent to Account Aggregator (AA) &amp; Bank Statement analysis.</span>
+                </label>
+              </div>
+
               <button
                 type="submit"
-                disabled={submittingApp}
+                disabled={submittingApp || !consentBureau || !consentGst || !consentAa}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#3b2878] text-white py-2.5 font-semibold hover:bg-[#4c1d95] active:scale-[0.99] disabled:opacity-50 transition-all duration-150 cursor-pointer"
               >
                 {submittingApp && <IconLoader2 className="h-4 w-4 animate-spin" />}
@@ -889,6 +1054,11 @@ export const BorrowerPortalView: React.FC<{
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
                 <div>
                   <div className="text-[11px] text-slate-500">Estimated Monthly EMI</div>
+                  <div className="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    {Number(amount || 0) <= 2000000
+                      ? 'RBI Collateral-Free Eligible (≤ ₹20L)'
+                      : 'Collateral / CGTMSE Required (> ₹20L)'}
+                  </div>
                   <div className="text-2xl font-bold text-[#3b2878] tabular-nums mt-0.5">
                     {formatINR(Math.round(estimatedEmi))}
                     <span className="text-xs font-normal text-slate-500"> / mo</span>
