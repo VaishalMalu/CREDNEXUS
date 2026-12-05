@@ -25,7 +25,7 @@ Indian MSME loan underwriting is fragmented across bank statements, GST returns 
 flowchart TB
     subgraph Client["Presentation Layer (React 18 + TypeScript + Tailwind CSS)"]
         UI_B["Borrower Portal (KYB Intake: GSTIN/Udyam/PAN, Doc Upload, AA & DigiLocker, Voice EN/TA/HI, Video KYC, Onboarding Tour)"]
-        UI_O["Credit Officer Desk (Loan Mgmt Queue, Quick-View, Nayak MPBF & Bureau/Udyam/KYC Snapshot, Fraud Graph, 33 Rules, Evidence Graph, EMI Sim, CAM PDF)"]
+        UI_O["Credit Officer Desk (Loan Mgmt Queue, Quick-View, Working Capital Cap & Bureau/Udyam/KYC Snapshot, Fraud Graph, 33 Rules, Evidence Graph, EMI Sim, CAM PDF)"]
         UI_A["Admin Console (Policy Config, Gov & Private Intel, Agent Telemetry, Audit Hash Chain)"]
     end
 
@@ -49,7 +49,7 @@ flowchart TB
     end
 
     subgraph Det["Deterministic Domain Engines & Integrations"]
-        FIN["Financial Engine (EMI, DSCR, FOIR, Nayak MPBF 20% Turnover, GST-Bank-ITR Reconciliation)"]
+        FIN["Financial Engine (EMI, DSCR, FOIR, Working Capital Cap 20% Turnover, GST-Bank-ITR Reconciliation)"]
         AA["Account Aggregator (AA) & DigiLocker Consent Sandboxes"]
         LED["Idempotent Mock Core-Banking Ledger"]
         AUD["Immutable SHA-256 Hash-Chained Audit Trail"]
@@ -148,7 +148,7 @@ erDiagram
 - **10 Dedicated Agent Modules (`server/src/crednexus/agents/`):** `orchestrator` (Agno `Team` + cyclic `max_hops=12` supervisor), `document_agent`, `cashflow_agent`, `fraud_agent`, `credit_risk_agent`, `policy_agent`, `loan_structuring_agent`, `cam_agent`, `voice_agent`, and `video_agent`, backed by `agno 3.2.1` (`CredNexusAgnoModel` + `arun`), Pydantic v2 `DeterministicToolRegistry`, `SharedCaseBlackboard`, and bidirectional `A2AMessage` handoffs.
 - **Official A2A Protocol (`server/api/controllers/a2a.py` & `a2a_client.py`):** Standards-compliant `GET /.well-known/agent.json` Agent Card discovery, `POST /a2a` JSON-RPC 2.0 (`tasks/send`, `tasks/get`, `tasks/cancel`) with `submitted -> working -> completed` lifecycle and `Artifact` outputs, `A2ARuntimeClient` dynamic discovery, and an adversarial **`OBJECTION`** A2A debate loop (auto-applying a 10% haircut + mandatory covenant when fraud/GST variance triggers).
 - **Cash-Flow Quality, Intra-Month Troughs & Shadow Debt (`calculator.py`):** Inflow Purity Filter (`non_operating_credits_inr`, `inflow_purity_ratio`), Intra-Month Liquidity Troughs (`intra_month_trough_inr`, `trough_below_emi_flag`), 20% revenue shock stress (`stressed_dscr_20pct_shock`), and Shadow Debt / Informal EMI periodicity & NACH/fintech detector (`shadow_emi_detected_inr`, `true_foir_with_shadow_debt`).
-- **HDFC-Aligned MSME Checklist, RBI 2026 Guardrails & Counterfactual Offers:** Entity-constitution & `> ₹7.5 Cr` Working Capital checklist (`constitution_checklist.py`), **RBI ₹20 Lakh collateral-free MSE cap** (effective April 1, 2026), **14-working-day SLA tracking** (`<= ₹25 Lakh`), automated **Key Fact Statement (KFS)**, **STP vs. Assisted routing**, **RBI Nayak Committee MPBF (20% turnover)**, and 3 **Counterfactual Safe Counter-Offers** (`TICKET_RIGHT_SIZING`, `SEASONAL_STEP_UP_EMI`, `DEBT_CONSOLIDATION_BT`).
+- **CredNexus Constitution-Aligned MSME Checklist, RBI 2026 Guardrails & Counterfactual Offers:** Entity-constitution & `> ₹7.5 Cr` Working Capital checklist (`constitution_checklist.py`), **RBI ₹20 Lakh collateral-free MSE cap** (effective April 1, 2026), **14-working-day SLA tracking** (`<= ₹25 Lakh`), automated **Key Fact Statement (KFS)**, **STP vs. Assisted routing**, **Turnover-Indexed Working Capital Cap (20% turnover)**, and 3 **Counterfactual Safe Counter-Offers** (`TICKET_RIGHT_SIZING`, `SEASONAL_STEP_UP_EMI`, `DEBT_CONSOLIDATION_BT`).
 - **Indian Banking KYB, Concentration Risk & Borrower Queries:** Borrower intake captures `GSTIN`, `Udyam`, and `PAN` (masked to `udyam_records` & `kyc_records`); the Officer Desk surfaces Promoter CIBIL, Commercial CMR, Inflow Purity/Shadow Debt radar, Counter-Offers, Counterparty Concentration (`top2_counterparty_concentration_pct`), and one-click **Auto-Drafted Query-to-Borrower** items citing exact `txn_id`s.
 - **Token-Aware Complexity Routing & Security:** `LLMProviderRouter` enforces `task_complexity` (`low`/`medium`/`high`) and per-case `case_token_budget`, alongside JWT + bcrypt auth, RBAC, Indian PII masking, OWASP LLM01 prompt-injection defense, SHA-256 hash-chained audit trail, and human-gated idempotent Mock Core-Banking Ledger.
 - **Document Intelligence & OCR:** PyMuPDF PDF extraction + `pytesseract` OCR adapter + semantic document-type keyword verification (`NEEDS_REVIEW` flagging) + SHA-256 duplicate detection.

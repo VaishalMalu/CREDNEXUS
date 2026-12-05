@@ -1,0 +1,40 @@
+====================================================================
+CREDIT MANAGER CALL SCRIPT — CREDNEXUS (MSME LOAN UNDERWRITING)
+====================================================================
+
+1. QUICK INTRO (30 Seconds)
+---------------------------
+"Hi [Name], thanks a lot for taking 10 minutes to speak with me. I'm building an AI-assisted MSME Loan Underwriting Desk called CredNexus. Before we lock our final features, I really wanted a reality check from someone who actually underwrites MSME files every day."
+
+
+2. WHAT WE BUILT & THE FLOW (1 Minute)
+--------------------------------------
+"In short, our goal is NOT to replace the Credit Manager—AI never approves a loan on its own. Instead, it removes the manual data-entry and reconciliation headache before the file reaches your desk.
+
+Here is the quick flow:
+1. Intake & KYB: The borrower applies with their PAN, GSTIN, Udyam number, and uploads Bank Statements, GST returns, ITRs, and Financials (or pulls them via Account Aggregator / DigiLocker).
+2. Cash-Flow & Fraud Check: Our Python engine—not an LLM—deterministically calculates DSCR, FOIR, Turnover-Indexed Working Capital Cap (20% turnover), and checks for window-dressing (stripping self/promoter transfers), hidden fintech/NACH EMIs, intra-month cash troughs, and circular round-trip transactions.
+3. Cross-Document & Policy Check: It reconciles Bank Credits vs. GSTR-3B vs. ITR, checks constitution-specific documents (Proprietorship, Partnership, LLP, Pvt Ltd, and >7.5 Cr WC projections), and enforces RBI rules like the 20 Lakh collateral-free MSE cap.
+4. CAM & Human Sign-Off: It drafts an evidence-linked Credit Appraisal Memo (CAM) with safe counter-offers (like ticket right-sizing or debt consolidation). If anything is missing, it drafts the borrower query for you. Only when YOU click Approve does it post to the ledger."
+
+
+3. QUESTIONS TO ASK THE CREDIT MANAGER (2–3 Minutes)
+----------------------------------------------------
+Ask these naturally, one by one, and let them talk:
+
+Q1 (Validation):
+"From your daily experience in a private bank, does this flow match how you actually evaluate an MSME file—or are we missing any critical step?"
+
+Q2 (Exact Fields & Documents Required):
+"When an MSME file lands on your desk—especially between smaller tickets under 20–25 Lakhs versus larger Working Capital limits above 7.5 Crore—what are the exact mandatory fields and documents you look for first before even touching the ratios?"
+
+Q3 (Biggest Pain Points Today):
+"Where do you and your team lose the most time right now? Is it reading messy bank statements, chasing borrowers for missing GST/ITR pages, spotting hidden EMIs/window dressing, or writing the CAM?"
+
+Q4 (What Else Would Make You Use This):
+"If you had a tool like this on your desk tomorrow, what is the ONE feature or check it MUST have for you to actually trust it and save time?"
+
+
+4. CLOSING (15 Seconds)
+-----------------------
+"This is super helpful—thank you for the honest feedback. I'll incorporate these exact points into the system and would love to show you a quick 5-minute demo once it's updated."

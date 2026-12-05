@@ -691,7 +691,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                     accent={(fm.bounce_count_12m ?? 0) > 0 ? 'rose' : 'emerald'}
                   />
                   <KpiTile
-                    label="Nayak MPBF (20% Turnover)"
+                    label="Working Capital Cap (20%)"
                     value={formatINR(fm.nayak_mpbf_limit_inr)}
                     accent={
                       fm.nayak_mpbf_limit_inr && Number(application.requested_amount_inr) <= fm.nayak_mpbf_limit_inr
@@ -1016,7 +1016,12 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                       className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                     />
                   </div>
-                  {videoSessions.map((vs: any) => (
+                  {videoSessions.map((vs: any, idx: number) => {
+                    const videoDocs = data.documents.filter(
+                      (d: any) => d.doc_type === 'VIDEO_KYC' || String(d.mime_type || '').startsWith('video/')
+                    );
+                    const matchedDoc = videoDocs[idx] || videoDocs[0];
+                    return (
                     <div
                       key={vs.video_session_id}
                       className="rounded-xl border border-stone-200 bg-stone-50/80 p-3.5 space-y-2.5 text-xs"
@@ -1026,6 +1031,15 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                         <StatusPill label={vs.review_status} />
                       </div>
                       <div className="flex flex-wrap gap-1.5">
+                        {matchedDoc && (
+                          <button
+                            type="button"
+                            onClick={() => handleViewDocument(matchedDoc)}
+                            className="rounded-lg bg-slate-900 text-white px-2.5 py-1.5 text-[11px] font-medium hover:bg-slate-800 cursor-pointer"
+                          >
+                            Play Video
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={busy}
@@ -1052,7 +1066,8 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                         </button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </SurfaceCard>
@@ -1322,7 +1337,33 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                       </span>
                       <StatusPill label={cam.cam_payload?.ai_recommendation || 'REVIEW'} />
                     </div>
-                    <p className="text-slate-700 leading-relaxed">{cam.executive_summary}</p>
+                    <div className="space-y-2.5 text-xs text-slate-700 leading-relaxed">
+                      {String(cam.executive_summary || '')
+                        .replace(/\|[-:\s|]+\|/g, '\n')
+                        .replace(/\*\*/g, '')
+                        .split(/\s*---\s*|\s*###\s*/)
+                        .map((block) => block.trim())
+                        .filter(Boolean)
+                        .map((block, bIdx) => {
+                          const lines = block
+                            .split(/\s*\|\|\s*|\n/)
+                            .map((l) => l.replace(/^\|\s*|\s*\|$/g, '').replace(/\s*\|\s*/g, ' — ').trim())
+                            .filter(Boolean);
+                          if (lines.length === 0) return null;
+                          const heading = lines[0];
+                          const rest = lines.slice(1);
+                          return (
+                            <div key={bIdx} className="rounded-lg bg-white/90 border border-stone-200/80 p-3 space-y-1">
+                              <div className="font-semibold text-slate-900">{heading}</div>
+                              {rest.map((line, lIdx) => (
+                                <p key={lIdx} className="text-slate-700">
+                                  {line}
+                                </p>
+                              ))}
+                            </div>
+                          );
+                        })}
+                    </div>
                   </div>
                   {proposal && (
                     <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">

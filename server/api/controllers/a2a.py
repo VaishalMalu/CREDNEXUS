@@ -52,7 +52,7 @@ def _build_agent_card(base_url: str) -> AgentCard:
             AgentSkill(
                 id="cashflow-dscr-analysis",
                 name="Cash-Flow & Nayak MPBF Analysis",
-                description="Computes DSCR, FOIR, GST-vs-Bank reconciliation, and RBI Nayak Committee 20% turnover MPBF limit.",
+                description="Computes DSCR, FOIR, GST-vs-Bank reconciliation, and CredNexus 20% turnover working capital cap.",
                 tags=["cashflow", "dscr", "mpbf", "gst"],
             ),
             AgentSkill(

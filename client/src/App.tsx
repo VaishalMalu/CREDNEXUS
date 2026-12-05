@@ -21,9 +21,47 @@ export function App() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
-  const [section, setSection] = useState<'queue' | 'borrower' | 'admin'>('queue');
+  const parseRouteFromHash = (): { section: 'queue' | 'borrower' | 'admin'; caseId: string | null } => {
+    const h = window.location.hash.replace(/^#\/?/, '');
+    if (h.startsWith('cases/')) {
+      const cid = decodeURIComponent(h.slice(6).split('/')[0] || '');
+      if (cid) return { section: 'queue', caseId: cid };
+    }
+    if (h === 'borrower') return { section: 'borrower', caseId: null };
+    if (h === 'admin') return { section: 'admin', caseId: null };
+    return { section: 'queue', caseId: null };
+  };
+
+  const initialRoute = parseRouteFromHash();
+  const [selectedCaseId, setSelectedCaseId] = useState<string | null>(initialRoute.caseId);
+  const [section, setSection] = useState<'queue' | 'borrower' | 'admin'>(initialRoute.section);
   const [showWalkthrough, setShowWalkthrough] = useState(false);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const next = parseRouteFromHash();
+      setSection(next.section);
+      setSelectedCaseId(next.caseId);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (initializing) return;
+    if (!user) {
+      if (window.location.hash !== '#/login') {
+        window.location.hash = '#/login';
+      }
+      return;
+    }
+    const targetHash = selectedCaseId
+      ? `#/cases/${encodeURIComponent(selectedCaseId)}`
+      : `#/${section}`;
+    if (window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
+  }, [initializing, user, section, selectedCaseId]);
 
   const t = TRANSLATIONS[language];
 
@@ -55,8 +93,15 @@ export function App() {
   }, [search, statusFilter]);
 
   useEffect(() => {
-    if (user) loadCases(page);
-  }, [user, page, search, statusFilter]);
+    if (!user) return;
+    loadCases(page);
+    if (section === 'queue' && !selectedCaseId) {
+      const timer = setInterval(() => {
+        loadCases(page);
+      }, 15000);
+      return () => clearInterval(timer);
+    }
+  }, [user, page, search, statusFilter, section, selectedCaseId]);
 
   const handleLogout = () => {
     logout();

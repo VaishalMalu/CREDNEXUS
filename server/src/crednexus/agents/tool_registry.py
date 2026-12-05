@@ -81,7 +81,7 @@ class DeterministicToolRegistry:
         self._tools: dict[str, RegisteredTool] = {
             "compute_financial_metrics": RegisteredTool(
                 name="compute_financial_metrics",
-                description="Compute DSCR, FOIR, Nayak MPBF (20% turnover), and GST-vs-Bank variance deterministically.",
+                description="Compute DSCR, FOIR, Working Capital Cap (20% turnover), and GST-vs-Bank variance deterministically.",
                 input_schema=FinancialMetricsToolInput,
                 handler=compute_case_financial_metrics,
             ),

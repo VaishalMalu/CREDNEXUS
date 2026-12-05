@@ -129,16 +129,33 @@ export const UnderwritingQueueView: React.FC<Props> = ({
       {/* Clean Light Overview Top Bar */}
       <div className="bg-white border border-slate-200/90 rounded-2xl px-4 sm:px-6 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 min-w-0">
-          <span className="h-8 w-8 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-600 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              onSearchChange('');
+              onStatusFilterChange('');
+              onPageChange?.(1);
+            }}
+            title="Reset filters & refresh queue"
+            className="h-8 w-8 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-600 hover:bg-slate-200/70 shrink-0 cursor-pointer"
+          >
             <IconMenu2 className="h-4 w-4" stroke={2} />
-          </span>
+          </button>
           <h1 className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight">
             Overview
           </h1>
-          <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200/80 px-3 py-1 text-xs font-medium text-amber-950 truncate max-w-[220px]">
+          <button
+            type="button"
+            onClick={() => {
+              onStatusFilterChange(statusFilter === 'READY_FOR_REVIEW' ? '' : 'READY_FOR_REVIEW');
+              onPageChange?.(1);
+            }}
+            title="Toggle Ready for Review queue"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200/80 px-3 py-1 text-xs font-medium text-amber-950 hover:bg-amber-100/70 truncate max-w-[220px] cursor-pointer"
+          >
             <span className="truncate">{userName}</span>
             <IconChevronDown className="h-3.5 w-3.5 text-amber-700 shrink-0" stroke={2} />
-          </span>
+          </button>
         </div>
 
         <button
@@ -158,10 +175,21 @@ export const UnderwritingQueueView: React.FC<Props> = ({
           <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-slate-900">Performance</h2>
-              <div className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 px-3 py-1 text-[11px] font-medium text-emerald-800">
-                <span>Dataset ({totalCases.toLocaleString('en-IN')})</span>
-                <IconChevronDown className="h-3.5 w-3.5 text-emerald-700" stroke={2} />
-              </div>
+              <select
+                aria-label="Filter dataset by status"
+                value={statusFilter}
+                onChange={(e) => {
+                  onStatusFilterChange(e.target.value);
+                  onPageChange?.(1);
+                }}
+                className="rounded-xl bg-emerald-50 border border-emerald-200/80 px-3 py-1 text-[11px] font-medium text-emerald-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              >
+                <option value="">Dataset ({totalCases.toLocaleString('en-IN')})</option>
+                <option value="READY_FOR_REVIEW">Ready for Review</option>
+                <option value="EVIDENCE_REQUESTED">Evidence Requested</option>
+                <option value="APPROVED">Approved</option>
+                <option value="REJECTED">Rejected</option>
+              </select>
             </div>
 
             {/* 4 KPI Metric Cards */}
