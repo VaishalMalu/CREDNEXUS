@@ -39,17 +39,35 @@ Indian MSME loan underwriting is fragmented across bank statements, GST returns 
 - **Core Features:** Borrower Portal (KYB intake, AA/DigiLocker sandboxes, Voice EN/TA/HI, Video KYC), Credit Officer Desk (queue, fraud graph, 33 rules, evidence graph, EMI simulator, CAM PDF), Admin Console (policy config, telemetry, audit chain).
 - **Tech Stack:** React 18 + TypeScript + Tailwind CSS (Frontend) · Python + Litestar + SQLAlchemy Async (Backend) · Agno 3.2 + A2A + UTCP (Agents) · Supabase PostgreSQL (`41` tables) · Ollama (`gpt-oss:120b`) / OpenAI-compatible + Sarvam AI (Voice).
 
-#### Visual Workflow (Plain-English Architecture)
+#### Visual Workflow (Borrower, Credit Officer & Admin)
 ```mermaid
 flowchart LR
-    B["1. Borrower Uploads Docs<br/>(Bank, GST, ITR, Udyam, KYC)"] --> D["2. Document Agent<br/>(Extracts + Page Citations)"]
-    D --> C["3. Cash-Flow & Fraud<br/>(Python Math + Txn Graph)"]
-    C --> P["4. Risk & 33 Policy Rules<br/>(Bureau + RBI MSE Caps)"]
-    P --> S["5. Loan Structuring<br/>(Safe Offers + KFS)"]
-    S --> M["6. CAM PDF Generated<br/>(Evidence-Linked Memo)"]
-    M --> H{"7. Human Credit Officer<br/>Approves?"}
-    H -- "Yes" --> L["8. Mock Core Ledger<br/>(Idempotent Posting + Audit)"]
-    H -- "Needs More Docs" --> B
+    subgraph Borrower["1. Borrower Portal"]
+        B1["KYB Intake (PAN, Udyam, GSTIN)"] --> B2["Upload Bank/GST/ITR + AA/DigiLocker"]
+        B2 --> B3["Voice (EN/TA/HI) & Video KYC"]
+    end
+
+    subgraph Engine["2. CredNexus AI + Deterministic Core"]
+        E1["Document Agent (Page Citations)"] --> E2["Cash-Flow & Fraud Graph"]
+        E2 --> E3["Risk & 33 Policy Rules + Loan Offers"]
+        E3 --> E4["Evidence-Linked CAM PDF"]
+    end
+
+    subgraph Officer["3. Credit Officer Desk"]
+        O1["Review Queue, Fraud Graph & 33 Rules"] --> O2{"Approve or<br/>Request Docs?"}
+        O2 -- "Approve" --> O3["Post to Mock Core Ledger + Audit"]
+        O2 -- "Request Missing Docs" --> B2
+    end
+
+    subgraph Admin["4. Admin Console"]
+        A1["Configure 33 Lending Policies & Products"]
+        A2["Monitor Agent Telemetry & Audit Hash Chain"]
+    end
+
+    B3 --> E1
+    E4 --> O1
+    A1 -. "Rules & Caps" .-> E3
+    O3 -. "SHA-256 Events" .-> A2
 ```
 
 #### Tech Stack Overview
