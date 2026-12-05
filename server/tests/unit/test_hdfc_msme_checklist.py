@@ -145,3 +145,42 @@ def test_inflow_purity_shadow_debt_counter_offers_and_borrower_queries():
     fraud = investigate_transactions(case_id="CASE_CF_01", transactions=txns, metrics=metrics)
     assert fraud["top2_counterparty_concentration_pct"] > 0.50
     assert len(fraud["borrower_queries"]) >= 2
+
+
+def test_source_lineage_pointer_and_6_group_document_schemas():
+    from crednexus.modules.document_intelligence.domain.schemas import (
+        EntityKybFields,
+        ExtractedCaseDocumentPackage,
+        LoanCollateralFields,
+        SourceLineagePointer,
+    )
+
+    ptr = SourceLineagePointer(source_doc_id="DOC_GST_01", page_number=1, confidence_score=0.94)
+    pkg = ExtractedCaseDocumentPackage(
+        case_id="CASE_SCHEMA_01",
+        entity_kyb=EntityKybFields(legal_name="Sri Lakshmi Auto", gstin="33AABCS1429B1Z5"),
+        loan_collateral=LoanCollateralFields(requested_loan_amount=2_000_000.0),
+        field_lineage={"entity_kyb.gstin": ptr},
+    )
+    assert pkg.field_lineage["entity_kyb.gstin"].source_doc_id == "DOC_GST_01"
+    assert pkg.field_lineage["entity_kyb.gstin"].confidence_score == 0.94
+
+
+def test_pillar3_classical_narration_classifier_and_thin_file_pd_scorer():
+    from crednexus.modules.credit_risk.application.services.classical_scorers import (
+        classify_bank_narration,
+        score_thin_file_pd,
+    )
+
+    assert classify_bank_narration(narration="NEFT-TVS MOTORS", credit=500_000)["label"] == "OPERATING_REVENUE"
+    assert classify_bank_narration(narration="Promoter self transfer", credit=100_000)["label"] == "NON_OPERATING"
+    assert classify_bank_narration(narration="RAZORPAY NACH", debit=25_000)["label"] == "SHADOW_EMI"
+    assert classify_bank_narration(narration="CHQ RET", debit=50_000, is_cheque_return=1)["label"] == "BOUNCE_OR_PENAL"
+
+    pd_res = score_thin_file_pd(
+        metrics={"dscr_bank_verified": 1.85, "bounce_count_12m": 0, "shadow_emi_detected_inr": 0, "inflow_purity_ratio": 0.96},
+        borrower={"vintage_years": 5.0},
+        bureau=None,
+    )
+    assert 0 <= pd_res["thin_file_pd_score"] <= 1000
+    assert len(pd_res["shap_feature_drivers"]) == 6

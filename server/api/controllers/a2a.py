@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import uuid
 from typing import Any
 
-from litestar import Controller, Request, get, post
+from litestar import Controller, Request, Response, get, post
 from pydantic import ValidationError
 
 from crednexus.agents.a2a_protocol import (
@@ -26,6 +27,8 @@ from crednexus.agents.a2a_protocol import (
 )
 from crednexus.agents.orchestrator.master_orchestrator import MasterUnderwritingOrchestrator
 from crednexus.shared.config import get_settings
+from crednexus.shared.exceptions import NotFoundError
+from crednexus.shared.security.prompt_injection_guard import scan_untrusted_text
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +44,7 @@ def _build_agent_card(base_url: str) -> AgentCard:
         ),
         url=rpc_url,
         version="2.0.0",
-        capabilities=AgentCapabilities(streaming=True, pushNotifications=False, stateTransitionHistory=True),
+        capabilities=AgentCapabilities(streaming=False, pushNotifications=False, stateTransitionHistory=True),
         skills=[
             AgentSkill(
                 id="msme-underwriting-pipeline",
@@ -77,7 +80,7 @@ def _extract_case_context(params: dict[str, Any]) -> tuple[str, str, dict[str, A
         if part.get("type") == "data" and isinstance(part.get("data"), dict):
             data_payload.update(part["data"])
         elif part.get("type") == "text" and isinstance(part.get("text"), str):
-            text = part["text"].strip()
+            text = scan_untrusted_text(part["text"].strip(), raise_on_detect=False).sanitized_text
             text_fragments.append(text)
             if text.startswith("{") and not data_payload:
                 try:
@@ -121,11 +124,18 @@ def _extract_case_context(params: dict[str, Any]) -> tuple[str, str, dict[str, A
 class A2AController(Controller):
     path = "/"
 
-    @get("/.well-known/agent.json")
+    @get(["/.well-known/agent.json", "/.well-known/agent-card.json"])
     async def get_agent_card(self, request: Request) -> dict[str, Any]:
         """Serve the official A2A Agent Card for runtime discovery."""
         settings = get_settings()
-        req_base = f"{request.url.scheme}://{request.url.netloc}" if request.url.netloc else settings.a2a_base_url
+        fwd_proto = request.headers.get("x-forwarded-proto")
+        fwd_host = request.headers.get("x-forwarded-host")
+        if fwd_host:
+            req_base = f"{fwd_proto or request.url.scheme}://{fwd_host}"
+        elif request.url.netloc:
+            req_base = f"{request.url.scheme}://{request.url.netloc}"
+        else:
+            req_base = settings.a2a_base_url
         return _build_agent_card(req_base).model_dump()
 
     @get("/a2a/tasks/{task_id:str}")
@@ -133,19 +143,22 @@ class A2AController(Controller):
         """Retrieve an A2A task, its state transition history, and artifacts."""
         task = GLOBAL_A2A_TASK_STORE.get(task_id)
         if not task:
-            return {"error": f"Task '{task_id}' not found."}
+            raise NotFoundError(f"Task '{task_id}' not found.")
         return task.model_dump()
 
     @post("/a2a")
-    async def handle_jsonrpc(self, data: dict[str, Any]) -> dict[str, Any]:
+    async def handle_jsonrpc(self, data: dict[str, Any]) -> dict[str, Any] | Response:
         """Handle A2A JSON-RPC 2.0 requests (tasks/send, tasks/get, tasks/cancel)."""
         try:
             rpc = JsonRpcRequest.model_validate(data)
         except ValidationError as exc:
-            return JsonRpcResponse(
-                id=data.get("id") if isinstance(data, dict) else None,
-                error=JsonRpcError(code=-32600, message=f"Invalid JSON-RPC request: {exc}"),
-            ).model_dump()
+            return Response(
+                content=JsonRpcResponse(
+                    id=data.get("id") if isinstance(data, dict) else None,
+                    error=JsonRpcError(code=-32600, message=f"Invalid JSON-RPC request: {exc}"),
+                ).model_dump(),
+                status_code=400,
+            )
 
         if rpc.method in ("tasks/send", "message/send"):
             task_id = str(rpc.params.get("id") or f"TASK_{uuid.uuid4().hex[:10].upper()}")
@@ -167,13 +180,17 @@ class A2AController(Controller):
             )
 
             try:
+                settings = get_settings()
                 case_id, borrower_id, ctx = _extract_case_context(rpc.params)
                 orch = MasterUnderwritingOrchestrator()
-                bb = await orch.run_case(
-                    case_id=case_id,
-                    borrower_id=borrower_id,
-                    context=ctx,
-                    trigger="a2a_jsonrpc",
+                bb = await asyncio.wait_for(
+                    orch.run_case(
+                        case_id=case_id,
+                        borrower_id=borrower_id,
+                        context=ctx,
+                        trigger="a2a_jsonrpc",
+                    ),
+                    timeout=float(settings.a2a_timeout_seconds),
                 )
                 artifact = Artifact(
                     name="underwriting-appraisal-artifact",

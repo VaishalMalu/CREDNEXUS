@@ -8,6 +8,7 @@ from typing import Any
 
 from crednexus.agents.agno_runtime import build_agno_specialist
 from crednexus.agents.base import BaseUnderwritingAgent, _hash_payload
+from crednexus.modules.credit_risk.application.services.classical_scorers import score_thin_file_pd
 from crednexus.modules.credit_risk.application.services.risk_engine import assess_credit_risk
 from crednexus.shared.contracts.agent_contract import (
     AgentExecutionRequest,
@@ -43,6 +44,12 @@ class CreditRiskAgent(BaseUnderwritingAgent):
             fraud_summary={"roundtrip_share_detected": blackboard.financial_metrics.get("roundtrip_share_detected", 0.0)},
             sector_benchmark=context.get("sector_benchmark"),
         )
+        pd_model = score_thin_file_pd(
+            metrics=blackboard.financial_metrics,
+            borrower=context["borrower"],
+            bureau=context.get("bureau"),
+        )
+        risk.update(pd_model)
         blackboard.risk_assessment = risk
         self.emit_a2a_message(
             blackboard,

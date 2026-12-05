@@ -14,6 +14,7 @@ try:
 except Exception:
     pymupdf = None
 
+from crednexus.modules.document_intelligence.domain.schemas import SourceLineagePointer
 from crednexus.shared.security.pii_masker import mask_pii
 from crednexus.shared.security.prompt_injection_guard import scan_untrusted_text
 
@@ -103,6 +104,39 @@ def extract_document_content(
     periods = re.findall(r"(?:FY\s*\d{4}-\d{2,4}|\d{4}-\d{2})", full_text, re.I)
     unreadable_pages = [i + 1 for i, txt in enumerate(pages_text) if len(txt.strip()) < 20]
 
+    # Structured Indian MSME field extraction
+    gstins = sorted(set(re.findall(r"\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b", full_text)))
+    udyam_nums = sorted(set(re.findall(r"\bUDYAM-[A-Z]{2}-\d{2}-\d{7}\b", full_text, re.I)))
+    raw_pans = re.findall(r"\b[A-Z]{5}\d{4}[A-Z]\b", full_text)
+    masked_pans = sorted({f"{p[:2]}****{p[-2:]}" for p in raw_pans})
+    ifsc_codes = sorted(set(re.findall(r"\b[A-Z]{4}0[A-Z0-9]{6}\b", full_text)))
+    ay_matches = sorted(set(re.findall(r"(?:AY|Assessment Year)[:\s]*(\d{4}-\d{2,4})", full_text, re.I)))
+
+    def _extract_labeled_inr(label_pattern: str) -> float | None:
+        m = re.search(rf"{label_pattern}[^\n]{{0,40}}(?:INR|Rs\.?|₹)\s*([\d,]+(?:\.\d{{1,2}})?)", full_text, re.I)
+        if not m:
+            return None
+        try:
+            return float(m.group(1).replace(",", ""))
+        except ValueError:
+            return None
+
+    structured_fields: dict[str, Any] = {
+        "gstins": gstins,
+        "udyam_numbers": [u.upper() for u in udyam_nums],
+        "pans_masked": masked_pans,
+        "ifsc_codes": ifsc_codes,
+        "assessment_years": ay_matches,
+        "turnover_or_receipts_inr": _extract_labeled_inr(r"(?:Gross Turnover|Gross Receipts|Outward Taxable Supplies)"),
+        "ebitda_inr": _extract_labeled_inr(r"EBITDA"),
+        "net_worth_inr": _extract_labeled_inr(r"(?:Tangible Net Worth|Net Worth)"),
+        "closing_balance_inr": _extract_labeled_inr(r"Closing Balance"),
+    }
+    if ext == ".csv":
+        csv_lines = [ln for ln in full_text.splitlines() if ln.strip()]
+        structured_fields["csv_row_count"] = max(0, len(csv_lines) - 1)
+        structured_fields["csv_headers"] = [h.strip() for h in csv_lines[0].split(",")] if csv_lines else []
+
     # Verify extracted text matches declared document type
     expected_kws = DOC_TYPE_KEYWORDS.get(doc_type, ())
     lower_text = full_text.lower()
@@ -126,6 +160,16 @@ def extract_document_content(
         confidence = 0.94 if not unreadable_pages else max(0.55, 0.94 - 0.1 * len(unreadable_pages))
 
     needs_review = (not scan.is_safe) or bool(unreadable_pages) or (not doc_type_match)
+    doc_ref = path.name
+    field_lineage = {
+        k: SourceLineagePointer(
+            source_doc_id=doc_ref,
+            page_number=1,
+            confidence_score=round(confidence, 4),
+        ).model_dump()
+        for k, v in structured_fields.items()
+        if v not in (None, [], "")
+    }
 
     return {
         "doc_type": doc_type,
@@ -139,6 +183,8 @@ def extract_document_content(
         "matched_injection_rules": scan.matched_rules,
         "extracted_amounts_sample": amounts[:10],
         "reporting_periods": list(dict.fromkeys(periods))[:6],
+        "structured_fields": structured_fields,
+        "field_lineage": field_lineage,
         "safe_preview": safe_preview,
         "needs_manual_review": needs_review,
         "review_reason": review_reason,
