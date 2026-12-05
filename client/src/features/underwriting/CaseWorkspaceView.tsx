@@ -915,16 +915,16 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
       {tab === 'docs' && (
         <>
           <SurfaceCard
-            eyebrow="Mandatory Checklist"
-            title="Required Documents (Uploaded vs. Not Uploaded)"
+            eyebrow="Document Verification Checklist"
+            title="Required Borrower Documents"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               {[
-                { code: 'BANK_STATEMENT', label: 'Bank Statement (6-12m)', aliases: ['BANK_STATEMENT', 'BANK'] },
-                { code: 'GST_RETURN', label: 'GST Returns (GSTR-1/3B)', aliases: ['GST_RETURN', 'GST', 'GSTR'] },
-                { code: 'ITR', label: 'ITR & Financials', aliases: ['ITR', 'FINANCIAL_STATEMENT'] },
-                { code: 'PAN_CARD', label: 'PAN / KYC', aliases: ['PAN_CARD', 'PAN', 'KYC'] },
-                { code: 'UDYAM_CERT', label: 'Udyam Certificate', aliases: ['UDYAM_CERT', 'UDYAM'] },
+                { code: 'BANK_STATEMENT', label: 'Bank Statement (6–12 Months)', aliases: ['BANK_STATEMENT', 'BANK'] },
+                { code: 'GST_RETURN', label: 'GST Filings (GSTR-1 / 3B)', aliases: ['GST_RETURN', 'GST', 'GSTR'] },
+                { code: 'ITR', label: 'Income Tax & Financials', aliases: ['ITR', 'FINANCIAL_STATEMENT'] },
+                { code: 'PAN_CARD', label: 'PAN & Identity Proof', aliases: ['PAN_CARD', 'PAN', 'KYC'] },
+                { code: 'UDYAM_CERT', label: 'Udyam Registration', aliases: ['UDYAM_CERT', 'UDYAM'] },
               ].map((req) => {
                 const uploaded = data.documents.some((d: any) => {
                   const dt = String(d.doc_type || d.document_type || d.file_name || '').toUpperCase();
@@ -941,7 +941,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold">{req.label}</span>
-                      <StatusPill label={uploaded ? 'UPLOADED' : 'MISSING'} />
+                      <StatusPill label={uploaded ? 'Received' : 'Pending'} />
                     </div>
                     {!uploaded && (
                       <button
@@ -952,8 +952,8 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                           try {
                             await api.requestEvidenceGap(caseId, {
                               gap_type: `MISSING_${req.code}`,
-                              description: `${req.label} has not been uploaded yet.`,
-                              required_evidence: `Please upload ${req.label} in the Borrower Portal.`,
+                              description: `${req.label} is still pending.`,
+                              required_evidence: `Please upload ${req.label} in your Borrower Portal.`,
                               severity: 'HIGH',
                             });
                             await loadWorkspace();
@@ -963,7 +963,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                         }}
                         className="w-full rounded-lg bg-rose-700 text-white py-1.5 px-2 text-[11px] font-medium hover:bg-rose-800 disabled:opacity-50 cursor-pointer"
                       >
-                        Request &amp; Notify Borrower
+                        Ask Borrower to Upload
                       </button>
                     )}
                   </div>
