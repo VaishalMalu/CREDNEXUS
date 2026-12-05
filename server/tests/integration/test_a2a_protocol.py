@@ -88,3 +88,17 @@ async def test_a2a_agent_card_and_jsonrpc_task_lifecycle(tmp_path: Path):
         get_res = await client.get("/a2a/tasks/TASK_TEST_01")
         assert get_res.status_code == 200
         assert get_res.json()["id"] == "TASK_TEST_01"
+
+        # 4. Verify UTCP Discovery Manual & Role-Scoped UtcpClient
+        utcp_res = await client.get("/utcp")
+        assert utcp_res.status_code == 200
+        manual = utcp_res.json()
+        assert manual["utcp_version"] == "1.0.0"
+        assert len(manual["tools"]) == 6
+
+        from crednexus.agents.utcp_client import UtcpClient
+
+        utcp = UtcpClient(env_vars={"SERVICE_TOKEN": "tok_123"})
+        fraud_tools = utcp.filter_tools_for_agent(manual, "fraud_agent")
+        assert [t["name"] for t in fraud_tools] == ["investigate_fraud_graph"]
+        assert utcp.resolve_headers({"Authorization": "Bearer ${SERVICE_TOKEN}"})["Authorization"] == "Bearer tok_123"

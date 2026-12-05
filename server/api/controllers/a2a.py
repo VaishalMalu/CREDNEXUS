@@ -26,6 +26,7 @@ from crednexus.agents.a2a_protocol import (
     TextPart,
 )
 from crednexus.agents.orchestrator.master_orchestrator import MasterUnderwritingOrchestrator
+from crednexus.agents.utcp_client import build_utcp_manual
 from crednexus.shared.config import get_settings
 from crednexus.shared.exceptions import NotFoundError
 from crednexus.shared.security.prompt_injection_guard import scan_untrusted_text
@@ -137,6 +138,20 @@ class A2AController(Controller):
         else:
             req_base = settings.a2a_base_url
         return _build_agent_card(req_base).model_dump()
+
+    @get("/utcp")
+    async def get_utcp_manual(self, request: Request) -> dict[str, Any]:
+        """Serve the UTCP v1.0 discovery manual for 1-hop tool calling."""
+        settings = get_settings()
+        fwd_proto = request.headers.get("x-forwarded-proto")
+        fwd_host = request.headers.get("x-forwarded-host")
+        if fwd_host:
+            req_base = f"{fwd_proto or request.url.scheme}://{fwd_host}"
+        elif request.url.netloc:
+            req_base = f"{request.url.scheme}://{request.url.netloc}"
+        else:
+            req_base = settings.a2a_base_url
+        return build_utcp_manual(req_base)
 
     @get("/a2a/tasks/{task_id:str}")
     async def get_task(self, task_id: str) -> dict[str, Any]:
