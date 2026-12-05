@@ -20,6 +20,7 @@ from .controllers import (
     DocumentsController,
     UnderwritingController,
     VideoController,
+    VideoPDController,
     VoiceController,
 )
 from .middlewares import provide_db_session
@@ -55,6 +56,7 @@ def create_app() -> Litestar:
             UnderwritingController,
             VoiceController,
             VideoController,
+            VideoPDController,
             AdminController,
             AccountAggregatorController,
         ],
