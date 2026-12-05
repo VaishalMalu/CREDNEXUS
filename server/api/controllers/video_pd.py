@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Literal
 from uuid import uuid4
 
-from litestar import Controller, post
+from litestar import Controller, get, post
 from pydantic import BaseModel, Field
 
 from crednexus.modules.video_pd.engine import (
@@ -130,3 +130,46 @@ class VideoPDController(Controller):
     @post("/utcp/pd/evaluate-collateral-vision", tags=["utcp", "video_pd"])
     async def utcp_evaluate_vision(self, data: VisionEvalRequest) -> dict[str, Any]:
         return evaluate_collateral_vision(data.snapshots)
+
+    @get("/pd/demo-scenarios")
+    async def list_demo_scenarios(self) -> dict[str, Any]:
+        return {
+            "scenarios": [
+                {
+                    "id": "DEMO-1-FAST-TRACK",
+                    "title": "Clean Fast-Track MSME",
+                    "loan_amount_inr": 1800000,
+                    "preferred_language": "ta-IN",
+                    "pd_type": "MSME_BUSINESS_PD",
+                    "expected_outcome": "VERIFIED_PASS",
+                    "summary": "96% GST-to-bank match, clean Tamil/English Video PD shop walkthrough, fast approval under RBI INR 20L collateral-free rule.",
+                },
+                {
+                    "id": "DEMO-2-SHADOW-DEBT",
+                    "title": "Thin-File MSME with Hidden Shadow Debt",
+                    "loan_amount_inr": 2500000,
+                    "preferred_language": "en-IN",
+                    "pd_type": "MSME_BUSINESS_PD",
+                    "expected_outcome": "COUNTER_OFFER_16_5L",
+                    "summary": "Unrecorded weekly fintech EMI discovered; initial INR 25L request restructured into compliant INR 16.5L Debt-Consolidation Counter-Offer.",
+                },
+                {
+                    "id": "DEMO-3-CIRCULAR-FRAUD",
+                    "title": "Circular Trading Fraud & Prompt-Injection Attempt",
+                    "loan_amount_inr": 3000000,
+                    "preferred_language": "hi-IN",
+                    "pd_type": "MSME_BUSINESS_PD",
+                    "expected_outcome": "REJECTED_FRAUD_BLOCKED",
+                    "summary": "Prompt-injection override blocked; 3-hop circular loop inflating sales by 38% detected; disbursal hard-blocked.",
+                },
+                {
+                    "id": "DEMO-4-LAND-CONTRADICTION",
+                    "title": "Land/Property-Backed Loan with Video PD Contradiction",
+                    "loan_amount_inr": 3500000,
+                    "preferred_language": "ta-IN",
+                    "pd_type": "LAND_PROPERTY_COLLATERAL_PD",
+                    "expected_outcome": "ESCALATE_PHYSICAL_FIELD_VISIT",
+                    "summary": "Video PD GPS shows borrower 14 km away and camera reveals undeclared commercial tenant; triggers Physical Field Verification ticket.",
+                },
+            ]
+        }
