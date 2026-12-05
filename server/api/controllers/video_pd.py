@@ -65,6 +65,27 @@ class VisionEvalRequest(BaseModel):
     snapshots: list[VisionCheckpointFrame]
 
 
+class ScheduleLiveCallRequest(BaseModel):
+    case_id: str
+    officer_name: str
+    mode: Literal["INSTANT", "SCHEDULED"] = "SCHEDULED"
+    scheduled_slot: str | None = None
+    duration_minutes: int = 15
+    agenda_items: list[str] = Field(default_factory=list)
+    custom_questions: str = ""
+
+
+class RespondLiveCallRequest(BaseModel):
+    action: Literal["ACCEPT", "PROPOSE_ALTERNATE"]
+    alternate_slot: str | None = None
+
+
+class CompleteLiveCallRequest(BaseModel):
+    verified_agenda_items: list[str] = Field(default_factory=list)
+    officer_notes: str = ""
+    verification_satisfied: bool = True
+
+
 class VideoPDController(Controller):
     path = "/api/v1"
 
@@ -172,4 +193,40 @@ class VideoPDController(Controller):
                     "summary": "Video PD GPS shows borrower 14 km away and camera reveals undeclared commercial tenant; triggers Physical Field Verification ticket.",
                 },
             ]
+        }
+
+    @post("/pd/live-calls/schedule")
+    async def schedule_live_call(self, data: ScheduleLiveCallRequest) -> dict[str, Any]:
+        call_id = f"LIVE-{uuid4().hex[:10].upper()}"
+        room_token = uuid4().hex[:16]
+        return {
+            "call_id": call_id,
+            "case_id": data.case_id,
+            "officer_name": data.officer_name,
+            "mode": data.mode,
+            "scheduled_slot": data.scheduled_slot or "IMMEDIATE",
+            "duration_minutes": data.duration_minutes,
+            "agenda_items": data.agenda_items,
+            "custom_questions": data.custom_questions,
+            "status": "INVITED" if data.mode == "SCHEDULED" else "LIVE_READY",
+            "webrtc_join_url": f"/pd-live/{call_id}?token={room_token}",
+            "borrower_notification": f"Officer {data.officer_name} requested a {data.duration_minutes}-min Live Video Verification ({data.scheduled_slot or 'Instant'}).",
+        }
+
+    @post("/pd/live-calls/{call_id:str}/respond")
+    async def respond_live_call(self, call_id: str, data: RespondLiveCallRequest) -> dict[str, Any]:
+        return {
+            "call_id": call_id,
+            "status": "CONFIRMED" if data.action == "ACCEPT" else "RESCHEDULE_PROPOSED",
+            "confirmed_slot": data.alternate_slot if data.action == "PROPOSE_ALTERNATE" else "ACCEPTED_ORIGINAL",
+        }
+
+    @post("/pd/live-calls/{call_id:str}/complete")
+    async def complete_live_call(self, call_id: str, data: CompleteLiveCallRequest) -> dict[str, Any]:
+        return {
+            "call_id": call_id,
+            "status": "RESOLVED_BY_OFFICER_PD" if data.verification_satisfied else "FOLLOW_UP_REQUIRED",
+            "verified_agenda_items": data.verified_agenda_items,
+            "officer_notes": data.officer_notes,
+            "cam_section": "Live Officer Video Verification",
         }
