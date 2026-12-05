@@ -39,6 +39,9 @@ from crednexus.infrastructure.database.models import (
 from crednexus.infrastructure.vector_store.case_memory import find_similar_historical_cases
 from crednexus.modules.approval_audit.application.services.audit_service import append_audit_event
 from crednexus.modules.cam_generation.application.services.cam_builder import render_cam_pdf
+from crednexus.modules.document_intelligence.application.services.constitution_checklist import (
+    evaluate_hdfc_msme_checklist,
+)
 from crednexus.modules.evidence_graph.application.services.graph_builder import build_evidence_graph
 from crednexus.modules.financial_engine.application.services.calculator import (
     compute_case_financial_metrics,
@@ -218,6 +221,16 @@ class UnderwritingController(Controller):
             approval=_orm_to_dict(approvals[0]) if approvals else None,
         )
 
+        constitution_checklist = evaluate_hdfc_msme_checklist(
+            borrower=ctx["borrower"],
+            documents=ctx["documents"],
+            kyc=ctx["kyc"],
+            udyam=ctx["udyam"],
+            itr_records=ctx["itr_records"],
+            financial_statements=ctx["financial_statements"],
+            transactions=ctx["transactions"],
+        )
+
         return {
             "application": _orm_to_dict(app),
             "borrower": ctx["borrower"],
@@ -225,6 +238,7 @@ class UnderwritingController(Controller):
             "bureau": ctx["bureau"],
             "udyam": ctx["udyam"],
             "documents": ctx["documents"],
+            "constitution_checklist": constitution_checklist,
             "evidence_gaps": ctx["evidence_gaps"],
             "financial_metrics": metrics,
             "sector_benchmark": ctx["sector_benchmark"],

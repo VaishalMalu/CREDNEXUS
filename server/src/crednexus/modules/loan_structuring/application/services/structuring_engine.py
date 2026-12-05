@@ -72,12 +72,34 @@ def propose_loan_structure(
     recommended_amount = max(100_000.0, round(recommended_amount, 2))
     emi = calculate_emi(recommended_amount, illustrative_rate, requested_tenure)
 
-    collateral_required = recommended_amount > 1_000_000.0
+    collateral_required = recommended_amount > 2_000_000.0
     collateral_notes = (
-        "Collateral coverage >= 1.0x or CGTMSE guarantee required for loans above INR 10,00,000 (illustrative)."
+        "Collateral coverage >= 1.0x or CGTMSE guarantee required for MSE loans above INR 20,00,000 (RBI collateral-free MSE cap)."
         if collateral_required
-        else "Eligible for collateral-free MSE window up to INR 10,00,000 subject to product terms."
+        else "Eligible for RBI mandatory collateral-free MSE window up to INR 20,00,000 (effective April 1, 2026)."
     )
+    rbi_14_day_sla_applicable = recommended_amount <= 2_500_000.0
+
+    total_repayable_inr = round(emi * requested_tenure, 2)
+    total_interest_inr = round(max(0.0, total_repayable_inr - recommended_amount), 2)
+    key_fact_statement = {
+        "principal_inr": recommended_amount,
+        "illustrative_annual_rate_pct": illustrative_rate,
+        "tenure_months": requested_tenure,
+        "monthly_emi_inr": emi,
+        "total_interest_inr": total_interest_inr,
+        "total_repayable_inr": total_repayable_inr,
+        "collateral_free_mse_cap_inr": 2_000_000.0,
+        "rbi_14_working_day_sla": rbi_14_day_sla_applicable,
+        "cooling_off_period_days": 3,
+    }
+
+    if hard_stops:
+        routing_mode = "POLICY_EXCEPTION_COMMITTEE"
+    elif not soft_fails and grade in ("A", "B") and recommended_amount <= 2_000_000.0:
+        routing_mode = "STP_ELIGIBLE"
+    else:
+        routing_mode = "ASSISTED_OFFICER_REVIEW"
 
     mitigations = [
         f"Address {len(soft_fails)} soft policy flag(s) prior to final sanction." if soft_fails else "All soft policy thresholds satisfied.",
@@ -85,6 +107,29 @@ def propose_loan_structure(
     ]
     if hard_stops:
         mitigations.insert(0, f"BLOCKED BY {len(hard_stops)} HARD STOP(S): Cannot recommend sanction without resolution/exception.")
+
+    is_high_turnover_wc = annual_turnover > 75_000_000.0
+    working_capital_tier = (
+        "MSME Mid-Corporate / Large WC (> INR 7.5 Cr)"
+        if is_high_turnover_wc
+        else "MSME Standard WC / Term (<= INR 7.5 Cr)"
+    )
+    eligible_facilities = (
+        [
+            "Cash Credit / Overdraft (CC/OD)",
+            "Letter of Credit (LC)",
+            "Bank Guarantee (BG)",
+            "Packing Credit & Post-Shipment Limits",
+            "Bill Discounting",
+            "Structured Cash Flow Finance",
+        ]
+        if is_high_turnover_wc
+        else [
+            "Working Capital Term Loan",
+            "Cash Credit / Overdraft (CC/OD)",
+            "CGTMSE / Mudra Eligible Term Facility",
+        ]
+    )
 
     return {
         "proposal_id": f"PRP_{uuid.uuid4().hex[:10].upper()}",
@@ -102,5 +147,10 @@ def propose_loan_structure(
             "rate_basis": f"Illustrative base rate for Risk Grade {grade} (not a final bank-approved rate)",
             "sizing_cap_rule": "POL027: max 25% of annual turnover",
             "annual_turnover_used_inr": annual_turnover,
+            "working_capital_tier": working_capital_tier,
+            "eligible_facilities": eligible_facilities,
+            "routing_mode": routing_mode,
+            "rbi_14_day_sla_applicable": rbi_14_day_sla_applicable,
+            "key_fact_statement": key_fact_statement,
         },
     }

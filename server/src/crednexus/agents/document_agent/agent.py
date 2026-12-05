@@ -9,6 +9,9 @@ from typing import Any
 
 from crednexus.agents.agno_runtime import build_agno_specialist
 from crednexus.agents.base import BaseUnderwritingAgent, _hash_payload
+from crednexus.modules.document_intelligence.application.services.constitution_checklist import (
+    evaluate_hdfc_msme_checklist,
+)
 from crednexus.shared.contracts.agent_contract import (
     AgentExecutionRequest,
     AgentExecutionResult,
@@ -63,17 +66,36 @@ class DocumentIntelligenceAgent(BaseUnderwritingAgent):
                 )
             )
 
+        checklist = evaluate_hdfc_msme_checklist(
+            borrower=context.get("borrower") or {},
+            documents=docs,
+            kyc=context.get("kyc"),
+            udyam=context.get("udyam"),
+            itr_records=context.get("itr_records"),
+            financial_statements=context.get("financial_statements"),
+            transactions=context.get("transactions"),
+        )
         blackboard.documents = docs
         blackboard.evidence_gaps = gaps
+        blackboard.extracted_fields["constitution_checklist"] = checklist
         self.emit_a2a_message(
             blackboard,
             request,
             recipient_agent="cashflow_agent",
             message_type="EVIDENCE_GAP" if flagged_docs else "FINDING_REPORT",
-            payload={"total_documents": len(docs), "flagged_or_pending": len(flagged_docs)},
+            payload={
+                "total_documents": len(docs),
+                "flagged_or_pending": len(flagged_docs),
+                "checklist_missing": checklist["missing_count"],
+                "turnover_bracket": checklist["turnover_bracket"],
+            },
         )
         ended_at = datetime.now(UTC)
-        out = {"total_documents": len(docs), "flagged_or_pending": len(flagged_docs)}
+        out = {
+            "total_documents": len(docs),
+            "flagged_or_pending": len(flagged_docs),
+            "constitution_checklist": checklist,
+        }
         return AgentExecutionResult(
             agent_id=self.agent_id,
             agent_name=self.agent_name,
