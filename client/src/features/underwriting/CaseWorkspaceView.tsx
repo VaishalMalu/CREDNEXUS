@@ -719,6 +719,86 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                     </div>
                   </div>
                 </div>
+
+                {/* Cash-Flow Purity, Intra-Month Trough & Shadow Debt Radar */}
+                <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-slate-900">Cash-Flow Purity, Stress &amp; Shadow Debt Radar</span>
+                    <span className="text-[11px] font-medium text-indigo-700">
+                      {proposal?.assumptions?.routing_mode || 'ASSISTED_OFFICER_REVIEW'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div className="rounded-lg bg-white border border-slate-200/80 p-2.5">
+                      <div className="text-[10px] text-slate-500">Inflow Purity</div>
+                      <div className="font-bold text-slate-900 tabular-nums mt-0.5">
+                        {fm.inflow_purity_ratio != null ? `${(fm.inflow_purity_ratio * 100).toFixed(1)}%` : 'N/A'}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-slate-200/80 p-2.5">
+                      <div className="text-[10px] text-slate-500">20% Shock DSCR</div>
+                      <div className="font-bold text-slate-900 tabular-nums mt-0.5">
+                        {fm.stressed_dscr_20pct_shock != null ? `${fm.stressed_dscr_20pct_shock}x` : 'N/A'}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-slate-200/80 p-2.5">
+                      <div className="text-[10px] text-slate-500">Cash Trough</div>
+                      <div className={`font-bold tabular-nums mt-0.5 ${fm.trough_below_emi_flag ? 'text-rose-600' : 'text-emerald-700'}`}>
+                        {formatINR(fm.intra_month_trough_inr)}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-slate-200/80 p-2.5">
+                      <div className="text-[10px] text-slate-500">Shadow EMI / mo</div>
+                      <div className={`font-bold tabular-nums mt-0.5 ${(fm.shadow_emi_detected_inr ?? 0) > 0 ? 'text-amber-700' : 'text-slate-900'}`}>
+                        {formatINR(fm.shadow_emi_detected_inr ?? 0)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Safe Counter-Offers & Auto-Drafted Borrower Queries */}
+                {(proposal?.assumptions?.counter_offers?.length > 0 || data.borrower_queries?.length > 0) && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {proposal?.assumptions?.counter_offers?.length > 0 && (
+                      <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 space-y-2">
+                        <div className="text-xs font-semibold text-emerald-950">Counterfactual Safe Counter-Offers</div>
+                        <div className="space-y-1.5">
+                          {proposal.assumptions.counter_offers.map((offer: any) => (
+                            <div key={offer.option_code} className="rounded-lg bg-white border border-emerald-200/70 p-2 text-[11px]">
+                              <div className="flex items-center justify-between font-semibold text-slate-900">
+                                <span>{offer.title}</span>
+                                <span className="tabular-nums text-emerald-700">{formatINR(offer.amount_inr)}</span>
+                              </div>
+                              <div className="text-slate-600 mt-0.5">{offer.covenant}</div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {data.borrower_queries?.length > 0 && (
+                      <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-3.5 space-y-2">
+                        <div className="text-xs font-semibold text-amber-950">Auto-Drafted Query-to-Borrower ({data.borrower_queries.length})</div>
+                        <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                          {data.borrower_queries.slice(0, 4).map((q: any) => (
+                            <div key={q.query_id} className="rounded-lg bg-white border border-amber-200/70 p-2 text-[11px] flex items-start justify-between gap-2">
+                              <span className="text-slate-700">{q.prompt}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setGapDesc(q.prompt);
+                                  setGapEvidence(q.category);
+                                }}
+                                className="shrink-0 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900 hover:bg-amber-200 cursor-pointer"
+                              >
+                                Use
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </SurfaceCard>
           </div>

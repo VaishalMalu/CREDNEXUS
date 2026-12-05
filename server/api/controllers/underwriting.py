@@ -47,6 +47,7 @@ from crednexus.modules.financial_engine.application.services.calculator import (
     compute_case_financial_metrics,
     simulate_financial_scenario,
 )
+from crednexus.modules.fraud_investigation.application.services.fraud_detector import investigate_transactions
 from crednexus.modules.mock_ledger.application.services.ledger_service import (
     post_sanction_to_mock_ledger,
 )
@@ -230,6 +231,22 @@ class UnderwritingController(Controller):
             financial_statements=ctx["financial_statements"],
             transactions=ctx["transactions"],
         )
+        fraud_preview = investigate_transactions(
+            case_id=case_id,
+            transactions=ctx["transactions"],
+            metrics=metrics,
+        )
+        borrower_queries = list(fraud_preview.get("borrower_queries") or [])
+        for missing_item in constitution_checklist.get("items", []):
+            if missing_item.get("status") == "MISSING":
+                borrower_queries.append(
+                    {
+                        "query_id": f"DOC_{missing_item['doc_code']}",
+                        "category": "MISSING_MANDATORY_DOC",
+                        "related_txn_id": None,
+                        "prompt": f"Please upload {missing_item['label']} ({missing_item['category']}).",
+                    }
+                )
 
         return {
             "application": _orm_to_dict(app),
@@ -239,6 +256,7 @@ class UnderwritingController(Controller):
             "udyam": ctx["udyam"],
             "documents": ctx["documents"],
             "constitution_checklist": constitution_checklist,
+            "borrower_queries": borrower_queries,
             "evidence_gaps": ctx["evidence_gaps"],
             "financial_metrics": metrics,
             "sector_benchmark": ctx["sector_benchmark"],
