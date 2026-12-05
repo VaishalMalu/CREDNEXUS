@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""
 
     # Security & Auth
-    jwt_secret_key: str = "dev-only-secret-key-change-in-production-64chars-minimum-placeholder"
+    jwt_secret_key: str = "dev-only-ephemeral-secret-key-change-in-production-64chars-minimum"
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 60
     rate_limit_requests_per_minute: int = 120
@@ -67,10 +67,16 @@ class Settings(BaseSettings):
     sarvam_tts_model: str = "bulbul:v1"
     pipecat_enabled: bool = False
 
+    # Agent2Agent (A2A) Protocol Configuration
+    a2a_base_url: str = "http://127.0.0.1:8000"
+    a2a_agent_card_path: str = "/.well-known/agent.json"
+    a2a_rpc_path: str = "/a2a"
+    a2a_timeout_seconds: int = 30
+
     @model_validator(mode="after")
     def _validate_production_secrets(self) -> Settings:
         if self.app_env == "production":
-            if "placeholder" in self.jwt_secret_key or len(self.jwt_secret_key) < 32:
+            if self.jwt_secret_key.startswith("dev-only-") or len(self.jwt_secret_key) < 32:
                 raise ValueError("JWT_SECRET_KEY must be a strong >=32 char secret in production.")
             if self.database_url.startswith("sqlite"):
                 raise ValueError("SQLite is not permitted in production; configure PostgreSQL DATABASE_URL.")

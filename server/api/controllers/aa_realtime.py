@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import csv
 import json
 from collections.abc import AsyncGenerator
@@ -14,7 +13,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from crednexus.agents.agno_runtime import AGNO_AVAILABLE
-from crednexus.agents.orchestrator.master_orchestrator import PIPELINE_ORDER, MasterUnderwritingOrchestrator
+from crednexus.agents.orchestrator.master_orchestrator import (
+    PIPELINE_ORDER,
+    MasterUnderwritingOrchestrator,
+)
 from crednexus.infrastructure.database.models import LendingPolicyORM, SectorBenchmarkORM
 from crednexus.infrastructure.integrations.account_aggregator import (
     create_aa_consent_handle,
@@ -165,7 +167,6 @@ class AccountAggregatorController(Controller):
                     "model": f"{run.model_provider}/{run.model_name}",
                 }
                 yield f"data: {json.dumps(payload)}\n\n"
-                await asyncio.sleep(0.05)
             yield f"data: {json.dumps({'stage': 'COMPLETED', 'case_id': case_id, 'cam_id': bb.cam_summary.get('cam_id')})}\n\n"
 
         return ServerSentEvent(event_generator())

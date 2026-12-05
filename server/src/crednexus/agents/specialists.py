@@ -11,13 +11,13 @@ from crednexus.agents.video_agent.agent import VideoVerificationAgent
 from crednexus.agents.voice_agent.agent import VoiceVerificationAgent
 
 __all__ = [
-    "DocumentIntelligenceAgent",
-    "CashFlowAnalysisAgent",
-    "FraudInvestigationAgent",
-    "CreditRiskAgent",
-    "PolicyComplianceAgent",
-    "LoanStructuringAgent",
     "CamGenerationAgent",
-    "VoiceVerificationAgent",
+    "CashFlowAnalysisAgent",
+    "CreditRiskAgent",
+    "DocumentIntelligenceAgent",
+    "FraudInvestigationAgent",
+    "LoanStructuringAgent",
+    "PolicyComplianceAgent",
     "VideoVerificationAgent",
+    "VoiceVerificationAgent",
 ]

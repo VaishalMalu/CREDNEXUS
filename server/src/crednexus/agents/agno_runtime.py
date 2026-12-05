@@ -10,8 +10,9 @@ SDK packages.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Iterator
+from typing import Any
 
 from crednexus.infrastructure.llm.provider import LLMProviderRouter, LLMResponse
 from crednexus.shared.config import get_settings
@@ -37,7 +38,7 @@ if AGNO_AVAILABLE:
     class CredNexusAgnoModel(AgnoBaseModel):  # type: ignore[misc]
         """Agno ``Model`` adapter backed by ``LLMProviderRouter``."""
 
-        id: str = "gpt-oss:120b"
+        id: str = field(default_factory=lambda: get_settings().llm_primary_model)
         name: str | None = "CredNexusLLMRouter"
         provider: str | None = "crednexus_router"
         llm_router: LLMProviderRouter = field(default_factory=LLMProviderRouter)

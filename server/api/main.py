@@ -12,6 +12,7 @@ from crednexus.shared.exceptions import CredNexusError
 
 from .bootstrap_dev import init_dev_database_if_needed
 from .controllers import (
+    A2AController,
     AccountAggregatorController,
     AdminController,
     ApplicationsController,
@@ -47,6 +48,7 @@ def create_app() -> Litestar:
     return Litestar(
         route_handlers=[
             health_check,
+            A2AController,
             AuthController,
             ApplicationsController,
             DocumentsController,

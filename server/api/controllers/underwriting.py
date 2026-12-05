@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -56,9 +57,6 @@ from ..schemas.underwriting import (
     RunUnderwritingRequest,
     ScenarioSimRequest,
 )
-
-
-from datetime import date, datetime
 
 
 def _orm_to_dict(obj: object) -> dict:

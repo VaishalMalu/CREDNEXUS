@@ -8,7 +8,9 @@ from typing import Any
 
 from crednexus.agents.agno_runtime import build_agno_specialist
 from crednexus.agents.base import BaseUnderwritingAgent, _hash_payload
-from crednexus.modules.loan_structuring.application.services.structuring_engine import propose_loan_structure
+from crednexus.modules.loan_structuring.application.services.structuring_engine import (
+    propose_loan_structure,
+)
 from crednexus.shared.contracts.agent_contract import (
     AgentExecutionRequest,
     AgentExecutionResult,

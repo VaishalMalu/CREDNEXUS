@@ -8,7 +8,9 @@ from typing import Any
 
 from crednexus.agents.agno_runtime import build_agno_specialist
 from crednexus.agents.base import BaseUnderwritingAgent, _hash_payload
-from crednexus.modules.fraud_investigation.application.services.fraud_detector import investigate_transactions
+from crednexus.modules.fraud_investigation.application.services.fraud_detector import (
+    investigate_transactions,
+)
 from crednexus.shared.contracts.agent_contract import (
     AgentExecutionRequest,
     AgentExecutionResult,

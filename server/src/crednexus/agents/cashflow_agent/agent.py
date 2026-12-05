@@ -8,7 +8,9 @@ from typing import Any
 
 from crednexus.agents.agno_runtime import build_agno_specialist, run_agno_specialist
 from crednexus.agents.base import BaseUnderwritingAgent, _hash_payload
-from crednexus.modules.financial_engine.application.services.calculator import compute_case_financial_metrics
+from crednexus.modules.financial_engine.application.services.calculator import (
+    compute_case_financial_metrics,
+)
 from crednexus.shared.contracts.agent_contract import (
     AgentExecutionRequest,
     AgentExecutionResult,
