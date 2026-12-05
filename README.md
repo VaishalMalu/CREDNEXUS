@@ -23,6 +23,22 @@ Indian MSME loan underwriting is fragmented across bank statements, GST returns 
 - **Agent Hardening & Evidence-Based Confidence:** Hardened `VideoVerificationAgent` (isolated checklist state, key-based consent lookup, `biometric_claim=False`) and replaced static confidence scores in `document_agent`, `fraud_agent`, and `policy_agent` with evidence-backed scoring.
 - **Live Supabase PostgreSQL Wiring:** Connected backend `asyncpg` engine to Supabase Shared Session Pooler (`41` verified `public` tables).
 
+### Plain-English Overview (Use Case, Solution, Innovations, Features & Tech Stack)
+
+- **Use Case:** Indian MSMEs apply for business loans using messy bank statements, GST returns, ITRs, Udyam certificates, KYC, and credit bureau reports. Credit Officers currently spend days manually cross-checking these files.
+- **Our Solution (How the Workflow Works in Plain English):**
+  1. **Upload & Extract:** The borrower uploads documents; the Document Agent reads them and tags every number with its exact source file, page number, and confidence score.
+  2. **Check Cash & Fraud:** Deterministic Python engines calculate real operating cash flow (DSCR/FOIR, shadow debt, 4-way Bank–GST–ITR alignment) while the Fraud Agent checks for circular trading loops.
+  3. **Score Risk & Policy:** The Risk and Policy Agents check bureau history and 33 RBI/internal lending rules, then the Structuring Agent suggests safe loan options.
+  4. **Human Approval:** The CAM Agent generates an evidence-linked PDF memo, and **only a human Credit Officer** can approve and post the sanction to the Mock Core-Banking Ledger.
+- **Key Innovations:**
+  - **4-Pillar Hybrid AI:** LLMs never do financial math—deterministic Python engines handle all ratios and 33 policy rules.
+  - **Closed-Loop Delta Recalculation:** If a borrower uploads a missing document, only affected downstream agents re-run (`SKIPPED_UNCHANGED` for the rest).
+  - **UTCP + Official A2A:** Agents discover tools in 1 hop via `GET /utcp` and communicate over JSON-RPC 2.0 (`/.well-known/agent.json`, `tasks/send`).
+  - **Honest Governance:** `VideoVerificationAgent` never fakes biometrics (`biometric_claim=False`), and every action is recorded in a SHA-256 hash-chained audit trail.
+- **Core Features:** Borrower Portal (KYB intake, AA/DigiLocker sandboxes, Voice EN/TA/HI, Video KYC), Credit Officer Desk (queue, fraud graph, 33 rules, evidence graph, EMI simulator, CAM PDF), Admin Console (policy config, telemetry, audit chain).
+- **Tech Stack:** React 18 + TypeScript + Tailwind CSS (Frontend) · Python + Litestar + SQLAlchemy Async (Backend) · Agno 3.2 + A2A + UTCP (Agents) · Supabase PostgreSQL (`41` tables) · Ollama (`gpt-oss:120b`) / OpenAI-compatible + Sarvam AI (Voice).
+
 ---
 
 ## 2. System Architecture
