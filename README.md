@@ -17,6 +17,12 @@ Indian MSME loan underwriting is fragmented across bank statements, GST returns 
 - **Closed-Loop Delta Recalculation:** When missing or inconsistent evidence is requested and re-uploaded, only affected downstream investigations re-run—unchanged upstream agents are skipped (`SKIPPED_UNCHANGED`).
 - **Human-in-the-Loop Governance:** AI generates an evidence-linked Credit Appraisal Memo (CAM PDF), while sanction posting to the Mock Core-Banking Ledger requires explicit Credit Officer approval and an idempotency key.
 
+### Recent Upgrades (A2A, UTCP, Agents & Supabase)
+- **Official A2A Protocol (JSON-RPC 2.0):** Added `/.well-known/agent.json` and `/.well-known/agent-card.json` discovery, `tasks/send` / `tasks/get` / `tasks/cancel` endpoints, centralized `JsonRpcMethod` enum, typed `DataPart`/`TextPart` payloads, `X-Correlation-ID` + `Authorization` forwarding, and HTTPS downgrade protection.
+- **UTCP Tool Discovery (`GET /utcp`):** Added native UTCP manual endpoint and `UtcpClient` with role-based tag filtering and `${VAR}` client-side auth substitution for deterministic financial, reconciliation, and fraud-graph tools.
+- **Agent Hardening & Evidence-Based Confidence:** Hardened `VideoVerificationAgent` (isolated checklist state, key-based consent lookup, `biometric_claim=False`) and replaced static confidence scores in `document_agent`, `fraud_agent`, and `policy_agent` with evidence-backed scoring.
+- **Live Supabase PostgreSQL Wiring:** Connected backend `asyncpg` engine to Supabase Shared Session Pooler (`41` verified `public` tables).
+
 ---
 
 ## 2. System Architecture
