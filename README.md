@@ -41,33 +41,18 @@ Indian MSME loan underwriting is fragmented across bank statements, GST returns 
 
 #### Visual Workflow (Borrower, Credit Officer & Admin)
 ```mermaid
-flowchart LR
-    subgraph Borrower["1. Borrower Portal"]
-        B1["KYB Intake (PAN, Udyam, GSTIN)"] --> B2["Upload Bank/GST/ITR + AA/DigiLocker"]
-        B2 --> B3["Voice (EN/TA/HI) & Video KYC"]
-    end
+flowchart TB
+    B["<b>1. Borrower</b><br/>Applies with PAN/Udyam/GSTIN, uploads Bank/GST/ITR docs, and completes Voice or Video KYC"]
+    E["<b>2. CredNexus AI + Deterministic Engine</b><br/>Reads docs with page citations → Checks cash flow & fraud graph → Runs 33 policy rules → Creates CAM PDF"]
+    O{"<b>3. Credit Officer</b><br/>Reviews evidence & CAM PDF"}
+    L["<b>Approved:</b> Sanction posted to Mock Core Ledger + SHA-256 Audit Trail"]
+    A["<b>4. Admin</b><br/>Configures 33 lending rules, loan products & monitors agent telemetry"]
 
-    subgraph Engine["2. CredNexus AI + Deterministic Core"]
-        E1["Document Agent (Page Citations)"] --> E2["Cash-Flow & Fraud Graph"]
-        E2 --> E3["Risk & 33 Policy Rules + Loan Offers"]
-        E3 --> E4["Evidence-Linked CAM PDF"]
-    end
-
-    subgraph Officer["3. Credit Officer Desk"]
-        O1["Review Queue, Fraud Graph & 33 Rules"] --> O2{"Approve or<br/>Request Docs?"}
-        O2 -- "Approve" --> O3["Post to Mock Core Ledger + Audit"]
-        O2 -- "Request Missing Docs" --> B2
-    end
-
-    subgraph Admin["4. Admin Console"]
-        A1["Configure 33 Lending Policies & Products"]
-        A2["Monitor Agent Telemetry & Audit Hash Chain"]
-    end
-
-    B3 --> E1
-    E4 --> O1
-    A1 -. "Rules & Caps" .-> E3
-    O3 -. "SHA-256 Events" .-> A2
+    B --> E --> O
+    O -- "Approve" --> L
+    O -- "Request Missing Docs" --> B
+    A -. "Sets Rules & Caps" .-> E
+    L -. "Logs Audit Hash" .-> A
 ```
 
 #### Tech Stack Overview
