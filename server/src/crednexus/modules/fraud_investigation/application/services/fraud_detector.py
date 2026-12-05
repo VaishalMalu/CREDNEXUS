@@ -198,11 +198,60 @@ def investigate_transactions(
             )
         )
 
+    # 6. Counterparty Concentration & Automated Query-to-Borrower Checklist
+    cp_credits = sorted(
+        ((cp, sum(float(t.get("credit") or 0.0) for t in cp_txns)) for cp, cp_txns in by_counterparty.items()),
+        key=lambda x: x[1],
+        reverse=True,
+    )
+    top2_sum = sum(amt for _, amt in cp_credits[:2])
+    top2_concentration_pct = round(top2_sum / total_credits, 4) if total_credits > 0 else 0.0
+    if len(transactions) >= 3 and top2_concentration_pct > 0.50:
+        findings.append(
+            AgentFindingDTO(
+                finding_id=f"FND_{uuid.uuid4().hex[:8].upper()}",
+                agent_name="fraud_agent",
+                category="COUNTERPARTY_CONCENTRATION",
+                severity=FindingSeverity.MEDIUM,
+                confidence=0.86,
+                title=f"High buyer concentration ({top2_concentration_pct * 100:.1f}% from top 2 counterparties)",
+                explanation="Over 50% of bank credits originate from two counterparties, elevating dependency risk.",
+                related_transaction_ids=[],
+                source_document_refs=["BANK_STATEMENT"],
+                recommended_action="Obtain top buyer contracts/invoices and confirm diversification plan.",
+            )
+        )
+
+    borrower_queries: list[dict[str, Any]] = []
+    for rel in relationships[:3]:
+        borrower_queries.append(
+            {
+                "query_id": f"QRY_{uuid.uuid4().hex[:8].upper()}",
+                "category": "CLARIFICATION_NEEDED",
+                "related_txn_id": rel["source_txn_id"],
+                "prompt": (
+                    f"Please explain the INR {rel['amount_inr']:,.0f} round-trip transfer with "
+                    f"{rel['counterparty']} ({rel['source_txn_id']} / {rel['target_txn_id']}) within {rel['days_apart']} day(s)."
+                ),
+            }
+        )
+    if bounce_txns:
+        borrower_queries.append(
+            {
+                "query_id": f"QRY_{uuid.uuid4().hex[:8].upper()}",
+                "category": "CLARIFICATION_NEEDED",
+                "related_txn_id": bounce_txns[0],
+                "prompt": f"Please clarify the reason for {len(bounce_txns)} cheque/NACH return(s) (e.g., {bounce_txns[0]}).",
+            }
+        )
+
     return {
         "roundtrip_share_detected": roundtrip_share,
         "roundtrip_credit_sum_inr": round(roundtrip_credit_sum, 2),
         "round_amount_txn_count": len(round_amount_txns),
         "bounce_count_12m": len(bounce_txns),
+        "top2_counterparty_concentration_pct": top2_concentration_pct,
+        "borrower_queries": borrower_queries,
         "relationships": relationships,
         "findings": findings,
     }

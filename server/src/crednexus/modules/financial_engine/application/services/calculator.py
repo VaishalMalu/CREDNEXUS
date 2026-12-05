@@ -82,20 +82,55 @@ def compute_case_financial_metrics(
     total_debits = sum(float(t.get("debit") or 0) for t in transactions)
     bounce_count = sum(int(t.get("is_cheque_return") or 0) for t in transactions)
 
-    # Monthly aggregation
+    # Monthly aggregation + Inflow Purity + Shadow Debt + Intra-Month Troughs
     monthly_credits: dict[str, float] = {}
     monthly_balances: dict[str, list[float]] = {}
+    all_balances: list[float] = []
     emi_debits = 0.0
+    non_operating_credits = 0.0
+    shadow_emi_debits = 0.0
+    shadow_emi_txns_count = 0
+    recurring_debit_amounts: dict[float, int] = {}
+
+    non_op_keywords = ("self", "promoter", "sister", "loan disbursal", "fd closure", "refund", "reversal")
+    shadow_keywords = ("razorpay", "cashfree", "nach", "ecs", "bajaj", "kreditbee", "lendingkart", "indifi", "flexiloans", "chit")
+
     for t in transactions:
         dt = str(t.get("txn_date") or "")
         ym = dt[:7] if len(dt) >= 7 else "unknown"
-        monthly_credits[ym] = monthly_credits.get(ym, 0.0) + float(t.get("credit") or 0)
+        cr = float(t.get("credit") or 0)
+        dr = float(t.get("debit") or 0)
+        monthly_credits[ym] = monthly_credits.get(ym, 0.0) + cr
         if t.get("balance") is not None:
-            monthly_balances.setdefault(ym, []).append(float(t["balance"]))
+            bal_val = float(t["balance"])
+            monthly_balances.setdefault(ym, []).append(bal_val)
+            all_balances.append(bal_val)
         cat = str(t.get("txn_category") or "").lower()
         nar = str(t.get("narration") or "").lower()
+        cp = str(t.get("counterparty") or "").lower()
+        combined_text = f"{cat} {nar} {cp}"
+
+        if cr > 0 and any(kw in combined_text for kw in non_op_keywords):
+            non_operating_credits += cr
+
         if "emi" in cat or "loan" in cat or "emi" in nar:
-            emi_debits += float(t.get("debit") or 0)
+            emi_debits += dr
+        elif dr >= 2000.0 and any(kw in combined_text for kw in shadow_keywords):
+            shadow_emi_debits += dr
+            shadow_emi_txns_count += 1
+        elif dr >= 2000.0:
+            rounded_dr = round(dr, -1)
+            recurring_debit_amounts[rounded_dr] = recurring_debit_amounts.get(rounded_dr, 0) + 1
+
+    # Add recurring fixed-amount debit clusters (>= 2 occurrences) not already tagged as EMI
+    for amt_bucket, count in recurring_debit_amounts.items():
+        if count >= 2:
+            shadow_emi_debits += amt_bucket * count
+            shadow_emi_txns_count += count
+
+    operating_credits = max(0.0, total_credits - non_operating_credits)
+    inflow_purity_ratio = round(operating_credits / total_credits, 4) if total_credits > 0 else None
+    intra_month_trough_inr = round(min(all_balances), 2) if all_balances else None
 
     months_present = len([k for k in monthly_credits if k != "unknown"])
     avg_monthly_balance = 0.0
@@ -178,17 +213,33 @@ def compute_case_financial_metrics(
     req_tenure = int(borrower.get("requested_tenure_months") or 36)
     proposed_emi = calculate_emi(req_amt, proposed_rate_pct, req_tenure)
     monthly_existing_emi = emi_debits / max(months_present, 1)
+    shadow_emi_monthly = shadow_emi_debits / max(months_present, 1)
     total_monthly_obligations = proposed_emi + monthly_existing_emi
+    total_obligations_with_shadow = total_monthly_obligations + shadow_emi_monthly
 
-    # Monthly cashflow proxy: use EBITDA/12 if available, else 14% margin on monthly bank credits
-    monthly_surplus = (ebitda / 12.0) if (ebitda and ebitda > 0) else (mean_monthly_credit * 0.14)
+    # Monthly cashflow proxy: use EBITDA/12 if available, else 14% margin on pure operating monthly bank credits
+    pure_monthly_credit = (operating_credits / max(months_present, 1)) if months_present > 0 else mean_monthly_credit
+    monthly_surplus = (ebitda / 12.0) if (ebitda and ebitda > 0) else (pure_monthly_credit * 0.14)
     dscr_bank_verified = (
         round(monthly_surplus / total_monthly_obligations, 4)
         if total_monthly_obligations > 0
         else None
     )
+    stressed_dscr_20pct_shock = (
+        round((monthly_surplus * 0.80) / total_monthly_obligations, 4)
+        if total_monthly_obligations > 0
+        else None
+    )
+    trough_below_emi_flag = (
+        intra_month_trough_inr is not None and intra_month_trough_inr < total_monthly_obligations
+    )
     foir = (
         round(total_monthly_obligations / mean_monthly_credit, 4)
+        if mean_monthly_credit > 0
+        else None
+    )
+    true_foir_with_shadow_debt = (
+        round(total_obligations_with_shadow / mean_monthly_credit, 4)
         if mean_monthly_credit > 0
         else None
     )
@@ -244,6 +295,14 @@ def compute_case_financial_metrics(
         "loan_to_turnover_pct": loan_to_turnover_pct,
         "nayak_mpbf_limit_inr": nayak_mpbf_limit_inr,
         "collateral_coverage": collateral_coverage,
+        "non_operating_credits_inr": round(non_operating_credits, 2),
+        "inflow_purity_ratio": inflow_purity_ratio,
+        "intra_month_trough_inr": intra_month_trough_inr,
+        "trough_below_emi_flag": trough_below_emi_flag,
+        "stressed_dscr_20pct_shock": stressed_dscr_20pct_shock,
+        "shadow_emi_detected_inr": round(shadow_emi_monthly, 2),
+        "shadow_emi_txns_count": shadow_emi_txns_count,
+        "true_foir_with_shadow_debt": true_foir_with_shadow_debt,
     }
 
 

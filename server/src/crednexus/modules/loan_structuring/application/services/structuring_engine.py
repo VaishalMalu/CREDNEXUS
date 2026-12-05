@@ -101,6 +101,42 @@ def propose_loan_structure(
     else:
         routing_mode = "ASSISTED_OFFICER_REVIEW"
 
+    # Counterfactual Covenant Safe Counter-Offers
+    right_sized_amt = max(100_000.0, min(recommended_amount, 2_000_000.0))
+    right_sized_emi = calculate_emi(right_sized_amt, illustrative_rate, requested_tenure)
+    shadow_emi = float(metrics.get("shadow_emi_detected_inr") or 0.0)
+    existing_emi = float(metrics.get("monthly_existing_emi_inr") or 0.0)
+
+    counter_offers: list[dict[str, Any]] = [
+        {
+            "option_code": "TICKET_RIGHT_SIZING",
+            "title": "Right-Sized RBI Collateral-Free MSE Ticket",
+            "amount_inr": right_sized_amt,
+            "tenure_months": requested_tenure,
+            "estimated_emi_inr": right_sized_emi,
+            "covenant": "Fits within INR 20,00,000 RBI collateral-free MSE window with optimal DSCR.",
+        },
+        {
+            "option_code": "SEASONAL_STEP_UP_EMI",
+            "title": "Seasonal Step-Up Repayment Schedule",
+            "amount_inr": recommended_amount,
+            "tenure_months": min(60, requested_tenure + 12),
+            "estimated_emi_inr": round(emi * 0.75, 2),
+            "covenant": "75% base EMI in lean quarters (Q1-Q2) stepping up to 120% in peak quarters (Q3-Q4).",
+        },
+    ]
+    if shadow_emi > 0 or existing_emi > 0:
+        counter_offers.append(
+            {
+                "option_code": "DEBT_CONSOLIDATION_BT",
+                "title": "Balance-Transfer / Shadow Debt Consolidation",
+                "amount_inr": recommended_amount,
+                "tenure_months": requested_tenure,
+                "estimated_emi_inr": emi,
+                "covenant": f"Disbursement tranche earmarked to close high-cost existing/shadow EMIs (INR {shadow_emi + existing_emi:,.0f}/mo).",
+            }
+        )
+
     mitigations = [
         f"Address {len(soft_fails)} soft policy flag(s) prior to final sanction." if soft_fails else "All soft policy thresholds satisfied.",
         "Mandatory human credit officer review and sanction approval before ledger posting.",
@@ -152,5 +188,6 @@ def propose_loan_structure(
             "routing_mode": routing_mode,
             "rbi_14_day_sla_applicable": rbi_14_day_sla_applicable,
             "key_fact_statement": key_fact_statement,
+            "counter_offers": counter_offers,
         },
     }

@@ -103,3 +103,45 @@ async def test_tool_registry_and_adversarial_a2a_objection_loop():
     )
     assert any(m.message_type == "OBJECTION" and m.sender_agent == "fraud_agent" for m in bb.a2a_messages)
     assert any("A2A OBJECTION COVENANT" in m for m in bb.loan_proposal["risk_mitigations"])
+
+
+def test_inflow_purity_shadow_debt_counter_offers_and_borrower_queries():
+    from crednexus.modules.financial_engine.application.services.calculator import compute_case_financial_metrics
+    from crednexus.modules.fraud_investigation.application.services.fraud_detector import investigate_transactions
+
+    txns = [
+        {"txn_id": "T1", "txn_date": "2025-04-02", "credit": 500_000, "debit": 0, "balance": 120_000, "counterparty": "BUYER_A", "is_cheque_return": 0},
+        {"txn_id": "T2", "txn_date": "2025-04-03", "credit": 0, "debit": 480_000, "balance": 40_000, "counterparty": "BUYER_A", "is_cheque_return": 0},
+        {"txn_id": "T3", "txn_date": "2025-04-10", "credit": 200_000, "debit": 0, "balance": 240_000, "counterparty": "SELF_PROMOTER", "narration": "Promoter transfer", "is_cheque_return": 0},
+        {"txn_id": "T4", "txn_date": "2025-04-15", "credit": 0, "debit": 25_000, "balance": 15_000, "counterparty": "RAZORPAY_FIN", "narration": "NACH collection", "is_cheque_return": 0},
+        {"txn_id": "T5", "txn_date": "2025-05-15", "credit": 0, "debit": 25_000, "balance": 18_000, "counterparty": "RAZORPAY_FIN", "narration": "NACH collection", "is_cheque_return": 1},
+    ]
+    metrics = compute_case_financial_metrics(
+        borrower={"annual_turnover_ttm_inr": 15_000_000, "requested_amount_inr": 2_500_000, "requested_tenure_months": 36},
+        transactions=txns,
+        gst_returns=[],
+        itr_records=[],
+        financial_statements=[],
+        bureau_record=None,
+    )
+    assert metrics["non_operating_credits_inr"] == 200_000.0
+    assert metrics["inflow_purity_ratio"] < 1.0
+    assert metrics["intra_month_trough_inr"] == 15_000.0
+    assert metrics["trough_below_emi_flag"] is True
+    assert metrics["shadow_emi_detected_inr"] == 25_000.0
+    assert metrics["true_foir_with_shadow_debt"] > metrics["foir"]
+    assert metrics["stressed_dscr_20pct_shock"] < metrics["dscr_bank_verified"]
+
+    prop = propose_loan_structure(
+        case_id="CASE_CF_01",
+        borrower={"annual_turnover_ttm_inr": 15_000_000, "requested_amount_inr": 2_500_000, "requested_tenure_months": 36},
+        metrics=metrics,
+        risk_assessment={"risk_grade": "B"},
+        policy_evaluations=[],
+    )
+    opt_codes = {o["option_code"] for o in prop["assumptions"]["counter_offers"]}
+    assert {"TICKET_RIGHT_SIZING", "SEASONAL_STEP_UP_EMI", "DEBT_CONSOLIDATION_BT"}.issubset(opt_codes)
+
+    fraud = investigate_transactions(case_id="CASE_CF_01", transactions=txns, metrics=metrics)
+    assert fraud["top2_counterparty_concentration_pct"] > 0.50
+    assert len(fraud["borrower_queries"]) >= 2
