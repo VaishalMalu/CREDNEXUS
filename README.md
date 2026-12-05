@@ -65,6 +65,16 @@ flowchart TB
 | **Database & Storage** | Supabase PostgreSQL (`41` tables via `asyncpg` Shared Session Pooler), SHA-256 Deduplicated File Storage |
 | **LLM & Voice** | Ollama (`gpt-oss:120b`) / OpenAI-Compatible + Deterministic Fallback, Sarvam AI (EN/TA/HI) |
 
+#### Implementation Status & Next Steps (Completed vs. Partial / External)
+| Area | Status | Details & What Is Needed Next |
+| :--- | :--- | :--- |
+| **Core Underwriting & 10 Agno Agents** | Completed | Deterministic financial/reconciliation/fraud-graph/33-policy engines, evidence-based confidence, and `SourceLineagePointer` schemas. |
+| **A2A (JSON-RPC 2.0) & UTCP (`/utcp`)** | Completed | `/.well-known/agent.json`, `tasks/send`, `tasks/get`, `tasks/cancel`, `JsonRpcMethod`, and `UtcpClient` role-based filtering. |
+| **Supabase PostgreSQL** | Completed | Connected via `postgresql+asyncpg://` Shared Session Pooler with `41` verified `public` tables. |
+| **Borrower & Officer UI** | Completed | Production KYB intake (Entity PAN, Debt/Bank, `>₹20L` Collateral, RBI Consents) + Officer Document Checklist (`Received`/`Pending` + `Ask Borrower to Upload`). |
+| **Video/Voice PD & Live WebRTC** | Partial | DB-backed PD & Live Call scheduling/response/completion APIs and deterministic geofence/fact-check/triage engines are live; **needs external LiveKit/STUN-TURN & S3/MinIO** for live media relay/recording. |
+| **Multi-Worker Scale & Out-of-Band Alerts** | External Needed | **Needs Redis** for multi-worker `GLOBAL_A2A_TASK_STORE`, **SMTP/SMS/WhatsApp** webhooks, and live **Ollama/OpenAI + `SARVAM_API_KEY`**. |
+
 ---
 
 ## 2. System Architecture
