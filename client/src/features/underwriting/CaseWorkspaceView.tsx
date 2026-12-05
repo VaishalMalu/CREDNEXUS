@@ -920,15 +920,16 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               {[
-                { code: 'BANK_STATEMENT', label: 'Bank Statement (6-12m)' },
-                { code: 'GST_RETURN', label: 'GST Returns (GSTR-1/3B)' },
-                { code: 'ITR', label: 'ITR & Financials' },
-                { code: 'PAN_CARD', label: 'PAN / KYC' },
-                { code: 'UDYAM_CERT', label: 'Udyam Certificate' },
+                { code: 'BANK_STATEMENT', label: 'Bank Statement (6-12m)', aliases: ['BANK_STATEMENT', 'BANK'] },
+                { code: 'GST_RETURN', label: 'GST Returns (GSTR-1/3B)', aliases: ['GST_RETURN', 'GST', 'GSTR'] },
+                { code: 'ITR', label: 'ITR & Financials', aliases: ['ITR', 'FINANCIAL_STATEMENT'] },
+                { code: 'PAN_CARD', label: 'PAN / KYC', aliases: ['PAN_CARD', 'PAN', 'KYC'] },
+                { code: 'UDYAM_CERT', label: 'Udyam Certificate', aliases: ['UDYAM_CERT', 'UDYAM'] },
               ].map((req) => {
-                const uploaded = data.documents.some(
-                  (d: any) => String(d.doc_type || '').toUpperCase() === req.code
-                );
+                const uploaded = data.documents.some((d: any) => {
+                  const dt = String(d.doc_type || d.document_type || d.file_name || '').toUpperCase();
+                  return req.aliases.some((a) => dt.includes(a));
+                });
                 return (
                   <div
                     key={req.code}
