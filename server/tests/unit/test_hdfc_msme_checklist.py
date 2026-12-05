@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from crednexus.modules.document_intelligence.application.services.constitution_checklist import (
     evaluate_hdfc_msme_checklist,
 )
@@ -64,3 +66,40 @@ def test_rbi_20_lakh_collateral_free_cap_kfs_and_stp_routing():
     assert kfs["principal_inr"] == 1_800_000.0
     assert kfs["collateral_free_mse_cap_inr"] == 2_000_000.0
     assert kfs["total_repayable_inr"] > kfs["principal_inr"]
+
+
+@pytest.mark.asyncio
+async def test_tool_registry_and_adversarial_a2a_objection_loop():
+    from crednexus.agents.orchestrator.master_orchestrator import MasterUnderwritingOrchestrator
+    from crednexus.agents.tool_registry import GLOBAL_TOOL_REGISTRY
+
+    schemas = GLOBAL_TOOL_REGISTRY.list_schemas()
+    assert len(schemas) == 5
+    assert any(s["name"] == "compute_financial_metrics" for s in schemas)
+
+    # Trigger adversarial OBJECTION via GST vs Bank variance > 25%
+    orch = MasterUnderwritingOrchestrator()
+    bb = await orch.run_case(
+        case_id="CASE_ADV_01",
+        borrower_id="MSME_ADV_01",
+        context={
+            "borrower": {
+                "borrower_id": "MSME_ADV_01",
+                "business_name": "Apex Traders",
+                "sector": "Trading",
+                "vintage_years": 4.0,
+                "annual_turnover_ttm_inr": 10_000_000,
+                "requested_amount_inr": 2_000_000,
+                "requested_tenure_months": 36,
+            },
+            "transactions": [
+                {"txn_id": "T1", "txn_date": "2025-04-01", "credit": 300_000, "debit": 0, "balance": 100_000, "counterparty": "B1", "is_cheque_return": 0}
+            ],
+            "gst_returns": [
+                {"gstr1_outward_taxable_value": 1_200_000, "gstr3b_outward_taxable_value": 1_200_000, "itc_available_gstr2b": 10_000, "itc_claimed_gstr3b": 10_000, "delay_days": 0}
+            ],
+            "bureau": {"promoter_bureau_score": 730, "max_dpd_12m": 0, "written_off_flag": 0, "total_outstanding_inr": 0},
+        },
+    )
+    assert any(m.message_type == "OBJECTION" and m.sender_agent == "fraud_agent" for m in bb.a2a_messages)
+    assert any("A2A OBJECTION COVENANT" in m for m in bb.loan_proposal["risk_mitigations"])

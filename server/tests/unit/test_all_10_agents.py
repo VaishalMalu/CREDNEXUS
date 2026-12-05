@@ -54,7 +54,7 @@ async def test_all_10_agents_execute_with_a2a_contract():
     assert len(orch.agno_team.members) == 7
     bb = await orch.run_case(case_id="CASE_10", borrower_id="MSME_ALL10", context=context)
     assert len(bb.execution_history) == 7
-    assert len(bb.a2a_messages) == 14  # 7 orchestrator requests + 7 specialist A2A messages
+    assert len(bb.a2a_messages) >= 14  # 7 orchestrator requests + 7 specialist A2A messages (+ optional OBJECTION)
     assert any(m.message_type == "CAM_READY" and m.sender_agent == "cam_agent" for m in bb.a2a_messages)
     assert bb.cam_summary["cam_id"].startswith("CAM_")
 

@@ -16,12 +16,15 @@ from crednexus.agents.specialists import (
     LoanStructuringAgent,
     PolicyComplianceAgent,
 )
+from crednexus.agents.tool_registry import GLOBAL_TOOL_REGISTRY
 from crednexus.shared.contracts.agent_contract import (
     A2AMessage,
     AgentExecutionResult,
     AgentExecutionStatus,
     SharedCaseBlackboard,
 )
+
+MAX_ORCHESTRATOR_HOPS = 12
 
 # Ordered pipeline stages
 PIPELINE_ORDER = [
@@ -62,6 +65,7 @@ class MasterUnderwritingOrchestrator:
         self.agno_team = build_agno_orchestrator_team(
             [getattr(agent, "agno_agent", None) for agent in self.agents.values()]
         )
+        self.tool_registry = GLOBAL_TOOL_REGISTRY
 
     def resolve_affected_agents(self, changed_modules: list[str] | None) -> set[str]:
         if not changed_modules:
@@ -94,8 +98,11 @@ class MasterUnderwritingOrchestrator:
         blackboard.correlation_id = correlation_id
 
         affected = self.resolve_affected_agents(changed_modules)
+        hops = 0
 
         for agent_name in PIPELINE_ORDER:
+            if hops >= MAX_ORCHESTRATOR_HOPS:
+                break
             if agent_name not in affected:
                 now = datetime.now(UTC)
                 blackboard.execution_history.append(
@@ -115,6 +122,7 @@ class MasterUnderwritingOrchestrator:
                 )
                 continue
 
+            hops += 1
             blackboard.a2a_messages.append(
                 A2AMessage(
                     message_id=f"MSG_{uuid.uuid4().hex[:10].upper()}",
@@ -123,7 +131,7 @@ class MasterUnderwritingOrchestrator:
                     sender_agent="orchestrator",
                     recipient_agent=agent_name,
                     message_type="DELTA_RECALC" if changed_modules else "INVESTIGATION_REQUEST",
-                    payload={"loop_no": loop_no, "trigger": trigger},
+                    payload={"loop_no": loop_no, "trigger": trigger, "hop": hops},
                 )
             )
             res = await self.agents[agent_name].run_with_contract(
@@ -136,5 +144,39 @@ class MasterUnderwritingOrchestrator:
                 context=context,
             )
             blackboard.execution_history.append(res)
+
+            # Dynamic Adversarial A2A Objection Loop:
+            # If Loan Structuring finishes while Fraud/Risk flagged high round-tripping
+            # or GST-vs-Bank variance > 25%, Fraud/Risk posts an OBJECTION and forces
+            # Loan Structuring to attach a mandatory covenant & haircut before CAM runs.
+            if agent_name == "loan_structuring_agent" and hops < MAX_ORCHESTRATOR_HOPS:
+                rt_share = float(blackboard.financial_metrics.get("roundtrip_share_detected") or 0.0)
+                gst_var = float(blackboard.financial_metrics.get("gst_vs_bank_mismatch_pct") or 0.0)
+                if (rt_share >= 0.15 or gst_var > 0.25) and blackboard.loan_proposal:
+                    blackboard.a2a_messages.append(
+                        A2AMessage(
+                            message_id=f"MSG_{uuid.uuid4().hex[:10].upper()}",
+                            correlation_id=correlation_id,
+                            case_id=case_id,
+                            sender_agent="fraud_agent",
+                            recipient_agent="loan_structuring_agent",
+                            message_type="OBJECTION",
+                            payload={
+                                "reason": "Adversarial challenge: elevated round-trip share or GST-bank variance.",
+                                "roundtrip_share_detected": rt_share,
+                                "gst_vs_bank_mismatch_pct": gst_var,
+                                "required_action": "Attach mandatory covenant and apply 10% risk haircut.",
+                            },
+                        )
+                    )
+                    orig_amt = float(blackboard.loan_proposal.get("recommended_amount_inr") or 0.0)
+                    revised_amt = max(100_000.0, round(orig_amt * 0.90, -3))
+                    blackboard.loan_proposal["recommended_amount_inr"] = revised_amt
+                    mitigations = list(blackboard.loan_proposal.get("risk_mitigations") or [])
+                    mitigations.insert(
+                        0,
+                        "A2A OBJECTION COVENANT: 10% limit haircut & escrow/stock-audit covenant applied due to fraud/GST variance.",
+                    )
+                    blackboard.loan_proposal["risk_mitigations"] = mitigations
 
         return blackboard

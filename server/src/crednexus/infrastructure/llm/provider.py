@@ -119,8 +119,10 @@ class LLMProviderRouter:
         system_prompt: str,
         user_prompt: str,
         deterministic_summary: str,
+        task_complexity: str = "medium",
+        case_token_budget: int = 8000,
     ) -> LLMResponse:
-        """Generate an agent narrative explanation.
+        """Generate an agent narrative explanation with token-aware complexity routing.
 
         PII is masked and prompt injections are sanitized before any external/local LLM call.
         Deterministic financial figures are passed in; the LLM never computes authoritative math.
@@ -128,6 +130,20 @@ class LLMProviderRouter:
         settings = get_settings()
         safe_prompt = mask_pii(scan_untrusted_text(user_prompt).sanitized_text)
         tokens_in = max(1, len(safe_prompt.split()))
+
+        # Token-aware complexity guardrail: low-complexity or budget-exhausted tasks
+        # route directly to deterministic summary to conserve LLM tokens.
+        if task_complexity == "low" or tokens_in > case_token_budget:
+            return LLMResponse(
+                content=deterministic_summary,
+                provider="deterministic_rules",
+                model="tier1-token-saver-v1",
+                fallback_level="explicit_fallback",
+                latency_ms=0,
+                tokens_in=tokens_in,
+                tokens_out=max(1, len(deterministic_summary.split())),
+                fallback_reason="token_aware_tier1_routing",
+            )
 
         if settings.llm_primary_provider == "openai_compatible":
             base_url = settings.openai_compatible_base_url.rstrip("/")
