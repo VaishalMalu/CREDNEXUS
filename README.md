@@ -39,6 +39,29 @@ Indian MSME loan underwriting is fragmented across bank statements, GST returns 
 - **Core Features:** Borrower Portal (KYB intake, AA/DigiLocker sandboxes, Voice EN/TA/HI, Video KYC), Credit Officer Desk (queue, fraud graph, 33 rules, evidence graph, EMI simulator, CAM PDF), Admin Console (policy config, telemetry, audit chain).
 - **Tech Stack:** React 18 + TypeScript + Tailwind CSS (Frontend) · Python + Litestar + SQLAlchemy Async (Backend) · Agno 3.2 + A2A + UTCP (Agents) · Supabase PostgreSQL (`41` tables) · Ollama (`gpt-oss:120b`) / OpenAI-compatible + Sarvam AI (Voice).
 
+#### Visual Workflow (Plain-English Architecture)
+```mermaid
+flowchart LR
+    B["1. Borrower Uploads Docs<br/>(Bank, GST, ITR, Udyam, KYC)"] --> D["2. Document Agent<br/>(Extracts + Page Citations)"]
+    D --> C["3. Cash-Flow & Fraud<br/>(Python Math + Txn Graph)"]
+    C --> P["4. Risk & 33 Policy Rules<br/>(Bureau + RBI MSE Caps)"]
+    P --> S["5. Loan Structuring<br/>(Safe Offers + KFS)"]
+    S --> M["6. CAM PDF Generated<br/>(Evidence-Linked Memo)"]
+    M --> H{"7. Human Credit Officer<br/>Approves?"}
+    H -- "Yes" --> L["8. Mock Core Ledger<br/>(Idempotent Posting + Audit)"]
+    H -- "Needs More Docs" --> B
+```
+
+#### Tech Stack Overview
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React 18, TypeScript, Tailwind CSS, Vite |
+| **Backend API** | Python, Litestar (Async ASGI), Pydantic v2, SQLAlchemy 2.0 Async |
+| **Multi-Agent & Protocols** | Agno 3.2, Official A2A (JSON-RPC 2.0), UTCP (`GET /utcp`) |
+| **Deterministic Engines** | Python Financial/Reconciliation Engine, Transaction Graph Fraud, 33-Rule Policy Engine, ReportLab PDF |
+| **Database & Storage** | Supabase PostgreSQL (`41` tables via `asyncpg` Shared Session Pooler), SHA-256 Deduplicated File Storage |
+| **LLM & Voice** | Ollama (`gpt-oss:120b`) / OpenAI-Compatible + Deterministic Fallback, Sarvam AI (EN/TA/HI) |
+
 ---
 
 ## 2. System Architecture
