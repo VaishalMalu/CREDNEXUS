@@ -217,6 +217,19 @@ class ApiClient {
       body: JSON.stringify({ case_id: caseId, consent_approved: true }),
     });
   }
+
+  async fetchDocumentBlobUrl(documentId: string): Promise<string> {
+    const headers: Record<string, string> = {};
+    if (this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    }
+    const res = await fetch(`${API_BASE}/documents/${encodeURIComponent(documentId)}/file`, { headers });
+    if (!res.ok) {
+      throw new Error(`Unable to load document (${res.status})`);
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  }
 }
 
 export const api = new ApiClient();

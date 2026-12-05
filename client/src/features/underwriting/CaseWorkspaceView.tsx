@@ -82,6 +82,8 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
   // Video KYC sessions state
   const [videoSessions, setVideoSessions] = useState<any[]>([]);
   const [videoReviewNotes, setVideoReviewNotes] = useState('Verified promoter identity and live consent.');
+  const [previewVideoUrl, setPreviewVideoUrl] = useState<string | null>(null);
+  const [previewVideoName, setPreviewVideoName] = useState<string>('');
 
   const loadWorkspace = async () => {
     setLoading(true);
@@ -167,6 +169,21 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
       setError(err.message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleViewDocument = async (doc: any) => {
+    setError(null);
+    try {
+      const url = await api.fetchDocumentBlobUrl(doc.document_id);
+      if (doc.doc_type === 'VIDEO_KYC' || String(doc.mime_type || '').startsWith('video/')) {
+        setPreviewVideoUrl(url);
+        setPreviewVideoName(doc.file_name || doc.document_id);
+      } else {
+        window.open(url, '_blank', 'noopener');
+      }
+    } catch (err: any) {
+      setError(err.message);
     }
   };
 
@@ -912,12 +929,13 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                       <th className="text-left py-2.5 px-4 font-semibold">Category</th>
                       <th className="text-right py-2.5 px-4 font-semibold">OCR Conf</th>
                       <th className="text-left py-2.5 px-4 font-semibold">Status</th>
+                      <th className="text-right py-2.5 px-4 font-semibold">View</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-100">
                     {data.documents.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="p-6">
+                        <td colSpan={5} className="p-6">
                           <EmptyState compact title="No documents uploaded yet" />
                         </td>
                       </tr>
@@ -939,6 +957,15 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
                           <td className="py-2.5 px-4">
                             <StatusPill label={d.processing_status} />
                           </td>
+                          <td className="py-2.5 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleViewDocument(d)}
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                            >
+                              {d.doc_type === 'VIDEO_KYC' ? 'Play Video' : 'View'}
+                            </button>
+                          </td>
                         </tr>
                       ))
                     )}
@@ -955,6 +982,21 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
               description="Review consent-based borrower video sessions and record officer verification."
               icon={<IconVideo className="h-4.5 w-4.5" stroke={1.75} />}
             >
+              {previewVideoUrl && (
+                <div className="mb-3 rounded-xl border border-slate-200 bg-slate-950 p-2 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] text-slate-300 px-1">
+                    <span className="truncate">{previewVideoName}</span>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewVideoUrl(null)}
+                      className="text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <video src={previewVideoUrl} controls autoPlay className="w-full rounded-lg max-h-56" />
+                </div>
+              )}
               {videoSessions.length === 0 ? (
                 <EmptyState
                   compact

@@ -5,11 +5,13 @@ from __future__ import annotations
 import uuid
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 from litestar import Controller, Request, get, post
 from litestar.datastructures import UploadFile
 from litestar.enums import RequestEncodingType
 from litestar.params import Body
+from litestar.response import File
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -273,3 +275,34 @@ class DocumentsController(Controller):
             "is_duplicate": doc.is_duplicate,
             "extraction": extraction,
         }
+
+    @get("/{document_id:str}/file")
+    async def get_document_file(
+        self,
+        request: Request,
+        document_id: str,
+        db_session: AsyncSession,
+    ) -> File:
+        user = get_current_user(request)
+        doc = (
+            await db_session.execute(select(DocumentORM).where(DocumentORM.document_id == document_id))
+        ).scalar_one_or_none()
+        if not doc:
+            raise NotFoundError(f"Document '{document_id}' not found.")
+
+        borrower = (
+            await db_session.execute(select(BorrowerORM).where(BorrowerORM.borrower_id == doc.borrower_id))
+        ).scalar_one()
+        if user.role_name == UserRole.BORROWER and borrower.user_id != user.user_id:
+            raise AuthorizationError("Cannot view documents belonging to another borrower.")
+
+        file_path = Path(doc.storage_uri)
+        if not file_path.exists():
+            raise NotFoundError(f"Stored file for document '{document_id}' is missing on disk.")
+
+        return File(
+            path=file_path,
+            filename=doc.file_name,
+            media_type=doc.mime_type or "application/octet-stream",
+            content_disposition_type="inline",
+        )
