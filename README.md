@@ -24,8 +24,8 @@ Indian MSME loan underwriting is fragmented across bank statements, GST returns 
 ```mermaid
 flowchart TB
     subgraph Client["Presentation Layer (React 18 + TypeScript + Tailwind CSS)"]
-        UI_B["Borrower Portal (Application, Doc Upload, AA & DigiLocker, Voice STT/TTS EN/TA/HI, Webcam Video KYC)"]
-        UI_O["Credit Officer Desk (Queue, Financials, Fraud Graph, 33 Rules, Evidence Graph, EMI Sim, CAM PDF)"]
+        UI_B["Borrower Portal (KYB Intake: GSTIN/Udyam/PAN, Doc Upload, AA & DigiLocker, Voice EN/TA/HI, Video KYC, Onboarding Tour)"]
+        UI_O["Credit Officer Desk (Loan Mgmt Queue, Quick-View, Nayak MPBF & Bureau/Udyam/KYC Snapshot, Fraud Graph, 33 Rules, Evidence Graph, EMI Sim, CAM PDF)"]
         UI_A["Admin Console (Policy Config, Gov & Private Intel, Agent Telemetry, Audit Hash Chain)"]
     end
 
@@ -49,7 +49,7 @@ flowchart TB
     end
 
     subgraph Det["Deterministic Domain Engines & Integrations"]
-        FIN["Financial Engine (EMI, DSCR, FOIR, GST-Bank-ITR Reconciliation)"]
+        FIN["Financial Engine (EMI, DSCR, FOIR, Nayak MPBF 20% Turnover, GST-Bank-ITR Reconciliation)"]
         AA["Account Aggregator (AA) & DigiLocker Consent Sandboxes"]
         LED["Idempotent Mock Core-Banking Ledger"]
         AUD["Immutable SHA-256 Hash-Chained Audit Trail"]
@@ -57,7 +57,7 @@ flowchart TB
 
     subgraph Data["Persistence & Model Runtime"]
         LLM["Ollama (gpt-oss:120b) + Explicit Deterministic Fallback"]
-        DB[("Supabase PostgreSQL (Normalized Schema & Synthetic MSME Dataset)")]
+        DB[("Supabase PostgreSQL / SQLite Dev + CI Fallback Seeding")]
         FS["Secure File Storage (MIME + Size + SHA-256 Dedup)"]
     end
 
@@ -145,15 +145,18 @@ erDiagram
 
 ## 5. Implemented & Verified Features (Current State)
 
-- **10 Dedicated Agent Modules (`server/src/crednexus/agents/`):** `orchestrator`, `document_agent`, `cashflow_agent`, `fraud_agent`, `credit_risk_agent`, `policy_agent`, `loan_structuring_agent`, `cam_agent`, `voice_agent`, and `video_agent`, backed by `agno 3.2.1` and typed `SharedCaseBlackboard` / `A2AMessage` contracts.
+- **10 Dedicated Agent Modules (`src/crednexus/agents/`):** `orchestrator` (Agno `Team` + DAG), `document_agent`, `cashflow_agent`, `fraud_agent`, `credit_risk_agent`, `policy_agent`, `loan_structuring_agent`, `cam_agent`, `voice_agent`, and `video_agent`, backed by `agno 3.2.1` (`CredNexusAgnoModel` + `arun`), typed `SharedCaseBlackboard`, and bidirectional `A2AMessage` handoffs.
+- **Indian Banking KYB & Credit Bureau Snapshot:** Borrower intake captures `GSTIN`, `Udyam Registration Number`, and `PAN` (masked and persisted to `udyam_records` & `kyc_records`); the Officer Desk surfaces Promoter CIBIL, Commercial CMR rank, Udyam MSME status, and KYC/Sanctions screening alongside constitution details.
 - **Document Intelligence & OCR:** PyMuPDF PDF extraction + `pytesseract` image/scanned-PDF OCR adapter + semantic document-type keyword verification (flags mismatched/unreadable uploads as `NEEDS_REVIEW` with low confidence) + SHA-256 duplicate detection.
-- **Deterministic Financial & Policy Engines:** EMI, amortization schedule (exact zero-balance maturity), DSCR, FOIR, Current Ratio, TOL/TNW, GST-vs-Bank-vs-ITR reconciliation, interactive cash-flow stress simulator, circular round-trip fraud graph, and all **33 configurable lending policies** (`PASS` / `FAIL` / `NOT_APPLICABLE` / `DATA_MISSING`).
+- **Deterministic Financial & Policy Engines:** EMI, amortization schedule (exact zero-balance maturity), DSCR, FOIR, Current Ratio, TOL/TNW, **RBI Nayak Committee MPBF** (`20%` of annual turnover working capital limit), GST-vs-Bank-vs-ITR reconciliation, interactive cash-flow stress simulator, circular round-trip fraud graph, and all **33 configurable lending policies** (`PASS` / `FAIL` / `NOT_APPLICABLE` / `DATA_MISSING`).
+- **Loan Management & Borrower UX:** Upgraded Credit Officer Queue (`Loan Management Overview` with visual charts, tick-meter cards, pagination, and quick-view modal) + post-login 3-slide Indian MSME Onboarding Tour (replayable from the header) and structured product/amount/tenure selection.
 - **Account Aggregator & DigiLocker Consent Sandboxes:** `/api/v1/aa/consent`, `/api/v1/aa/fetch`, and `/api/v1/aa/digilocker/fetch` with explicit consent enforcement and audit logging.
 - **Real-Time SSE & Gov/Private Policy Intelligence:** `/api/v1/aa/stream/{case_id}` for live stage-by-stage agent updates and `/api/v1/aa/policy-intelligence` combining official Indian MSME context (9.16 Cr Udyam registrations, RBI/MoSPI sources) with bank-internal rules and sector benchmarks.
 - **Explainable Evidence Graph & CAM PDF:** Interactive SVG node-edge lineage graph in the Credit Officer Desk + downloadable ReportLab CAM PDF.
 - **Voice & Video KYC:** Multilingual (`en`, `ta`, `hi`) Web Speech STT/TTS voice assistant + live webcam `MediaRecorder` video KYC upload and officer review workflow.
 - **Security & Governance:** JWT + bcrypt auth, RBAC boundaries, Indian PII masking (PAN/Aadhaar/GSTIN/phone), OWASP LLM01 prompt-injection defense, SHA-256 hash-chained audit trail, and human-gated idempotent Mock Core-Banking Ledger.
-- **Verified Test & Build Status:** `pytest -v` (**14/14 passing** across unit, security, and ASGI E2E scenarios) and `npm run build` (`tsc && vite build` passing).
+- **Automated Dataset Bootstrap & CI/CD:** `apps/api/bootstrap_dev.py` auto-loads the 1,000-case synthetic dataset when present (see [Dataset & User Guide](docs/user-guide/dataset_and_user_guide.md)) or falls back to deterministic CI seed cases (`CASE00001`, `CASE00003`, `POL001`, `POL009`, KYC/Udyam). GitHub Actions ([ci.yml](.github/workflows/ci.yml)) runs `backend-tests` and `frontend-build` on every push/PR to `main`.
+- **Verified Test & Build Status:** `pytest -v` (**17/17 passing** locally with dataset; **16 passed, 1 skipped** in GitHub Actions CI) and `npm run build` (`tsc && vite build` passing in CI).
 
 ---
 
@@ -162,8 +165,8 @@ erDiagram
 ### Virtusa Stage 2 Requirements Status
 | Requirement | Status | Notes |
 |---|---|---|
-| Working Model (Full-Stack Live Demo) | **Implemented & Verified** | React + Litestar + Supabase (50 borrowers / 15,794 txns loaded) |
-| Documented Modular Code & Architecture Docs | **Implemented & Verified** | `docs/architecture/`, `docs/database/`, `docs/verification/` |
+| Working Model (Full-Stack Live Demo) | **Implemented & Verified** | React + Litestar + Supabase / SQLite Dev + CI (`backend-tests` & `frontend-build` green) |
+| Documented Modular Code & Architecture Docs | **Implemented & Verified** | `docs/architecture/`, `docs/database/`, `docs/verification/`, [Dataset & User Guide](docs/user-guide/dataset_and_user_guide.md) |
 | Word Architecture Document (`Sample Architecture Document.doc` template) | **Pending Manual Completion** | Fill Virtusa's `.doc` template from `docs/architecture/system_architecture.md` |
 | Final Evaluation Pitch Deck (20m pitch + 10m Q&A) | **Pending Manual Completion** | Due Dec 31, 2026 |
 

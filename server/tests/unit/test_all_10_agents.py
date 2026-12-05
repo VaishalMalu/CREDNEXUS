@@ -48,13 +48,17 @@ async def test_all_10_agents_execute_with_a2a_contract():
         "consent_captured": True,
     }
 
-    # 1. Test Master Orchestrator (runs 7 underwriting agents)
+    # 1. Test Master Orchestrator (runs 7 underwriting agents + Agno Team + bidirectional A2A)
     orch = MasterUnderwritingOrchestrator()
+    assert orch.agno_team is not None
+    assert len(orch.agno_team.members) == 7
     bb = await orch.run_case(case_id="CASE_10", borrower_id="MSME_ALL10", context=context)
     assert len(bb.execution_history) == 7
+    assert len(bb.a2a_messages) == 14  # 7 orchestrator requests + 7 specialist A2A messages
+    assert any(m.message_type == "CAM_READY" and m.sender_agent == "cam_agent" for m in bb.a2a_messages)
     assert bb.cam_summary["cam_id"].startswith("CAM_")
 
-    # 2. Test Voice & Video Agents independently
+    # 2. Test all 9 Specialists independently (Agno model wired + A2A message emitted)
     for cls in (
         DocumentIntelligenceAgent,
         CashFlowAnalysisAgent,
@@ -68,13 +72,17 @@ async def test_all_10_agents_execute_with_a2a_contract():
     ):
         agent = cls()
         assert agent.agno_agent is not None
+        assert agent.agno_agent.model is not None
+        agent_bb = SharedCaseBlackboard(case_id="CASE_10", borrower_id="MSME_ALL10", correlation_id="CORR_10")
         res = await agent.run_with_contract(
             case_id="CASE_10",
             borrower_id="MSME_ALL10",
             correlation_id="CORR_10",
             loop_no=0,
             trigger="unit_test",
-            blackboard=SharedCaseBlackboard(case_id="CASE_10", borrower_id="MSME_ALL10", correlation_id="CORR_10"),
+            blackboard=agent_bb,
             context=context,
         )
         assert res.status in (AgentExecutionStatus.COMPLETED, AgentExecutionStatus.FALLBACK_APPLIED)
+        assert len(agent_bb.a2a_messages) == 1
+        assert agent_bb.a2a_messages[0].sender_agent == agent.agent_name

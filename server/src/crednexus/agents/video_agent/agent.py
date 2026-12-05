@@ -48,6 +48,13 @@ class VideoVerificationAgent(BaseUnderwritingAgent):
             "review_status": "PENDING_HUMAN_REVIEW" if consent else "CONSENT_REQUIRED",
             "biometric_claim": False,
         }
+        self.emit_a2a_message(
+            blackboard,
+            request,
+            recipient_agent="orchestrator",
+            message_type="FINDING_REPORT" if consent else "EVIDENCE_GAP",
+            payload={"consent_captured": consent, "review_status": out["review_status"]},
+        )
         ended_at = datetime.now(UTC)
         return AgentExecutionResult(
             agent_id=self.agent_id,

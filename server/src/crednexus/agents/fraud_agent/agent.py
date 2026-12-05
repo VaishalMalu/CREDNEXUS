@@ -44,6 +44,16 @@ class FraudInvestigationAgent(BaseUnderwritingAgent):
         blackboard.financial_metrics["roundtrip_share_detected"] = fraud_res["roundtrip_share_detected"]
         blackboard.fraud_findings = fraud_res["findings"]
         context["transaction_relationships"] = fraud_res["relationships"]
+        self.emit_a2a_message(
+            blackboard,
+            request,
+            recipient_agent="credit_risk_agent",
+            message_type="FINDING_REPORT",
+            payload={
+                "roundtrip_share_detected": fraud_res["roundtrip_share_detected"],
+                "findings_count": len(fraud_res["findings"]),
+            },
+        )
 
         ended_at = datetime.now(UTC)
         return AgentExecutionResult(

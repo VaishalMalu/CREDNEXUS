@@ -44,6 +44,13 @@ class CreditRiskAgent(BaseUnderwritingAgent):
             sector_benchmark=context.get("sector_benchmark"),
         )
         blackboard.risk_assessment = risk
+        self.emit_a2a_message(
+            blackboard,
+            request,
+            recipient_agent="policy_agent",
+            message_type="FINDING_REPORT",
+            payload={"risk_grade": risk.get("risk_grade"), "risk_score": risk.get("risk_score")},
+        )
         ended_at = datetime.now(UTC)
         return AgentExecutionResult(
             agent_id=self.agent_id,

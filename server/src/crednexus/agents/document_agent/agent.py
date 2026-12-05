@@ -65,6 +65,13 @@ class DocumentIntelligenceAgent(BaseUnderwritingAgent):
 
         blackboard.documents = docs
         blackboard.evidence_gaps = gaps
+        self.emit_a2a_message(
+            blackboard,
+            request,
+            recipient_agent="cashflow_agent",
+            message_type="EVIDENCE_GAP" if flagged_docs else "FINDING_REPORT",
+            payload={"total_documents": len(docs), "flagged_or_pending": len(flagged_docs)},
+        )
         ended_at = datetime.now(UTC)
         out = {"total_documents": len(docs), "flagged_or_pending": len(flagged_docs)}
         return AgentExecutionResult(

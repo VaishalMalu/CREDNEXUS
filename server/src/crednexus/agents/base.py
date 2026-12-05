@@ -12,6 +12,7 @@ from typing import Any
 
 from crednexus.infrastructure.llm.provider import LLMProviderRouter
 from crednexus.shared.contracts.agent_contract import (
+    A2AMessage,
     AgentExecutionRequest,
     AgentExecutionResult,
     AgentExecutionStatus,
@@ -30,6 +31,28 @@ class BaseUnderwritingAgent(ABC):
 
     def __init__(self, llm_router: LLMProviderRouter | None = None) -> None:
         self.llm_router = llm_router or LLMProviderRouter()
+
+    def emit_a2a_message(
+        self,
+        blackboard: SharedCaseBlackboard,
+        request: AgentExecutionRequest,
+        *,
+        recipient_agent: str,
+        message_type: str,
+        payload: dict[str, Any] | None = None,
+    ) -> A2AMessage:
+        """Append a typed A2A message from this specialist onto the shared blackboard."""
+        msg = A2AMessage(
+            message_id=f"MSG_{uuid.uuid4().hex[:10].upper()}",
+            correlation_id=request.correlation_id,
+            case_id=request.case_id,
+            sender_agent=self.agent_name,
+            recipient_agent=recipient_agent,
+            message_type=message_type,
+            payload=payload or {},
+        )
+        blackboard.a2a_messages.append(msg)
+        return msg
 
     @abstractmethod
     async def execute(

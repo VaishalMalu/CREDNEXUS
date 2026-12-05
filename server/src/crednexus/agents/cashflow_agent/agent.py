@@ -6,7 +6,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from crednexus.agents.agno_runtime import build_agno_specialist
+from crednexus.agents.agno_runtime import build_agno_specialist, run_agno_specialist
 from crednexus.agents.base import BaseUnderwritingAgent, _hash_payload
 from crednexus.modules.financial_engine.application.services.calculator import compute_case_financial_metrics
 from crednexus.shared.contracts.agent_contract import (
@@ -26,6 +26,7 @@ class CashFlowAnalysisAgent(BaseUnderwritingAgent):
         self.agno_agent = build_agno_specialist(
             name="CashFlowAnalysisAgent",
             instructions="Explain deterministic DSCR, FOIR, and GST-vs-Bank-vs-ITR cash-flow metrics without altering numbers.",
+            llm_router=self.llm_router,
         )
 
     async def execute(
@@ -51,10 +52,25 @@ class CashFlowAnalysisAgent(BaseUnderwritingAgent):
             f"DSCR: {metrics['dscr_bank_verified']}x; FOIR: {metrics['foir']}; "
             f"GST vs Bank mismatch: {metrics['gst_vs_bank_mismatch_pct']}."
         )
-        llm_resp = await self.llm_router.generate_explanation(
+        llm_resp = await run_agno_specialist(
+            self.agno_agent,
             system_prompt="You are a senior MSME cash-flow analyst. Explain these verified metrics concisely without altering numbers.",
             user_prompt=det_summary,
             deterministic_summary=det_summary,
+            llm_router=self.llm_router,
+        )
+        mismatch = metrics.get("gst_vs_bank_mismatch_pct")
+        self.emit_a2a_message(
+            blackboard,
+            request,
+            recipient_agent="credit_risk_agent",
+            message_type="EVIDENCE_GAP" if mismatch is not None and mismatch > 0.25 else "FINDING_REPORT",
+            payload={
+                "dscr_bank_verified": metrics.get("dscr_bank_verified"),
+                "foir": metrics.get("foir"),
+                "gst_vs_bank_mismatch_pct": mismatch,
+                "nayak_mpbf_limit_inr": metrics.get("nayak_mpbf_limit_inr"),
+            },
         )
 
         ended_at = datetime.now(UTC)

@@ -6,7 +6,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from crednexus.agents.agno_runtime import build_agno_specialist
+from crednexus.agents.agno_runtime import build_agno_specialist, run_agno_specialist
 from crednexus.agents.base import BaseUnderwritingAgent, _hash_payload
 from crednexus.modules.cam_generation.application.services.cam_builder import build_cam_payload
 from crednexus.shared.contracts.agent_contract import (
@@ -26,6 +26,7 @@ class CamGenerationAgent(BaseUnderwritingAgent):
         self.agno_agent = build_agno_specialist(
             name="CamGenerationAgent",
             instructions="Prepare an evidence-backed Credit Appraisal Memo executive summary without fabricating facts.",
+            llm_router=self.llm_router,
         )
 
     async def execute(
@@ -45,10 +46,12 @@ class CamGenerationAgent(BaseUnderwritingAgent):
             f"Proposed structure: INR {float(blackboard.loan_proposal.get('recommended_amount_inr') or 0):,.2f} "
             f"for {blackboard.loan_proposal.get('recommended_tenure_months')} months."
         )
-        llm_resp = await self.llm_router.generate_explanation(
+        llm_resp = await run_agno_specialist(
+            self.agno_agent,
             system_prompt="You are an MSME credit underwriter writing a concise executive summary for a Credit Appraisal Memo.",
             user_prompt=det_narrative,
             deterministic_summary=det_narrative,
+            llm_router=self.llm_router,
         )
         cam = build_cam_payload(
             case_id=request.case_id,
@@ -64,6 +67,13 @@ class CamGenerationAgent(BaseUnderwritingAgent):
             narrative_summary=llm_resp.content,
         )
         blackboard.cam_summary = cam
+        self.emit_a2a_message(
+            blackboard,
+            request,
+            recipient_agent="orchestrator",
+            message_type="CAM_READY",
+            payload={"cam_id": cam["cam_id"], "ai_recommendation": cam["ai_recommendation"]},
+        )
         ended_at = datetime.now(UTC)
         return AgentExecutionResult(
             agent_id=self.agent_id,

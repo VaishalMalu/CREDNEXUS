@@ -60,6 +60,14 @@ class PolicyComplianceAgent(BaseUnderwritingAgent):
             parameter_values=params,
         )
         blackboard.policy_evaluations = evals
+        hard_stops = sum(1 for e in evals if e["result"] == "FAIL" and "Hard stop" in e["severity"])
+        self.emit_a2a_message(
+            blackboard,
+            request,
+            recipient_agent="loan_structuring_agent",
+            message_type="POLICY_BREACH_ALERT" if hard_stops else "FINDING_REPORT",
+            payload={"total": len(evals), "hard_stops": hard_stops},
+        )
         ended_at = datetime.now(UTC)
         return AgentExecutionResult(
             agent_id=self.agent_id,

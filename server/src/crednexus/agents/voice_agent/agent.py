@@ -51,6 +51,13 @@ class VoiceVerificationAgent(BaseUnderwritingAgent):
             pending_gaps=pending_gaps,
             application_status=str(context.get("application_status", "UNDER_INVESTIGATION")),
         )
+        self.emit_a2a_message(
+            blackboard,
+            request,
+            recipient_agent="orchestrator",
+            message_type="FINDING_REPORT",
+            payload={"language": lang, "intent": reply.get("intent")},
+        )
         ended_at = datetime.now(UTC)
         return AgentExecutionResult(
             agent_id=self.agent_id,

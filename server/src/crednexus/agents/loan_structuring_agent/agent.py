@@ -44,6 +44,16 @@ class LoanStructuringAgent(BaseUnderwritingAgent):
             policy_evaluations=blackboard.policy_evaluations,
         )
         blackboard.loan_proposal = proposal
+        self.emit_a2a_message(
+            blackboard,
+            request,
+            recipient_agent="cam_agent",
+            message_type="PROPOSAL_READY",
+            payload={
+                "proposal_id": proposal.get("proposal_id"),
+                "recommended_amount_inr": proposal.get("recommended_amount_inr"),
+            },
+        )
         ended_at = datetime.now(UTC)
         return AgentExecutionResult(
             agent_id=self.agent_id,

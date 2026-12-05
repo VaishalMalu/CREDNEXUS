@@ -380,6 +380,7 @@ class UnderwritingController(Controller):
             "correlation_id": bb.correlation_id,
             "loop_no": loop_no,
             "executions": [r.model_dump() for r in bb.execution_history],
+            "a2a_messages": [m.model_dump() for m in bb.a2a_messages],
             "cam_id": bb.cam_summary.get("cam_id") if bb.cam_summary else None,
         }
 

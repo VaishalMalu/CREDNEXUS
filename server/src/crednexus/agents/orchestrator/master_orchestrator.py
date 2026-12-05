@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from crednexus.agents.agno_runtime import build_agno_orchestrator_team
 from crednexus.agents.specialists import (
     CamGenerationAgent,
     CashFlowAnalysisAgent,
@@ -58,6 +59,9 @@ class MasterUnderwritingOrchestrator:
             "loan_structuring_agent": LoanStructuringAgent(),
             "cam_agent": CamGenerationAgent(),
         }
+        self.agno_team = build_agno_orchestrator_team(
+            [getattr(agent, "agno_agent", None) for agent in self.agents.values()]
+        )
 
     def resolve_affected_agents(self, changed_modules: list[str] | None) -> set[str]:
         if not changed_modules:
