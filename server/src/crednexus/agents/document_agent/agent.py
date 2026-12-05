@@ -102,7 +102,7 @@ class DocumentIntelligenceAgent(BaseUnderwritingAgent):
             case_id=request.case_id,
             execution_id=request.execution_id,
             status=AgentExecutionStatus.COMPLETED,
-            confidence=0.95,
+            confidence=0.95 if docs else 0.30,
             findings=findings,
             evidence_references=[str(d.get("evidence_id") or d.get("document_id")) for d in docs[:10]],
             output_payload=out,

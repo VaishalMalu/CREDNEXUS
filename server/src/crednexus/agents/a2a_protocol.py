@@ -24,6 +24,13 @@ class TaskState(StrEnum):
     CANCELED = "canceled"
 
 
+class JsonRpcMethod(StrEnum):
+    TASKS_SEND = "tasks/send"
+    MESSAGE_SEND = "message/send"
+    TASKS_GET = "tasks/get"
+    TASKS_CANCEL = "tasks/cancel"
+
+
 class TextPart(BaseModel):
     type: Literal["text"] = "text"
     text: str

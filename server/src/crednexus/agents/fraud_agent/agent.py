@@ -64,7 +64,7 @@ class FraudInvestigationAgent(BaseUnderwritingAgent):
             case_id=request.case_id,
             execution_id=request.execution_id,
             status=AgentExecutionStatus.COMPLETED,
-            confidence=0.88,
+            confidence=0.88 if context.get("transactions") else 0.25,
             findings=fraud_res["findings"],
             output_payload={
                 "roundtrip_share_detected": fraud_res["roundtrip_share_detected"],

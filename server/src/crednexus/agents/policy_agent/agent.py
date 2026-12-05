@@ -75,7 +75,7 @@ class PolicyComplianceAgent(BaseUnderwritingAgent):
             case_id=request.case_id,
             execution_id=request.execution_id,
             status=AgentExecutionStatus.COMPLETED,
-            confidence=1.0,
+            confidence=1.0 if evals else 0.30,
             output_payload={
                 "total": len(evals),
                 "hard_stops": sum(1 for e in evals if e["result"] == "FAIL" and "Hard stop" in e["severity"]),

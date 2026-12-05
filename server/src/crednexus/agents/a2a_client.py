@@ -20,6 +20,7 @@ from crednexus.agents.a2a_protocol import (
     A2ATask,
     AgentCard,
     DataPart,
+    JsonRpcMethod,
     JsonRpcRequest,
     JsonRpcResponse,
     TaskState,
@@ -132,7 +133,7 @@ class A2ARuntimeClient:
             user_msg = A2AProtocolMessage(role="user", parts=parts)
             rpc_req = JsonRpcRequest(
                 id=f"REQ_{uuid.uuid4().hex[:8].upper()}",
-                method="tasks/send",
+                method=JsonRpcMethod.TASKS_SEND.value,
                 params={
                     "id": tid,
                     "sessionId": session_id or f"SESS_{uuid.uuid4().hex[:8].upper()}",
@@ -150,7 +151,7 @@ class A2ARuntimeClient:
                 await asyncio.sleep(0.25)
                 poll_req = JsonRpcRequest(
                     id=f"REQ_{uuid.uuid4().hex[:8].upper()}",
-                    method="tasks/get",
+                    method=JsonRpcMethod.TASKS_GET.value,
                     params={"id": task.id},
                 )
                 poll_resp = await self._post_with_retry(client, rpc_url, poll_req, headers)
