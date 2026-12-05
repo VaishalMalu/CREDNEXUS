@@ -1,4 +1,4 @@
-"""Litestar controller & UTCP endpoints for Autonomous Video/Voice PD."""
+"""Litestar controller & UTCP endpoints for Autonomous Video/Voice PD (DB-backed)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,16 @@ from uuid import uuid4
 
 from litestar import Controller, get, post
 from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from crednexus.infrastructure.database.models import (
+    AgentFinding,
+    FinancialMetric,
+    LoanApplication,
+    Notification,
+    VideoSession,
+)
 from crednexus.modules.video_pd.engine import (
     evaluate_collateral_vision,
     evaluate_geofence,
@@ -30,7 +39,6 @@ class StartPDSessionRequest(BaseModel):
     preferred_language: Literal["ta-IN", "hi-IN", "en-IN"] = "en-IN"
     registered_business_geo: GeoPoint
     collateral_geo: GeoPoint | None = None
-    open_a2a_objections: list[str] = Field(default_factory=list)
 
 
 class CompletePDSessionRequest(BaseModel):
@@ -40,9 +48,7 @@ class CompletePDSessionRequest(BaseModel):
     snapshots: list[VisionCheckpointFrame] = Field(default_factory=list)
     transcript: list[TranscriptTurn] = Field(default_factory=list)
     spoken_monthly_sales: float | None = None
-    ground_truth_monthly_sales: float | None = None
     spoken_monthly_emi: float | None = None
-    ground_truth_monthly_emi: float | None = None
 
 
 class GeofenceCheckRequest(BaseModel):
@@ -90,7 +96,18 @@ class VideoPDController(Controller):
     path = "/api/v1"
 
     @post("/pd/sessions/start")
-    async def start_pd_session(self, data: StartPDSessionRequest) -> dict[str, Any]:
+    async def start_pd_session(
+        self, data: StartPDSessionRequest, db_session: AsyncSession
+    ) -> dict[str, Any]:
+        # Pull open anomaly findings dynamically from PostgreSQL
+        findings_res = await db_session.execute(
+            select(AgentFinding).where(
+                AgentFinding.case_id == data.case_id,
+                AgentFinding.severity.in_(["HIGH", "CRITICAL"]),
+            )
+        )
+        dynamic_questions = [f.summary for f in findings_res.scalars().all() if f.summary]
+
         session_id = f"PD-{uuid4().hex[:10].upper()}"
         cfg = PDSessionConfig(
             session_id=session_id,
@@ -99,23 +116,37 @@ class VideoPDController(Controller):
             preferred_language=data.preferred_language,
             registered_business_geo=data.registered_business_geo,
             collateral_geo=data.collateral_geo,
-            dynamic_anomaly_questions=data.open_a2a_objections,
+            dynamic_anomaly_questions=dynamic_questions,
         )
-        phases = [
-            {"phase": 1, "name": "Geotag, Liveness & Identity Lock", "duration_sec": "0:00-1:30"},
-            {"phase": 2, "name": "Dynamic Anomaly-Driven Business Q&A", "duration_sec": "1:30-4:00"},
-            {"phase": 3, "name": "Guided Camera Walkthrough (Premises / Stock / Land)", "duration_sec": "4:00-7:00"},
-            {"phase": 4, "name": "Bilingual Transcription & Fact-Check", "duration_sec": "Post-Call"},
-        ]
-        return {"config": cfg.model_dump(), "phases": phases}
+        db_session.add(
+            VideoSession(
+                session_id=session_id,
+                case_id=data.case_id,
+                status="STARTED",
+                consent_captured=True,
+                checklist_json={"pd_type": data.pd_type, "questions": dynamic_questions},
+            )
+        )
+        await db_session.commit()
+        return {"config": cfg.model_dump()}
 
     @post("/pd/sessions/complete")
-    async def complete_pd_session(self, data: CompletePDSessionRequest) -> dict[str, Any]:
+    async def complete_pd_session(
+        self, data: CompletePDSessionRequest, db_session: AsyncSession
+    ) -> dict[str, Any]:
+        # Fetch ground-truth financial metrics from PostgreSQL
+        metrics_res = await db_session.execute(
+            select(FinancialMetric).where(FinancialMetric.case_id == data.case_id)
+        )
+        metrics = metrics_res.scalar_one_or_none()
+        gt_sales = float(metrics.avg_monthly_inflow) if metrics and metrics.avg_monthly_inflow else None
+        gt_emi = float(metrics.existing_monthly_emi) if metrics and metrics.existing_monthly_emi else None
+
         fact_checks = verify_spoken_facts(
             spoken_monthly_sales=data.spoken_monthly_sales,
-            ground_truth_monthly_sales=data.ground_truth_monthly_sales,
+            ground_truth_monthly_sales=gt_sales,
             spoken_monthly_emi=data.spoken_monthly_emi,
-            ground_truth_monthly_emi=data.ground_truth_monthly_emi,
+            ground_truth_monthly_emi=gt_emi,
         )
         report: VideoPDReport = triage_pd_decision(
             session_id=data.session_id,
@@ -125,6 +156,16 @@ class VideoPDController(Controller):
             snapshots=data.snapshots,
         )
         report.transcript = data.transcript
+
+        sess_res = await db_session.execute(
+            select(VideoSession).where(VideoSession.session_id == data.session_id)
+        )
+        sess = sess_res.scalar_one_or_none()
+        if sess is not None:
+            sess.status = report.overall_pd_status
+            sess.checklist_json = report.model_dump()
+            await db_session.commit()
+
         return report.model_dump()
 
     @post("/utcp/pd/geofence-check", tags=["utcp", "video_pd"])
@@ -152,54 +193,13 @@ class VideoPDController(Controller):
     async def utcp_evaluate_vision(self, data: VisionEvalRequest) -> dict[str, Any]:
         return evaluate_collateral_vision(data.snapshots)
 
-    @get("/pd/demo-scenarios")
-    async def list_demo_scenarios(self) -> dict[str, Any]:
-        return {
-            "scenarios": [
-                {
-                    "id": "DEMO-1-FAST-TRACK",
-                    "title": "Clean Fast-Track MSME",
-                    "loan_amount_inr": 1800000,
-                    "preferred_language": "ta-IN",
-                    "pd_type": "MSME_BUSINESS_PD",
-                    "expected_outcome": "VERIFIED_PASS",
-                    "summary": "96% GST-to-bank match, clean Tamil/English Video PD shop walkthrough, fast approval under RBI INR 20L collateral-free rule.",
-                },
-                {
-                    "id": "DEMO-2-SHADOW-DEBT",
-                    "title": "Thin-File MSME with Hidden Shadow Debt",
-                    "loan_amount_inr": 2500000,
-                    "preferred_language": "en-IN",
-                    "pd_type": "MSME_BUSINESS_PD",
-                    "expected_outcome": "COUNTER_OFFER_16_5L",
-                    "summary": "Unrecorded weekly fintech EMI discovered; initial INR 25L request restructured into compliant INR 16.5L Debt-Consolidation Counter-Offer.",
-                },
-                {
-                    "id": "DEMO-3-CIRCULAR-FRAUD",
-                    "title": "Circular Trading Fraud & Prompt-Injection Attempt",
-                    "loan_amount_inr": 3000000,
-                    "preferred_language": "hi-IN",
-                    "pd_type": "MSME_BUSINESS_PD",
-                    "expected_outcome": "REJECTED_FRAUD_BLOCKED",
-                    "summary": "Prompt-injection override blocked; 3-hop circular loop inflating sales by 38% detected; disbursal hard-blocked.",
-                },
-                {
-                    "id": "DEMO-4-LAND-CONTRADICTION",
-                    "title": "Land/Property-Backed Loan with Video PD Contradiction",
-                    "loan_amount_inr": 3500000,
-                    "preferred_language": "ta-IN",
-                    "pd_type": "LAND_PROPERTY_COLLATERAL_PD",
-                    "expected_outcome": "ESCALATE_PHYSICAL_FIELD_VISIT",
-                    "summary": "Video PD GPS shows borrower 14 km away and camera reveals undeclared commercial tenant; triggers Physical Field Verification ticket.",
-                },
-            ]
-        }
-
     @post("/pd/live-calls/schedule")
-    async def schedule_live_call(self, data: ScheduleLiveCallRequest) -> dict[str, Any]:
+    async def schedule_live_call(
+        self, data: ScheduleLiveCallRequest, db_session: AsyncSession
+    ) -> dict[str, Any]:
         call_id = f"LIVE-{uuid4().hex[:10].upper()}"
         room_token = uuid4().hex[:16]
-        return {
+        payload = {
             "call_id": call_id,
             "case_id": data.case_id,
             "officer_name": data.officer_name,
@@ -210,23 +210,88 @@ class VideoPDController(Controller):
             "custom_questions": data.custom_questions,
             "status": "INVITED" if data.mode == "SCHEDULED" else "LIVE_READY",
             "webrtc_join_url": f"/pd-live/{call_id}?token={room_token}",
-            "borrower_notification": f"Officer {data.officer_name} requested a {data.duration_minutes}-min Live Video Verification ({data.scheduled_slot or 'Instant'}).",
         }
+        db_session.add(
+            VideoSession(
+                session_id=call_id,
+                case_id=data.case_id,
+                status=payload["status"],
+                consent_captured=False,
+                checklist_json=payload,
+            )
+        )
+        app_res = await db_session.execute(
+            select(LoanApplication).where(LoanApplication.case_id == data.case_id)
+        )
+        app_row = app_res.scalar_one_or_none()
+        if app_row is not None:
+            db_session.add(
+                Notification(
+                    notification_id=f"NTF-{uuid4().hex[:10].upper()}",
+                    case_id=data.case_id,
+                    recipient_role="BORROWER",
+                    channel="IN_APP",
+                    message=f"Officer {data.officer_name} requested a {data.duration_minutes}-min Live Video Verification ({payload['scheduled_slot']}).",
+                )
+            )
+        await db_session.commit()
+        return payload
 
     @post("/pd/live-calls/{call_id:str}/respond")
-    async def respond_live_call(self, call_id: str, data: RespondLiveCallRequest) -> dict[str, Any]:
-        return {
-            "call_id": call_id,
-            "status": "CONFIRMED" if data.action == "ACCEPT" else "RESCHEDULE_PROPOSED",
-            "confirmed_slot": data.alternate_slot if data.action == "PROPOSE_ALTERNATE" else "ACCEPTED_ORIGINAL",
-        }
+    async def respond_live_call(
+        self, call_id: str, data: RespondLiveCallRequest, db_session: AsyncSession
+    ) -> dict[str, Any]:
+        sess_res = await db_session.execute(
+            select(VideoSession).where(VideoSession.session_id == call_id)
+        )
+        sess = sess_res.scalar_one_or_none()
+        new_status = "CONFIRMED" if data.action == "ACCEPT" else "RESCHEDULE_PROPOSED"
+        confirmed_slot = data.alternate_slot if data.action == "PROPOSE_ALTERNATE" else "ACCEPTED_ORIGINAL"
+        if sess is not None:
+            sess.status = new_status
+            meta = dict(sess.checklist_json or {})
+            meta["status"] = new_status
+            meta["confirmed_slot"] = confirmed_slot
+            sess.checklist_json = meta
+            await db_session.commit()
+        return {"call_id": call_id, "status": new_status, "confirmed_slot": confirmed_slot}
 
     @post("/pd/live-calls/{call_id:str}/complete")
-    async def complete_live_call(self, call_id: str, data: CompleteLiveCallRequest) -> dict[str, Any]:
+    async def complete_live_call(
+        self, call_id: str, data: CompleteLiveCallRequest, db_session: AsyncSession
+    ) -> dict[str, Any]:
+        sess_res = await db_session.execute(
+            select(VideoSession).where(VideoSession.session_id == call_id)
+        )
+        sess = sess_res.scalar_one_or_none()
+        final_status = "RESOLVED_BY_OFFICER_PD" if data.verification_satisfied else "FOLLOW_UP_REQUIRED"
+        if sess is not None:
+            sess.status = final_status
+            meta = dict(sess.checklist_json or {})
+            meta["status"] = final_status
+            meta["verified_agenda_items"] = data.verified_agenda_items
+            meta["officer_notes"] = data.officer_notes
+            sess.checklist_json = meta
+            await db_session.commit()
         return {
             "call_id": call_id,
-            "status": "RESOLVED_BY_OFFICER_PD" if data.verification_satisfied else "FOLLOW_UP_REQUIRED",
+            "status": final_status,
             "verified_agenda_items": data.verified_agenda_items,
             "officer_notes": data.officer_notes,
-            "cam_section": "Live Officer Video Verification",
+        }
+
+    @get("/pd/live-calls/{case_id:str}")
+    async def list_live_calls(self, case_id: str, db_session: AsyncSession) -> dict[str, Any]:
+        res = await db_session.execute(
+            select(VideoSession).where(VideoSession.case_id == case_id)
+        )
+        return {
+            "sessions": [
+                {
+                    "session_id": s.session_id,
+                    "status": s.status,
+                    "details": s.checklist_json,
+                }
+                for s in res.scalars().all()
+            ]
         }
