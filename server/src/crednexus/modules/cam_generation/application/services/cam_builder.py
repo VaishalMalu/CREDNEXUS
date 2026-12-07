@@ -101,7 +101,7 @@ def render_cam_pdf(cam_payload: dict[str, Any]) -> str:
     bp_rows = [
         ["Business Name", str(bp.get("business_name", "")), "Borrower ID", str(bp.get("borrower_id", ""))],
         ["Sector", str(bp.get("sector", "")), "Vintage (Yrs)", str(bp.get("vintage_years", ""))],
-        ["Requested Amount", f"INR {float(bp.get('requested_amount_inr') or 0):,.2f}", "Tenure", f"{bp.get('requested_tenure_months', '')} months"],
+        ["Requested Amount", f"INR {float(bp.get('requested_amount_inr') or 0):,.2f}", "Tenure", f"{bp.get('requested_tenure_months')} months" if bp.get("requested_tenure_months") else "Not specified in application"],
     ]
     t1 = Table(bp_rows, colWidths=[110, 150, 100, 140])
     t1.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.grey), ("BACKGROUND", (0, 0), (0, -1), colors.whitesmoke)]))

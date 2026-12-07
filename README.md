@@ -274,6 +274,7 @@ CREDNEXUS/
 In your **Supabase Dashboard → SQL Editor**, execute in order:
 1. [`server/migrations/001_crednexus_supabase_schema.sql`](server/migrations/001_crednexus_supabase_schema.sql)
 2. [`server/migrations/002_seed_roles_policies_products.sql`](server/migrations/002_seed_roles_policies_products.sql)
+3. [`server/migrations/004_msme_application_details.sql`](server/migrations/004_msme_application_details.sql) (adds storage for application form sections 1–22; run against an existing Supabase database. Existing local SQLite databases upgrade on backend startup.)
 
 ### Step 2: Configure Environment & Ingest Dataset
 ```powershell

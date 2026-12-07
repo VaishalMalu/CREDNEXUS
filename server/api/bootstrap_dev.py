@@ -13,7 +13,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, insert, select
+from sqlalchemy import func, insert, inspect, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from crednexus.infrastructure.database.models import (
@@ -98,6 +98,18 @@ async def init_dev_database_if_needed() -> None:
     engine = get_engine()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        application_columns = await conn.run_sync(
+            lambda sync_conn: {
+                column["name"] for column in inspect(sync_conn).get_columns("loan_applications")
+            }
+        )
+        if "application_details" not in application_columns:
+            await conn.execute(
+                text(
+                    "ALTER TABLE loan_applications "
+                    "ADD COLUMN application_details JSON NOT NULL DEFAULT '{}'"
+                )
+            )
 
     factory = get_session_factory()
     async with factory() as session:

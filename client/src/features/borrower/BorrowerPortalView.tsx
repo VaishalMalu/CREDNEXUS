@@ -7,14 +7,12 @@ import {
   IconCircleCheck,
   IconCloudUpload,
   IconFileCheck,
-  IconFilePlus,
   IconIdBadge2,
   IconLoader2,
   IconMicrophone,
   IconMicrophoneOff,
   IconPlus,
   IconSend,
-  IconSparkles,
   IconVideo,
   IconVideoOff,
   IconVolume,
@@ -23,6 +21,7 @@ import { api } from '../../api';
 import { formatINR, Language, TRANSLATIONS } from '../../i18n/translations';
 import { IconBadge, StatusPill } from '../../components/ui';
 import { AlertBanner } from '../../components';
+import { MsmeApplicationForm, type MsmeApplicationSubmission } from './MsmeApplicationForm';
 
 const SPEECH_LANG_MAP: Record<Language, string> = {
   en: 'en-IN',
@@ -40,14 +39,6 @@ const DOC_CHECKLIST = [
   { type: 'UDYAM_CERT', label: 'Udyam Registration', hint: 'MSME certificate' },
 ];
 
-function estimateMonthlyEmi(principal: number, annualRatePct: number, months: number): number {
-  if (!principal || !months || months <= 0) return 0;
-  const r = annualRatePct / 12 / 100;
-  if (r <= 0) return principal / months;
-  const factor = Math.pow(1 + r, months);
-  return (principal * r * factor) / (factor - 1);
-}
-
 export const BorrowerPortalView: React.FC<{
   language: Language;
   cases: any[];
@@ -59,39 +50,6 @@ export const BorrowerPortalView: React.FC<{
   const [selectedCaseId, setSelectedCaseId] = useState<string>(cases[0]?.case_id || '');
   const [caseDetail, setCaseDetail] = useState<any>(null);
   const [videoSessions, setVideoSessions] = useState<any[]>([]);
-  const [products, setProducts] = useState<any[]>([]);
-
-  // Application form state
-  const [businessName, setBusinessName] = useState('');
-  const [ownerName, setOwnerName] = useState('');
-  const [constitution, setConstitution] = useState('Proprietorship');
-  const [promoterMobile, setPromoterMobile] = useState('');
-  const [promoterEmail, setPromoterEmail] = useState('');
-  const [promoterDob, setPromoterDob] = useState('');
-  const [entityPan, setEntityPan] = useState('');
-  const [businessAddress, setBusinessAddress] = useState('');
-  const [pincode, setPincode] = useState('');
-  const [declaredMonthlyEmi, setDeclaredMonthlyEmi] = useState('0');
-  const [primaryBankName, setPrimaryBankName] = useState('HDFC Bank');
-  const [accountType, setAccountType] = useState('Current');
-  const [collateralType, setCollateralType] = useState('Commercial');
-  const [estimatedPropertyValue, setEstimatedPropertyValue] = useState('');
-  const [collateralAddress, setCollateralAddress] = useState('');
-  const [consentBureau, setConsentBureau] = useState(false);
-  const [consentGst, setConsentGst] = useState(false);
-  const [consentAa, setConsentAa] = useState(false);
-  const [gstin, setGstin] = useState('');
-  const [udyamNumber, setUdyamNumber] = useState('');
-  const [panNumber, setPanNumber] = useState('');
-  const [productCode, setProductCode] = useState('WORKING_CAPITAL_TERM');
-  const [sector, setSector] = useState('Fabricated Metal Products');
-  const [stateName, setStateName] = useState('Tamil Nadu');
-  const [vintageYears, setVintageYears] = useState(3.5);
-  const [turnover, setTurnover] = useState(5000000);
-  const [amount, setAmount] = useState(800000);
-  const [tenure, setTenure] = useState(36);
-  const [loanPurpose, setLoanPurpose] = useState('Working Capital & Inventory');
-
   // Document upload & AA/DigiLocker state
   const [docType, setDocType] = useState('BANK_STATEMENT');
   const [linkedGapId, setLinkedGapId] = useState<string | null>(null);
@@ -125,20 +83,6 @@ export const BorrowerPortalView: React.FC<{
 
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    api
-      .listProducts()
-      .then((rows) => {
-        if (rows?.length) {
-          setProducts(rows);
-          setProductCode(rows[0].product_code);
-        }
-      })
-      .catch(() => {
-        // Fallback to default product code if catalog unavailable
-      });
-  }, []);
 
   useEffect(() => {
     if (!selectedCaseId && cases.length > 0) {
@@ -183,17 +127,6 @@ export const BorrowerPortalView: React.FC<{
     [cases, selectedCaseId]
   );
 
-  const selectedProduct = useMemo(
-    () => products.find((p) => p.product_code === productCode) || null,
-    [products, productCode]
-  );
-
-  const illustrativeRate = selectedProduct?.base_interest_rate_pct ?? 11.25;
-  const estimatedEmi = useMemo(
-    () => estimateMonthlyEmi(amount, illustrativeRate, tenure),
-    [amount, illustrativeRate, tenure]
-  );
-
   const uploadedDocs: any[] = caseDetail?.documents || [];
   const openGaps: any[] = (caseDetail?.evidence_gaps || []).filter(
     (g: any) => g.status === 'OPEN' || g.status === 'REQUESTED'
@@ -210,35 +143,16 @@ export const BorrowerPortalView: React.FC<{
     window.speechSynthesis.speak(utter);
   };
 
-  const handleCreateApp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreateApp = async (payload: MsmeApplicationSubmission) => {
     setError(null);
     setFeedback(null);
     setSubmittingApp(true);
     try {
-      const res = await api.createApplication({
-        business_name: businessName,
-        constitution,
-        owner_name: ownerName,
-        product_code: productCode,
-        sector,
-        state: stateName,
-        vintage_years: vintageYears,
-        annual_turnover_ttm_inr: turnover,
-        requested_amount_inr: amount,
-        requested_tenure_months: tenure,
-        loan_purpose: loanPurpose,
-        gstin: gstin.trim() ? gstin.trim().toUpperCase() : undefined,
-        udyam_number: udyamNumber.trim() ? udyamNumber.trim().toUpperCase() : undefined,
-        pan_number: panNumber.trim() ? panNumber.trim().toUpperCase() : undefined,
-        submit_immediately: true,
-      });
+      const res = await api.createApplication(payload);
       setFeedback(
         `Application ${res.case_id} created! Next: upload your bank/GST documents or fetch them in one click.`
       );
       setSelectedCaseId(res.case_id);
-      setBusinessName('');
-      setOwnerName('');
       onRefresh();
       setStep('documents');
     } catch (err: any) {
@@ -644,481 +558,8 @@ export const BorrowerPortalView: React.FC<{
         <AlertBanner variant="success" message={feedback} onDismiss={() => setFeedback(null)} />
       )}
 
-      {/* STEP 1: Loan Application */}
       {step === 'apply' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-            <div className="flex items-center gap-3">
-              <IconBadge tone="indigo">
-                <IconFilePlus className="h-4 w-4" stroke={1.75} />
-              </IconBadge>
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">{t.newApplication}</h2>
-                <p className="text-[11px] text-slate-500">
-                  Tell us about your business and how much working capital or term loan you need.
-                </p>
-              </div>
-            </div>
-
-            <form onSubmit={handleCreateApp} className="space-y-3.5 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    MSME Legal / Business Name
-                  </label>
-                  <input
-                    required
-                    placeholder="e.g. Sri Murugan Auto Components"
-                    value={businessName}
-                    onChange={(e) => setBusinessName(e.target.value)}
-                    className="w-full border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    Promoter / Authorized Signatory
-                  </label>
-                  <input
-                    required
-                    placeholder="e.g. Karthik Subramanian"
-                    value={ownerName}
-                    onChange={(e) => setOwnerName(e.target.value)}
-                    className="w-full border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    Constitution
-                  </label>
-                  <select
-                    value={constitution}
-                    onChange={(e) => setConstitution(e.target.value)}
-                    className="w-full border border-slate-200 rounded-lg px-2.5 py-2 bg-white"
-                  >
-                    <option value="Proprietorship">Proprietorship</option>
-                    <option value="Partnership">Partnership</option>
-                    <option value="Private Limited">Private Limited</option>
-                    <option value="LLP">LLP</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    Udyam Number (Optional)
-                  </label>
-                  <input
-                    maxLength={24}
-                    placeholder="UDYAM-TN-01-0012345"
-                    value={udyamNumber}
-                    onChange={(e) => setUdyamNumber(e.target.value.toUpperCase())}
-                    className="w-full border border-slate-200 rounded-lg px-3 py-2 font-mono text-[11px]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    GSTIN (Optional)
-                  </label>
-                  <input
-                    maxLength={15}
-                    placeholder="33AABCU9603R1ZM"
-                    value={gstin}
-                    onChange={(e) => setGstin(e.target.value.toUpperCase())}
-                    className="w-full border border-slate-200 rounded-lg px-3 py-2 font-mono text-[11px]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    Promoter PAN
-                  </label>
-                  <input
-                    maxLength={10}
-                    placeholder="ABCDE1234F"
-                    value={panNumber}
-                    onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
-                    className="w-full border border-slate-200 rounded-lg px-3 py-2 font-mono text-[11px]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    Loan Product
-                  </label>
-                  <select
-                    value={productCode}
-                    onChange={(e) => setProductCode(e.target.value)}
-                    className="w-full border border-slate-200 rounded-lg px-2.5 py-2 bg-white"
-                  >
-                    {products.length > 0 ? (
-                      products.map((p) => (
-                        <option key={p.product_code} value={p.product_code}>
-                          {p.product_name} ({p.base_interest_rate_pct}%)
-                        </option>
-                      ))
-                    ) : (
-                      <option value="WORKING_CAPITAL_TERM">Working Capital Term Loan</option>
-                    )}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    Industry Sector
-                  </label>
-                  <input
-                    value={sector}
-                    onChange={(e) => setSector(e.target.value)}
-                    className="w-full border border-slate-200 rounded-lg px-3 py-2"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    State &amp; Vintage (Years)
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      value={stateName}
-                      onChange={(e) => setStateName(e.target.value)}
-                      className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-2"
-                    />
-                    <input
-                      type="number"
-                      step="0.5"
-                      min="0"
-                      max="60"
-                      value={vintageYears}
-                      onChange={(e) => setVintageYears(Number(e.target.value))}
-                      className="w-20 border border-slate-200 rounded-lg px-2.5 py-2 tabular-nums"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[11px] font-medium text-slate-600">Requested Loan Amount</div>
-                    <div className="text-xl font-bold text-slate-900 tabular-nums">{formatINR(amount)}</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      aria-label="Decrease loan amount"
-                      onClick={() => setAmount((prev) => Math.max(50000, prev - 100000))}
-                      className="compact-chip h-9 w-9 rounded-xl border border-slate-200 bg-white text-base font-semibold text-slate-700 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      min={50000}
-                      step={25000}
-                      value={amount}
-                      onChange={(e) => setAmount(Number(e.target.value))}
-                      className="w-28 border border-slate-200 bg-white rounded-xl px-2.5 py-1.5 text-xs text-center font-semibold tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      aria-label="Increase loan amount"
-                      onClick={() => setAmount((prev) => Math.min(50000000, prev + 100000))}
-                      className="compact-chip h-9 w-9 rounded-xl border border-slate-200 bg-white text-base font-semibold text-slate-700 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
-                  <span className="text-[11px] font-medium text-slate-600">Repayment Tenure</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[12, 24, 36, 48, 60].map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setTenure(m)}
-                        className={`compact-chip rounded-full px-3 py-1 text-[11px] font-semibold transition-all duration-150 cursor-pointer ${
-                          tenure === m
-                            ? 'bg-[#3b2878] text-white'
-                            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
-                        }`}
-                      >
-                        {m}m
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  Annual Turnover ({formatINR(turnover)})
-                </label>
-                <input
-                  type="number"
-                  min={100000}
-                  step={50000}
-                  value={turnover}
-                  onChange={(e) => setTurnover(Number(e.target.value))}
-                  className="w-full border border-slate-200 rounded-lg px-3 py-2 tabular-nums"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  Purpose of Loan
-                </label>
-                <input
-                  value={loanPurpose}
-                  onChange={(e) => setLoanPurpose(e.target.value)}
-                  placeholder="e.g. Machinery purchase, raw material inventory"
-                  className="w-full border border-slate-200 rounded-lg px-3 py-2"
-                />
-              </div>
-
-              {/* Contact, KYC & Registered Address */}
-              <div className="pt-2 border-t border-slate-100 space-y-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Contact, KYC &amp; Registered Premises
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <input
-                    type="tel"
-                    required
-                    placeholder="Promoter Mobile (10-digit)*"
-                    value={promoterMobile}
-                    onChange={(e) => setPromoterMobile(e.target.value)}
-                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="email"
-                    required
-                    placeholder="Promoter Email*"
-                    value={promoterEmail}
-                    onChange={(e) => setPromoterEmail(e.target.value)}
-                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="date"
-                    required
-                    title="Promoter Date of Birth"
-                    value={promoterDob}
-                    onChange={(e) => setPromoterDob(e.target.value)}
-                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs"
-                  />
-                </div>
-                {constitution !== 'Proprietorship' && (
-                  <input
-                    type="text"
-                    required
-                    placeholder="Entity PAN (Required for Partnership / Pvt Ltd / LLP)*"
-                    value={entityPan}
-                    onChange={(e) => setEntityPan(e.target.value.toUpperCase())}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
-                  />
-                )}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <input
-                    type="text"
-                    required
-                    placeholder="Registered Business Address (for GPS Geofence)*"
-                    value={businessAddress}
-                    onChange={(e) => setBusinessAddress(e.target.value)}
-                    className="sm:col-span-2 rounded-lg border border-slate-200 px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="text"
-                    required
-                    maxLength={6}
-                    placeholder="Pin Code (6-digit)*"
-                    value={pincode}
-                    onChange={(e) => setPincode(e.target.value)}
-                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs"
-                  />
-                </div>
-              </div>
-
-              {/* Financial & Debt Obligations */}
-              <div className="pt-2 border-t border-slate-100 space-y-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Existing Debt &amp; Primary Bank
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <input
-                    type="number"
-                    min={0}
-                    placeholder="Declared Monthly EMIs (₹)"
-                    value={declaredMonthlyEmi}
-                    onChange={(e) => setDeclaredMonthlyEmi(e.target.value)}
-                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="text"
-                    required
-                    placeholder="Primary Operating Bank*"
-                    value={primaryBankName}
-                    onChange={(e) => setPrimaryBankName(e.target.value)}
-                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs"
-                  />
-                  <select
-                    value={accountType}
-                    onChange={(e) => setAccountType(e.target.value)}
-                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs bg-white"
-                  >
-                    <option value="Current">Current Account</option>
-                    <option value="CC">Cash Credit (CC)</option>
-                    <option value="OD">Overdraft (OD)</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Conditional Collateral Section (> ₹20L) */}
-              {Number(amount || 0) > 2000000 && (
-                <div className="p-3 rounded-xl border border-amber-200 bg-amber-50/60 space-y-3">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
-                    Collateral Details (Required Above ₹20,00,000 RBI MSE Cap)
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <select
-                      value={collateralType}
-                      onChange={(e) => setCollateralType(e.target.value)}
-                      className="rounded-lg border border-amber-200 px-3 py-2 text-xs bg-white"
-                    >
-                      <option value="Commercial">Commercial Property</option>
-                      <option value="Residential">Residential Property</option>
-                      <option value="Industrial">Industrial Shed</option>
-                      <option value="Open Land">Open Land</option>
-                      <option value="CGTMSE">CGTMSE Guarantee Cover</option>
-                    </select>
-                    <input
-                      type="number"
-                      required
-                      placeholder="Estimated Value (₹)*"
-                      value={estimatedPropertyValue}
-                      onChange={(e) => setEstimatedPropertyValue(e.target.value)}
-                      className="rounded-lg border border-amber-200 px-3 py-2 text-xs bg-white"
-                    />
-                    <input
-                      type="text"
-                      required
-                      placeholder="Property Address / GPS*"
-                      value={collateralAddress}
-                      onChange={(e) => setCollateralAddress(e.target.value)}
-                      className="rounded-lg border border-amber-200 px-3 py-2 text-xs bg-white"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Mandatory Regulatory Consents */}
-              <div className="pt-2 border-t border-slate-100 space-y-2 text-xs text-slate-700">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked={consentBureau} onChange={(e) => setConsentBureau(e.target.checked)} />
-                  <span>I consent to Consumer &amp; Commercial Credit Bureau (CIBIL/CMR) pull.</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked={consentGst} onChange={(e) => setConsentGst(e.target.checked)} />
-                  <span>I consent to GSTIN &amp; Udyam API verification.</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked={consentAa} onChange={(e) => setConsentAa(e.target.checked)} />
-                  <span>I consent to Account Aggregator (AA) &amp; Bank Statement analysis.</span>
-                </label>
-              </div>
-
-              <button
-                type="submit"
-                disabled={submittingApp || !consentBureau || !consentGst || !consentAa}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#3b2878] text-white py-2.5 font-semibold hover:bg-[#4c1d95] active:scale-[0.99] disabled:opacity-50 transition-all duration-150 cursor-pointer"
-              >
-                {submittingApp && <IconLoader2 className="h-4 w-4 animate-spin" />}
-                {submittingApp ? 'Submitting Application...' : 'Submit & Continue to Documents'}
-              </button>
-            </form>
-          </div>
-
-          {/* Live EMI Preview & Recommended Facilities */}
-          <div className="lg:col-span-4 space-y-4">
-            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-              <div className="flex items-center gap-2.5">
-                <IconBadge tone="emerald">
-                  <IconSparkles className="h-4 w-4" stroke={1.75} />
-                </IconBadge>
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Indicative Loan Estimate</h3>
-                  <p className="text-[11px] text-slate-500">Updates live as you adjust amount or tenure</p>
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
-                <div>
-                  <div className="text-[11px] text-slate-500">Estimated Monthly EMI</div>
-                  <div className="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    {Number(amount || 0) <= 2000000
-                      ? 'RBI Collateral-Free Eligible (≤ ₹20L)'
-                      : 'Collateral / CGTMSE Required (> ₹20L)'}
-                  </div>
-                  <div className="text-2xl font-bold text-[#3b2878] tabular-nums mt-0.5">
-                    {formatINR(Math.round(estimatedEmi))}
-                    <span className="text-xs font-normal text-slate-500"> / mo</span>
-                  </div>
-                </div>
-                <div className="pt-2 border-t border-slate-200/80 grid grid-cols-2 gap-2 text-xs">
-                  <div>
-                    <div className="text-[10px] text-slate-500">Base Rate</div>
-                    <div className="font-semibold text-slate-800 tabular-nums">{illustrativeRate}% p.a.</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-slate-500">Tenure</div>
-                    <div className="font-semibold text-slate-800 tabular-nums">{tenure} months</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {products.length > 0 && (
-              <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-                <div className="text-xs font-semibold text-slate-900">Recommended MSME Facilities</div>
-                <div className="space-y-2">
-                  {products.map((p) => {
-                    const isPicked = p.product_code === productCode;
-                    return (
-                      <div
-                        key={p.product_code}
-                        className={`rounded-xl border p-3 text-xs transition-all duration-150 ${
-                          isPicked
-                            ? 'border-[#3b2878] bg-[#3b2878]/[0.04]'
-                            : 'border-slate-200 bg-slate-50/60'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="font-semibold text-slate-900 truncate">{p.product_name}</div>
-                            <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
-                              From {p.base_interest_rate_pct}% p.a. · Up to {formatINR(p.max_amount_inr)}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setProductCode(p.product_code)}
-                            className={`compact-chip shrink-0 rounded-full px-3 py-1 text-[10px] font-semibold transition-colors cursor-pointer ${
-                              isPicked
-                                ? 'bg-[#3b2878] text-white'
-                                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-                            }`}
-                          >
-                            {isPicked ? 'Selected' : 'Select'}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        <MsmeApplicationForm submitting={submittingApp} onSubmit={handleCreateApp} />
       )}
 
       {/* STEP 2: Documents & Instant Bank/KYC Fetch */}
