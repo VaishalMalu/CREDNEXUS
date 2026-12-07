@@ -730,7 +730,7 @@ export const BorrowerPortalView: React.FC<{
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    Promoter PAN (Masked)
+                    Promoter PAN
                   </label>
                   <input
                     maxLength={10}
