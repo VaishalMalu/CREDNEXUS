@@ -694,6 +694,7 @@ export const BorrowerPortalView: React.FC<{
                     Constitution
                   </label>
                   <select
+                    aria-label="Constitution"
                     value={constitution}
                     onChange={(e) => setConstitution(e.target.value)}
                     className="w-full border border-slate-200 rounded-lg px-2.5 py-2 bg-white"
@@ -748,6 +749,7 @@ export const BorrowerPortalView: React.FC<{
                     Loan Product
                   </label>
                   <select
+                    aria-label="Loan Product"
                     value={productCode}
                     onChange={(e) => setProductCode(e.target.value)}
                     className="w-full border border-slate-200 rounded-lg px-2.5 py-2 bg-white"
@@ -768,6 +770,7 @@ export const BorrowerPortalView: React.FC<{
                     Industry Sector
                   </label>
                   <input
+                    aria-label="Industry Sector"
                     value={sector}
                     onChange={(e) => setSector(e.target.value)}
                     className="w-full border border-slate-200 rounded-lg px-3 py-2"
@@ -779,11 +782,13 @@ export const BorrowerPortalView: React.FC<{
                   </label>
                   <div className="flex gap-2">
                     <input
+                      aria-label="State"
                       value={stateName}
                       onChange={(e) => setStateName(e.target.value)}
                       className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-2"
                     />
                     <input
+                      aria-label="Business Vintage in Years"
                       type="number"
                       step="0.5"
                       min="0"
@@ -812,6 +817,7 @@ export const BorrowerPortalView: React.FC<{
                       −
                     </button>
                     <input
+                      aria-label="Requested Loan Amount"
                       type="number"
                       min={50000}
                       step={25000}
@@ -962,6 +968,7 @@ export const BorrowerPortalView: React.FC<{
                     className="rounded-lg border border-slate-200 px-3 py-2 text-xs"
                   />
                   <select
+                    aria-label="Bank Account Type"
                     value={accountType}
                     onChange={(e) => setAccountType(e.target.value)}
                     className="rounded-lg border border-slate-200 px-3 py-2 text-xs bg-white"
@@ -981,6 +988,7 @@ export const BorrowerPortalView: React.FC<{
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <select
+                      aria-label="Collateral Type"
                       value={collateralType}
                       onChange={(e) => setCollateralType(e.target.value)}
                       className="rounded-lg border border-amber-200 px-3 py-2 text-xs bg-white"
@@ -1095,7 +1103,7 @@ export const BorrowerPortalView: React.FC<{
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="font-semibold text-slate-900 truncate">{p.product_name}</div>
-                            <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                            <div className="text-[11px] text-slate-600 tabular-nums mt-0.5">
                               From {p.base_interest_rate_pct}% p.a. · Up to {formatINR(p.max_amount_inr)}
                             </div>
                           </div>
