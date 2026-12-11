@@ -117,6 +117,7 @@ class ApplicationsController(Controller):
 
         borrower_id = f"MSME_{uuid.uuid4().hex[:8].upper()}"
         case_id = f"CASE_{uuid.uuid4().hex[:8].upper()}"
+        form_section_02 = data.application_details.get("section_02", {})
 
         borrower = BorrowerORM(
             borrower_id=borrower_id,
@@ -127,8 +128,16 @@ class ApplicationsController(Controller):
             sector=data.sector,
             state=data.state,
             district=data.district,
+            pin_code=form_section_02.get("registeredPin") or None,
+            business_address=form_section_02.get("registeredAddress") or None,
+            contact_email=form_section_02.get("registeredEmail") or None,
+            contact_phone=form_section_02.get("registeredMobile") or None,
             vintage_years=Decimal(str(data.vintage_years)),
-            annual_turnover_ttm_inr=Decimal(str(data.annual_turnover_ttm_inr)),
+            annual_turnover_ttm_inr=(
+                Decimal(str(data.annual_turnover_ttm_inr))
+                if data.annual_turnover_ttm_inr is not None
+                else None
+            ),
             application_date=date.today(),
             loan_product=data.product_code,
             loan_purpose=data.loan_purpose,
@@ -147,6 +156,7 @@ class ApplicationsController(Controller):
             requested_amount_inr=Decimal(str(data.requested_amount_inr)),
             requested_tenure_months=data.requested_tenure_months,
             loan_purpose=data.loan_purpose,
+            application_details=data.application_details,
             status="SUBMITTED" if data.submit_immediately else "DRAFT",
             current_stage="DOCUMENT_INTAKE",
             is_synthetic_demo=False,
@@ -159,8 +169,15 @@ class ApplicationsController(Controller):
                     udyam_number=data.udyam_number.strip().upper(),
                     borrower_id=borrower_id,
                     enterprise_name=data.business_name.strip(),
-                    category_declared="Micro" if data.annual_turnover_ttm_inr <= 50_000_000 else "Small",
-                    turnover_declared_inr=Decimal(str(data.annual_turnover_ttm_inr)),
+                    category_declared=(
+                        data.application_details.get("section_14", {}).get("msmeClassification")
+                        or "Pending Verification"
+                    ),
+                    turnover_declared_inr=(
+                        Decimal(str(data.annual_turnover_ttm_inr))
+                        if data.annual_turnover_ttm_inr is not None
+                        else None
+                    ),
                     registration_status="Pending Verification",
                 )
             )

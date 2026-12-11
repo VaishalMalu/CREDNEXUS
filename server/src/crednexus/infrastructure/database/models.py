@@ -97,6 +97,7 @@ class LoanApplicationORM(Base):
     requested_amount_inr: Mapped[Decimal] = mapped_column(Numeric(16, 2), nullable=False)
     requested_tenure_months: Mapped[int] = mapped_column(Integer, nullable=False)
     loan_purpose: Mapped[str | None] = mapped_column(Text)
+    application_details: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="DRAFT", nullable=False)
     current_stage: Mapped[str] = mapped_column(String(32), default="INTAKE", nullable=False)
     rework_loop_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

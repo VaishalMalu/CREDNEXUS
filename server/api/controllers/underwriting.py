@@ -513,7 +513,7 @@ class UnderwritingController(Controller):
             officer_id=user.user_id,
             decision=data.decision,
             approved_amount_inr=Decimal(str(approved_amt)) if data.decision == "APPROVE" else None,
-            approved_tenure_months=data.approved_tenure_months or app.requested_tenure_months,
+            approved_tenure_months=data.approved_tenure_months or app.requested_tenure_months or 36,
             approved_rate_pct=Decimal(str(data.approved_rate_pct or 10.75)),
             decision_reason=data.decision_reason,
         )
