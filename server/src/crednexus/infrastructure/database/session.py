@@ -27,7 +27,12 @@ def get_engine() -> AsyncEngine:
     global _engine
     if _engine is None:
         settings = get_settings()
-        is_sqlite = settings.database_url.startswith("sqlite")
+        db_url = settings.database_url
+        if db_url.startswith("postgres://"):
+            db_url = "postgresql+asyncpg://" + db_url.removeprefix("postgres://")
+        elif db_url.startswith("postgresql://"):
+            db_url = "postgresql+asyncpg://" + db_url.removeprefix("postgresql://")
+        is_sqlite = db_url.startswith("sqlite")
         kwargs: dict = {"echo": False}
         if not is_sqlite:
             kwargs.update(
@@ -37,7 +42,11 @@ def get_engine() -> AsyncEngine:
                     "max_overflow": 20,
                 }
             )
-        _engine = create_async_engine(settings.database_url, **kwargs)
+            if db_url.startswith("postgresql+asyncpg") and (
+                ":6543" in db_url or "pooler.supabase.com" in db_url
+            ):
+                kwargs["connect_args"] = {"statement_cache_size": 0}
+        _engine = create_async_engine(db_url, **kwargs)
     return _engine
 
 
