@@ -104,6 +104,15 @@ class ApiClient {
     });
   }
 
+  extractDocumentPreview(docType: string, file: File) {
+    const fd = new FormData();
+    fd.append('data', file);
+    return this.request<any>(
+      `/documents/extract-preview?doc_type=${encodeURIComponent(docType)}`,
+      { method: 'POST', body: fd }
+    );
+  }
+
   uploadDocument(caseId: string, docType: string, file: File, linkedGapId?: string) {
     const fd = new FormData();
     fd.append('data', file);

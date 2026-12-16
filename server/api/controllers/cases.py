@@ -216,6 +216,35 @@ class ApplicationsController(Controller):
 class DocumentsController(Controller):
     path = "/api/v1/documents"
 
+    @post("/extract-preview")
+    async def extract_preview(
+        self,
+        request: Request,
+        doc_type: str,
+        data: UploadFile = Body(media_type=RequestEncodingType.MULTI_PART),
+    ) -> dict[str, Any]:
+        """Run real PaddleOCR-VL-1.6 extraction on a document before case submission."""
+        get_current_user(request)
+        raw_bytes = await data.read()
+        storage_uri, sha256, size_bytes = store_uploaded_bytes(
+            case_id="PREVIEW",
+            file_name=data.filename or "document.pdf",
+            content_type=data.content_type or "application/octet-stream",
+            data=raw_bytes,
+        )
+        extraction = extract_document_content(
+            file_path=storage_uri,
+            doc_type=doc_type,
+            document_id=f"PREVIEW_{sha256[:8].upper()}",
+            file_checksum=sha256,
+        )
+        return {
+            "file_name": data.filename,
+            "file_size_bytes": size_bytes,
+            "sha256": sha256,
+            "extraction": extraction,
+        }
+
     @post("/upload")
     async def upload_document(
         self,

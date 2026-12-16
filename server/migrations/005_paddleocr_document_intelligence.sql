@@ -36,3 +36,27 @@ CREATE INDEX IF NOT EXISTS idx_doc_field_evidence_doc_id
 
 CREATE INDEX IF NOT EXISTS idx_documents_case_status
     ON documents (case_id, processing_status);
+
+-- Supabase Storage Bucket & Policies for Borrower Documents (private bucket)
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('crednexus-documents', 'crednexus-documents', false)
+ON CONFLICT (id) DO NOTHING;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname = 'Authenticated users can upload crednexus documents'
+    ) THEN
+        CREATE POLICY "Authenticated users can upload crednexus documents"
+        ON storage.objects FOR INSERT TO authenticated
+        WITH CHECK (bucket_id = 'crednexus-documents');
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname = 'Authenticated users can read crednexus documents'
+    ) THEN
+        CREATE POLICY "Authenticated users can read crednexus documents"
+        ON storage.objects FOR SELECT TO authenticated
+        USING (bucket_id = 'crednexus-documents');
+    END IF;
+END $$;

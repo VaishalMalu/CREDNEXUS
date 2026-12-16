@@ -164,6 +164,29 @@ class PaddleOCRVLAdapter:
             )
 
         try:
+            if ext in SUPPORTED_PDF_EXTENSIONS:
+                import pymupdf  # type: ignore
+
+                with pymupdf.open(path) as doc:
+                    if doc.page_count > 0 and doc.page_count <= settings.ocr_max_pages:
+                        digital_pages = [
+                            OCRPageResult(
+                                page_number=idx,
+                                text=(p.get_text("text") or "").strip(),
+                                blocks=[OCRBlock(text=(p.get_text("text") or "").strip(), block_type="text", confidence=1.0)],
+                            )
+                            for idx, p in enumerate(doc, start=1)
+                        ]
+                        if all(len(dp.text) >= 40 for dp in digital_pages):
+                            return OCRDocumentResult(
+                                success=True,
+                                ocr_engine="pymupdf_text_layer",
+                                model_version=settings.paddleocr_vl_pipeline_version,
+                                processing_time_ms=round((time.perf_counter() - t0) * 1000, 2),
+                                page_count=len(digital_pages),
+                                pages=digital_pages,
+                            )
+
             pipeline = self._ensure_initialized()
             if ext in SUPPORTED_PDF_EXTENSIONS:
                 pages = self._predict_pdf(pipeline, path, settings)
@@ -254,6 +277,16 @@ class PaddleOCRVLAdapter:
                         f"PDF page count ({doc.page_count}) exceeds limit ({settings.ocr_max_pages})."
                     )
                 for idx, page in enumerate(doc, start=1):
+                    digital_txt = (page.get_text("text") or "").strip()
+                    if len(digital_txt) >= 40:
+                        pages.append(
+                            OCRPageResult(
+                                page_number=idx,
+                                text=digital_txt,
+                                blocks=[OCRBlock(text=digital_txt, block_type="text", confidence=1.0)],
+                            )
+                        )
+                        continue
                     pix = page.get_pixmap(dpi=120)
                     fd, tmp_name = tempfile.mkstemp(suffix=f"_p{idx}.png", prefix="crednexus_ocr_")
                     os.close(fd)
