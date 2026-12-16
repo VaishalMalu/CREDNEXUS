@@ -114,6 +114,18 @@ class ApiClient {
     );
   }
 
+  getDocumentStatus(documentId: string) {
+    return this.request<any>(`/documents/${encodeURIComponent(documentId)}/status`);
+  }
+
+  getDocumentExtraction(documentId: string) {
+    return this.request<any>(`/documents/${encodeURIComponent(documentId)}/extraction`);
+  }
+
+  getDocumentEvidence(documentId: string) {
+    return this.request<any>(`/documents/${encodeURIComponent(documentId)}/evidence`);
+  }
+
   getCaseWorkspace(caseId: string) {
     return this.request<any>(`/underwriting/cases/${encodeURIComponent(caseId)}`);
   }
