@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
 import { IconFileCheck, IconPlus, IconTrash } from '@tabler/icons-react';
+import {
+  ALL_STATES,
+  findLocationByCity,
+  findLocationByDistrict,
+  getCitiesForSelection,
+  getDistrictsForState,
+} from './indiaLocations';
 
 type Row = Record<string, string>;
 type Values = Record<string, any>;
@@ -40,20 +47,83 @@ const initialValues: Values = {
 const fieldClass = 'h-[35px] w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-[13px] text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100';
 const labelClass = 'mb-1 block text-[11px] font-medium leading-4 text-slate-700';
 
-function Field({ label, children, note, required = false, className = '', labelClassName = '' }: { label: string; children: React.ReactNode; note?: string; required?: boolean; className?: string; labelClassName?: string }) {
-  return <label className={`block min-w-0 ${className}`}><span className={`${labelClass} ${labelClassName}`}>{label}{required && <span className="ml-1 text-rose-500">*</span>}</span>{children}{note && <span className="mt-1 block text-[11px] leading-4 text-slate-400">{note}</span>}</label>;
+function Field({ label, children, note, error, required = false, className = '', labelClassName = '' }: { label: string; children: React.ReactNode; note?: string; error?: string; required?: boolean; className?: string; labelClassName?: string }) {
+  return <label className={`block min-w-0 ${className}`}><span className={`${labelClass} ${labelClassName}`}>{label}{required && <span className="ml-1 text-rose-500">*</span>}</span>{children}{error && <span className="mt-1 block text-[11px] leading-4 text-rose-600">{error}</span>}{!error && note && <span className="mt-1 block text-[11px] leading-4 text-slate-400">{note}</span>}</label>;
 }
 
-function TextField({ label, value, onChange, required = false, type = 'text', placeholder, note, className = '', labelClassName = '', min, max, step, maxLength }: {
-  label: string; value: string | number | undefined; onChange: (value: string) => void; required?: boolean; type?: string; placeholder?: string; note?: string; className?: string; labelClassName?: string; min?: number; max?: number; step?: number; maxLength?: number;
+function TextField({ label, value, onChange, required = false, type = 'text', placeholder, note, error, className = '', labelClassName = '', min, max, step, maxLength }: {
+  label: string; value: string | number | undefined; onChange: (value: string) => void; required?: boolean; type?: string; placeholder?: string; note?: string; error?: string; className?: string; labelClassName?: string; min?: number; max?: number; step?: number; maxLength?: number;
 }) {
-  return <Field label={label} required={required} note={note} className={className} labelClassName={labelClassName}><input className={fieldClass} type={type} value={value ?? ''} onChange={(event) => onChange(event.target.value)} required={required} placeholder={placeholder} min={min} max={max} step={step} maxLength={maxLength} /></Field>;
+  const inputClass = error
+    ? `${fieldClass} border-rose-400 focus:border-rose-500 focus:ring-rose-100`
+    : fieldClass;
+  return <Field label={label} required={required} note={note} error={error} className={className} labelClassName={labelClassName}><input className={inputClass} type={type} value={value ?? ''} onChange={(event) => onChange(event.target.value)} required={required} placeholder={placeholder} min={min} max={max} step={step} maxLength={maxLength} /></Field>;
 }
 
 function SelectField({ label, value, onChange, options, required = false, note, className = '' }: {
   label: string; value: string; onChange: (value: string) => void; options: string[]; required?: boolean; note?: string; className?: string;
 }) {
   return <Field label={label} required={required} note={note} className={className}><select className={fieldClass} value={value} onChange={(event) => onChange(event.target.value)} required={required}><option value="">Select…</option>{options.map((item) => <option key={item}>{item}</option>)}</select></Field>;
+}
+
+function LocationSelectFields({ city, district, state, onChange, required = false }: {
+  city: string;
+  district: string;
+  state: string;
+  onChange: (patch: { city?: string; district?: string; state?: string }) => void;
+  required?: boolean;
+}) {
+  const districtOptions = getDistrictsForState(state);
+  const cityOptions = getCitiesForSelection(state, district);
+
+  const handleCityChange = (nextCity: string) => {
+    if (!nextCity) {
+      onChange({ city: '' });
+      return;
+    }
+    const match = findLocationByCity(nextCity, state, district);
+    if (match) {
+      onChange({ city: match.city, district: match.district, state: match.state });
+    } else {
+      onChange({ city: nextCity });
+    }
+  };
+
+  const handleDistrictChange = (nextDistrict: string) => {
+    if (!nextDistrict) {
+      onChange({ district: '', city: '' });
+      return;
+    }
+    const match = findLocationByDistrict(nextDistrict);
+    const nextState = match?.state || state;
+    const validCities = getCitiesForSelection(nextState, nextDistrict);
+    onChange({
+      state: nextState,
+      district: nextDistrict,
+      city: validCities.includes(city) ? city : '',
+    });
+  };
+
+  const handleStateChange = (nextState: string) => {
+    if (!nextState) {
+      onChange({ state: '', district: '', city: '' });
+      return;
+    }
+    const validDistricts = getDistrictsForState(nextState);
+    const nextDistrict = validDistricts.includes(district) ? district : '';
+    const validCities = getCitiesForSelection(nextState, nextDistrict);
+    onChange({
+      state: nextState,
+      district: nextDistrict,
+      city: validCities.includes(city) ? city : '',
+    });
+  };
+
+  return <>
+    <SelectField label="City" value={city} onChange={handleCityChange} options={cityOptions} required={required} />
+    <SelectField label="District" value={district} onChange={handleDistrictChange} options={districtOptions} required={required} />
+    <SelectField label="State" value={state} onChange={handleStateChange} options={ALL_STATES} required={required} />
+  </>;
 }
 
 function NumberedSection({ title, description, children, className = '' }: { number: number; title: string; description?: string; children: React.ReactNode; className?: string }) {
@@ -108,13 +178,30 @@ export function MsmeApplicationForm({ submitting, onSubmit }: { submitting: bool
     ...current,
     [section]: { ...current[section], [key]: nextValue },
   }));
+  const updateMany = (section: string, patch: Record<string, any>) => setForm((current) => ({
+    ...current,
+    [section]: { ...current[section], ...patch },
+  }));
   const value = (section: string, key: string) => form[section][key];
   const setOwners = (rows: Row[]) => update('section_20', 'owners', rows);
   const setAssociates = (rows: Row[]) => update('section_21', 'associateConcerns', rows);
 
+  const registeredEmail = String(value('section_02', 'registeredEmail') ?? '');
+  const factoryEmail = String(value('section_02', 'factoryEmail') ?? '');
+  const registeredEmailError = registeredEmail.trim() && !registeredEmail.includes('@') ? "Email ID must contain '@' to be valid." : undefined;
+  const factoryEmailError = factoryEmail.trim() && !factoryEmail.includes('@') ? "Email ID must contain '@' to be valid." : undefined;
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setFormError('');
+    if (!registeredEmail.trim() || !registeredEmail.includes('@')) {
+      setFormError("Registered office Email ID must contain '@' to be valid.");
+      return;
+    }
+    if (factoryEmail.trim() && !factoryEmail.includes('@')) {
+      setFormError("Factory / shop Email ID must contain '@' to be valid.");
+      return;
+    }
     const owner = (form.section_20.owners as Row[])[0];
     const amountInr = Number(form.header.requestedAmount) || 0;
     if (amountInr < 50000 || amountInr > 20000000 || !owner?.name?.trim() || !form.section_22.loanPurpose.trim()) {
@@ -156,8 +243,8 @@ export function MsmeApplicationForm({ submitting, onSubmit }: { submitting: bool
       <div className="space-y-3">
         <NumberedSection number={1} title="Name of the Enterprise"><TextField label="Enterprise / legal name" value={value('section_01','enterpriseName')} onChange={(v) => update('section_01','enterpriseName',v)} required placeholder="Registered business name" /></NumberedSection>
         <NumberedSection number={2} title="Registered & Factory Address">
-          <div className="space-y-3"><div><div className="mb-2 text-[11px] font-semibold text-slate-700">Registered office</div><div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3"><TextField label="Address" value={value('section_02','registeredAddress')} onChange={(v)=>update('section_02','registeredAddress',v)} required className="sm:col-span-2 lg:col-span-3"/><TextField label="City" value={value('section_02','registeredCity')} onChange={(v)=>update('section_02','registeredCity',v)} required/><TextField label="District" value={value('section_02','registeredDistrict')} onChange={(v)=>update('section_02','registeredDistrict',v)} required/><TextField label="State" value={value('section_02','registeredState')} onChange={(v)=>update('section_02','registeredState',v)} required/><TextField label="PIN code" type="text" maxLength={6} value={value('section_02','registeredPin')} onChange={(v)=>update('section_02','registeredPin',v)} required className="max-w-[12rem]"/><TextField label="Email ID" type="email" value={value('section_02','registeredEmail')} onChange={(v)=>update('section_02','registeredEmail',v)} required/><TextField label="Mobile number" type="tel" value={value('section_02','registeredMobile')} onChange={(v)=>update('section_02','registeredMobile',v)} required className="max-w-[14rem]"/><TextField label="Telephone number" type="tel" value={value('section_02','registeredTelephone')} onChange={(v)=>update('section_02','registeredTelephone',v)} className="max-w-[14rem]"/></div></div>
-            <div className="border-t border-slate-100 pt-3"><div className="mb-2 text-[11px] font-semibold text-slate-700">Factory / shop (if different)</div><div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3"><TextField label="Address" value={value('section_02','factoryAddress')} onChange={(v)=>update('section_02','factoryAddress',v)} className="sm:col-span-2 lg:col-span-3"/><TextField label="City" value={value('section_02','factoryCity')} onChange={(v)=>update('section_02','factoryCity',v)}/><TextField label="District" value={value('section_02','factoryDistrict')} onChange={(v)=>update('section_02','factoryDistrict',v)}/><TextField label="State" value={value('section_02','factoryState')} onChange={(v)=>update('section_02','factoryState',v)}/><TextField label="PIN code" maxLength={6} value={value('section_02','factoryPin')} onChange={(v)=>update('section_02','factoryPin',v)} className="max-w-[12rem]"/><TextField label="Email ID" type="email" value={value('section_02','factoryEmail')} onChange={(v)=>update('section_02','factoryEmail',v)}/><TextField label="Mobile number" type="tel" value={value('section_02','factoryMobile')} onChange={(v)=>update('section_02','factoryMobile',v)} className="max-w-[14rem]"/><TextField label="Telephone number" type="tel" value={value('section_02','factoryTelephone')} onChange={(v)=>update('section_02','factoryTelephone',v)} className="max-w-[14rem]"/></div></div></div>
+          <div className="space-y-3"><div><div className="mb-2 text-[11px] font-semibold text-slate-700">Registered office</div><div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3"><TextField label="Address" value={value('section_02','registeredAddress')} onChange={(v)=>update('section_02','registeredAddress',v)} required className="sm:col-span-2 lg:col-span-3"/><LocationSelectFields city={value('section_02','registeredCity')} district={value('section_02','registeredDistrict')} state={value('section_02','registeredState')} onChange={(patch)=>updateMany('section_02',{ ...(patch.city !== undefined ? { registeredCity: patch.city } : {}), ...(patch.district !== undefined ? { registeredDistrict: patch.district } : {}), ...(patch.state !== undefined ? { registeredState: patch.state } : {}) })} required/><TextField label="PIN code" type="text" maxLength={6} value={value('section_02','registeredPin')} onChange={(v)=>update('section_02','registeredPin',v)} required className="max-w-[12rem]"/><TextField label="Email ID" type="email" value={value('section_02','registeredEmail')} onChange={(v)=>update('section_02','registeredEmail',v)} error={registeredEmailError} required/><TextField label="Mobile number" type="tel" value={value('section_02','registeredMobile')} onChange={(v)=>update('section_02','registeredMobile',v)} required className="max-w-[14rem]"/><TextField label="Telephone number" type="tel" value={value('section_02','registeredTelephone')} onChange={(v)=>update('section_02','registeredTelephone',v)} className="max-w-[14rem]"/></div></div>
+            <div className="border-t border-slate-100 pt-3"><div className="mb-2 text-[11px] font-semibold text-slate-700">Factory / shop (if different)</div><div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3"><TextField label="Address" value={value('section_02','factoryAddress')} onChange={(v)=>update('section_02','factoryAddress',v)} className="sm:col-span-2 lg:col-span-3"/><LocationSelectFields city={value('section_02','factoryCity')} district={value('section_02','factoryDistrict')} state={value('section_02','factoryState')} onChange={(patch)=>updateMany('section_02',{ ...(patch.city !== undefined ? { factoryCity: patch.city } : {}), ...(patch.district !== undefined ? { factoryDistrict: patch.district } : {}), ...(patch.state !== undefined ? { factoryState: patch.state } : {}) })}/><TextField label="PIN code" maxLength={6} value={value('section_02','factoryPin')} onChange={(v)=>update('section_02','factoryPin',v)} className="max-w-[12rem]"/><TextField label="Email ID" type="email" value={value('section_02','factoryEmail')} onChange={(v)=>update('section_02','factoryEmail',v)} error={factoryEmailError}/><TextField label="Mobile number" type="tel" value={value('section_02','factoryMobile')} onChange={(v)=>update('section_02','factoryMobile',v)} className="max-w-[14rem]"/><TextField label="Telephone number" type="tel" value={value('section_02','factoryTelephone')} onChange={(v)=>update('section_02','factoryTelephone',v)} className="max-w-[14rem]"/></div></div></div>
         </NumberedSection>
       </div>
 
@@ -197,7 +284,7 @@ export function MsmeApplicationForm({ submitting, onSubmit }: { submitting: bool
       </div>
 
       <div className="space-y-3">
-        <NumberedSection number={17} title="Place Where Loan is Required"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><TextField label="Preferred branch" value={value('section_17','branch')} onChange={(v)=>update('section_17','branch',v)} note="Optional"/><TextField label="City" value={value('section_17','city')} onChange={(v)=>update('section_17','city',v)} required/><TextField label="District" value={value('section_17','district')} onChange={(v)=>update('section_17','district',v)} required/><TextField label="State" value={value('section_17','state')} onChange={(v)=>update('section_17','state',v)} required/></div></NumberedSection>
+        <NumberedSection number={17} title="Place Where Loan is Required"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><TextField label="Preferred branch" value={value('section_17','branch')} onChange={(v)=>update('section_17','branch',v)} note="Optional"/><LocationSelectFields city={value('section_17','city')} district={value('section_17','district')} state={value('section_17','state')} onChange={(patch)=>updateMany('section_17',patch)} required/></div></NumberedSection>
         <NumberedSection number={18} title="ZED Rating"><div className="grid gap-3 sm:grid-cols-2"><SelectField label="Is the unit ZED rated?" value={value('section_18','zedRated')} onChange={(v)=>update('section_18','zedRated',v)} options={['Yes','No']} required/><SelectField label="ZED grade" value={value('section_18','zedGrade')} onChange={(v)=>update('section_18','zedGrade',v)} options={['Silver','Gold']} required={value('section_18','zedRated')==='Yes'}/></div></NumberedSection>
       </div>
         <NumberedSection number={19} title="Relationship with Bank Officials"><div className="grid gap-3 sm:grid-cols-2"><SelectField label="Any relationship with bank officials / bank director?" value={value('section_19','relationshipWithBankOfficial')} onChange={(v)=>update('section_19','relationshipWithBankOfficial',v)} options={['Yes','No']} required/><TextField label="If yes, provide details" value={value('section_19','relationshipDetails')} onChange={(v)=>update('section_19','relationshipDetails',v)} required={value('section_19','relationshipWithBankOfficial')==='Yes'}/></div></NumberedSection>
