@@ -253,8 +253,6 @@ class DocumentsController(Controller):
             )
         ).scalar_one_or_none()
 
-        extraction = extract_document_content(file_path=storage_uri, doc_type=doc_type)
-
         doc_id = f"DOC_{uuid.uuid4().hex[:10].upper()}"
         doc = DocumentORM(
             document_id=doc_id,
@@ -265,8 +263,8 @@ class DocumentsController(Controller):
             mime_type=data.content_type,
             file_size_bytes=size_bytes,
             storage_uri=storage_uri,
-            processing_status="NEEDS_REVIEW" if extraction["needs_manual_review"] else "EXTRACTED",
-            ocr_confidence=Decimal(str(extraction["ocr_confidence"])),
+            processing_status="QUEUED",
+            ocr_confidence=Decimal("0.0"),
             sha256=sha256,
             is_duplicate=dup is not None,
             linked_gap_id=linked_gap_id,
@@ -284,13 +282,35 @@ class DocumentsController(Controller):
             entity_ref=doc_id,
             payload={"doc_type": doc_type, "sha256": sha256, "is_duplicate": dup is not None},
         )
+
+        import asyncio
+        from crednexus.infrastructure.database.session import get_session_factory
+
+        async def _run_ocr_background() -> None:
+            extraction = await asyncio.to_thread(
+                extract_document_content,
+                file_path=storage_uri,
+                doc_type=doc_type,
+                document_id=doc_id,
+                file_checksum=sha256,
+            )
+            async with get_session_factory()() as bg_session:
+                bg_doc = (
+                    await bg_session.execute(select(DocumentORM).where(DocumentORM.document_id == doc_id))
+                ).scalar_one_or_none()
+                if bg_doc:
+                    bg_doc.processing_status = extraction.get("processing_status", "EXTRACTED")
+                    bg_doc.ocr_confidence = Decimal(str(extraction.get("ocr_confidence") or 0.0))
+                    await bg_session.commit()
+
+        asyncio.create_task(_run_ocr_background())
+
         return {
             "document_id": doc_id,
             "case_id": case_id,
             "doc_type": doc_type,
             "processing_status": doc.processing_status,
             "is_duplicate": doc.is_duplicate,
-            "extraction": extraction,
         }
 
     @get("/{document_id:str}/file")
@@ -323,3 +343,155 @@ class DocumentsController(Controller):
             media_type=doc.mime_type or "application/octet-stream",
             content_disposition_type="inline",
         )
+
+    @get("/{document_id:str}/status")
+    async def get_document_status(
+        self,
+        request: Request,
+        document_id: str,
+        db_session: AsyncSession,
+    ) -> dict[str, Any]:
+        user = get_current_user(request)
+        doc = (
+            await db_session.execute(select(DocumentORM).where(DocumentORM.document_id == document_id))
+        ).scalar_one_or_none()
+        if not doc:
+            raise NotFoundError(f"Document '{document_id}' not found.")
+        borrower = (
+            await db_session.execute(select(BorrowerORM).where(BorrowerORM.borrower_id == doc.borrower_id))
+        ).scalar_one()
+        if user.role_name == UserRole.BORROWER and borrower.user_id != user.user_id:
+            raise AuthorizationError("Cannot view documents belonging to another borrower.")
+        return {
+            "document_id": doc.document_id,
+            "case_id": doc.case_id,
+            "doc_type": doc.doc_type,
+            "processing_status": doc.processing_status,
+            "ocr_confidence": float(doc.ocr_confidence or 0.0),
+            "is_duplicate": doc.is_duplicate,
+        }
+
+    @get("/{document_id:str}/extraction")
+    async def get_document_extraction(
+        self,
+        request: Request,
+        document_id: str,
+        db_session: AsyncSession,
+    ) -> dict[str, Any]:
+        user = get_current_user(request)
+        doc = (
+            await db_session.execute(select(DocumentORM).where(DocumentORM.document_id == document_id))
+        ).scalar_one_or_none()
+        if not doc:
+            raise NotFoundError(f"Document '{document_id}' not found.")
+        borrower = (
+            await db_session.execute(select(BorrowerORM).where(BorrowerORM.borrower_id == doc.borrower_id))
+        ).scalar_one()
+        if user.role_name == UserRole.BORROWER and borrower.user_id != user.user_id:
+            raise AuthorizationError("Cannot view documents belonging to another borrower.")
+        file_path = Path(doc.storage_uri)
+        if not file_path.exists():
+            raise NotFoundError(f"Stored file for document '{document_id}' is missing on disk.")
+        extraction = extract_document_content(
+            file_path=file_path,
+            doc_type=doc.doc_type,
+            document_id=doc.document_id,
+            file_checksum=doc.sha256,
+        )
+        return {"document_id": doc.document_id, "case_id": doc.case_id, "extraction": extraction}
+
+    @get("/{document_id:str}/evidence")
+    async def get_document_evidence(
+        self,
+        request: Request,
+        document_id: str,
+        db_session: AsyncSession,
+    ) -> dict[str, Any]:
+        res = await self.get_document_extraction(request, document_id, db_session)
+        extraction = res["extraction"]
+        return {
+            "document_id": document_id,
+            "pages": extraction.get("pages", []),
+            "field_evidence": extraction.get("field_evidence", []),
+            "validation_results": extraction.get("validation_results", []),
+        }
+
+    @post("/{document_id:str}/reprocess")
+    async def reprocess_document(
+        self,
+        request: Request,
+        document_id: str,
+        db_session: AsyncSession,
+    ) -> dict[str, Any]:
+        user = get_current_user(request)
+        doc = (
+            await db_session.execute(select(DocumentORM).where(DocumentORM.document_id == document_id))
+        ).scalar_one_or_none()
+        if not doc:
+            raise NotFoundError(f"Document '{document_id}' not found.")
+        borrower = (
+            await db_session.execute(select(BorrowerORM).where(BorrowerORM.borrower_id == doc.borrower_id))
+        ).scalar_one()
+        if user.role_name == UserRole.BORROWER and borrower.user_id != user.user_id:
+            raise AuthorizationError("Cannot reprocess documents belonging to another borrower.")
+        file_path = Path(doc.storage_uri)
+        if not file_path.exists():
+            raise NotFoundError(f"Stored file for document '{document_id}' is missing on disk.")
+        extraction = extract_document_content(
+            file_path=file_path,
+            doc_type=doc.doc_type,
+            document_id=doc.document_id,
+            file_checksum=doc.sha256,
+        )
+        doc.processing_status = extraction.get("processing_status", doc.processing_status)
+        doc.ocr_confidence = Decimal(str(extraction.get("ocr_confidence") or 0.0))
+        await append_audit_event(
+            db_session,
+            case_id=doc.case_id,
+            borrower_id=doc.borrower_id,
+            actor_type=user.role_name.upper(),
+            actor_id=user.user_id,
+            action="DOCUMENT_REPROCESSED",
+            entity_ref=doc.document_id,
+            payload={"processing_status": doc.processing_status, "ocr_engine": extraction.get("ocr_engine")},
+        )
+        return {
+            "document_id": doc.document_id,
+            "processing_status": doc.processing_status,
+            "extraction": extraction,
+        }
+
+    @get("/case/{case_id:str}")
+    async def list_case_documents(
+        self,
+        request: Request,
+        case_id: str,
+        db_session: AsyncSession,
+    ) -> list[dict[str, Any]]:
+        user = get_current_user(request)
+        app = (
+            await db_session.execute(select(LoanApplicationORM).where(LoanApplicationORM.case_id == case_id))
+        ).scalar_one_or_none()
+        if not app:
+            raise NotFoundError(f"Case '{case_id}' not found.")
+        borrower = (
+            await db_session.execute(select(BorrowerORM).where(BorrowerORM.borrower_id == app.borrower_id))
+        ).scalar_one()
+        if user.role_name == UserRole.BORROWER and borrower.user_id != user.user_id:
+            raise AuthorizationError("Cannot list documents belonging to another borrower.")
+        docs = (
+            await db_session.execute(select(DocumentORM).where(DocumentORM.case_id == case_id))
+        ).scalars().all()
+        return [
+            {
+                "document_id": d.document_id,
+                "case_id": d.case_id,
+                "doc_type": d.doc_type,
+                "file_name": d.file_name,
+                "processing_status": d.processing_status,
+                "ocr_confidence": float(d.ocr_confidence or 0.0),
+                "is_duplicate": d.is_duplicate,
+                "sha256": d.sha256,
+            }
+            for d in docs
+        ]

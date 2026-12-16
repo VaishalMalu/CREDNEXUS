@@ -73,6 +73,18 @@ class Settings(BaseSettings):
     a2a_rpc_path: str = "/a2a"
     a2a_timeout_seconds: int = 30
 
+    # OCR & Document Intelligence Configuration (PaddleOCR-VL-1.6 Primary)
+    ocr_primary_engine: Literal["paddleocr_vl"] = "paddleocr_vl"
+    paddleocr_vl_pipeline_version: str = "v1.6"
+    paddleocr_vl_model_dir: str = ""
+    paddleocr_vl_device: str = "cpu"
+    ocr_fallback_engine: Literal["none", "pymupdf_tesseract"] = "none"
+    ocr_max_pages: int = 50
+    ocr_request_timeout_seconds: int = 120
+    ocr_max_concurrency: int = 2
+    ocr_min_image_width: int = 200
+    ocr_min_image_height: int = 200
+
     @model_validator(mode="after")
     def _validate_production_secrets(self) -> Settings:
         if self.app_env == "production":
