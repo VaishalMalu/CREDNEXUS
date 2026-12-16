@@ -121,3 +121,25 @@ def test_bank_statement_balance_continuity() -> None:
     assert len(stmt.transactions) == 2
     vals = validate_bank_statement(stmt)
     assert any(v.rule_id == "BANK_BAL_CONTINUITY_03" and v.status == ValidationStatus.PASS for v in vals)
+
+
+def test_aadhaar_father_name_never_maps_to_address() -> None:
+    ocr = _mock_ocr_result("Unique Identification Authority of India\nName: Vaishal M\nS/O: Karthikeyan,\nDOB: 01/05/2006\n1234 5678 9012")
+    model, _ = extract_aadhaar(ocr, document_id="DOC_6", file_checksum="pqr")
+    assert model.father_name == "Karthikeyan"
+    assert model.address is None
+    assert model.aadhaar_masked == "XXXX-XXXX-9012"
+
+
+def test_aadhaar_valid_address_extracts_separately() -> None:
+    ocr = _mock_ocr_result("Unique Identification Authority of India\nName: Vaishal M\nS/O: Karthikeyan\nAddress: 12 Gandhi Road, Chennai, Tamil Nadu 600001\n1234 5678 8443")
+    model, _ = extract_aadhaar(ocr, document_id="DOC_7", file_checksum="stu")
+    assert model.father_name == "Karthikeyan"
+    assert model.address == "12 Gandhi Road, Chennai, Tamil Nadu 600001"
+
+
+def test_pan_father_name_extraction() -> None:
+    ocr = _mock_ocr_result("Permanent Account Number Card\nName: RAJESH KUMAR\nFather's Name: SURESH KUMAR\nABCDE1234F\nDOB: 01/01/1985")
+    model, _ = extract_pan(ocr, document_id="DOC_8", file_checksum="vwx")
+    assert "RAJESH KUMAR" in (model.name or "")
+    assert model.father_name == "SURESH KUMAR"

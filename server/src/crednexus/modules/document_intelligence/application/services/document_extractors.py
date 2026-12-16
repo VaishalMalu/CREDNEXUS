@@ -139,7 +139,8 @@ def extract_pan(
         )
     )
 
-    name_val, name_page, name_blk = _extract_labeled_value(ocr_result, r"(?:Name|Permanent Account Number Card\s*\n)")
+    name_val, _, _ = _extract_labeled_value(ocr_result, r"(?:Name|Permanent Account Number Card\s*\n)")
+    father_val, _, _ = _extract_labeled_value(ocr_result, r"(?:Father'?s?\s*Name|S/O|D/O|W/O)")
     dob_hit = _find_block_for_match(ocr_result, DATE_RE)
     dob_val = dob_hit[0].group(1) if dob_hit else None
 
@@ -147,6 +148,7 @@ def extract_pan(
         pan_number=pan_val,
         pan_masked=_mask_pan(pan_val) if pan_val else None,
         name=name_val,
+        father_name=father_val,
         date_of_birth_or_incorporation=dob_val,
         source_page=pan_page,
     )
@@ -179,12 +181,21 @@ def extract_aadhaar(
     )
 
     name_val, _, _ = _extract_labeled_value(ocr_result, r"(?:Name|To)")
+    father_raw, _, _ = _extract_labeled_value(ocr_result, r"(?:S/O|D/O|W/O|C/O|Father'?s?\s*Name)")
+    father_val = father_raw.rstrip(",. ").strip() if father_raw else None
     dob_val, _, _ = _extract_labeled_value(ocr_result, r"(?:DOB|Year of Birth|YOB)")
-    addr_val, _, _ = _extract_labeled_value(ocr_result, r"(?:Address|S/O|D/O|W/O)")
+    addr_raw, _, _ = _extract_labeled_value(ocr_result, r"Address")
+    # Reject single-name strings as addresses; require >= 3 words or PIN code
+    addr_val: str | None = None
+    if addr_raw:
+        has_pin = bool(re.search(r"\b\d{6}\b", addr_raw))
+        if has_pin or len(addr_raw.split()) >= 3:
+            addr_val = addr_raw
 
     model = AadhaarCardExtraction(
         aadhaar_masked=masked,
         name=name_val,
+        father_name=father_val,
         address=addr_val,
         date_or_year_of_birth=dob_val,
         source_page=aad_page,

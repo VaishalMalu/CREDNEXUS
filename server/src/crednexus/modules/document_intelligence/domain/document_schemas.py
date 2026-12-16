@@ -73,6 +73,7 @@ class PanCardExtraction(BaseModel):
     pan_number: str | None = None
     pan_masked: str | None = None
     name: str | None = None
+    father_name: str | None = None
     date_of_birth_or_incorporation: str | None = None
     document_type: str = "PAN"
     source_page: int = 1
@@ -81,8 +82,10 @@ class PanCardExtraction(BaseModel):
 class AadhaarCardExtraction(BaseModel):
     aadhaar_masked: str | None = None
     name: str | None = None
+    father_name: str | None = None
     address: str | None = None
     date_or_year_of_birth: str | None = None
+    gender: str | None = None
     source_page: int = 1
 
 
