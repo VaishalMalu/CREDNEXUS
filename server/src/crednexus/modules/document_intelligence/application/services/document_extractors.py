@@ -219,10 +219,16 @@ def extract_aadhaar(
     if state_val:
         state_val = state_val.rstrip(",. ").strip()
 
-    # Extract multi-line English address block after 'Address:'
+    # Extract single-line or multi-line English address block after 'Address:'
     addr_lines: list[str] = []
     for idx, ln in enumerate(lines):
-        if re.match(r"^Address\s*[:\-]?$", ln, re.I):
+        m_addr = re.match(r"^Address\s*[:\-]?\s*(.*)$", ln, re.I)
+        if m_addr:
+            first_part = m_addr.group(1).strip()
+            if first_part:
+                cleaned = re.sub(r"^(?:S/O|D/O|W/O|C/O)\s+[^,]+,\s*", "", first_part, flags=re.I).strip()
+                if cleaned:
+                    addr_lines.append(cleaned.rstrip(","))
             for cand in lines[idx + 1 : idx + 6]:
                 if re.match(r"^\d{4}\s?\d{4}\s?\d{4}$", cand) or cand.upper().startswith("VID"):
                     break
