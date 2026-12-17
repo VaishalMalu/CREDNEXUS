@@ -11,6 +11,11 @@ export interface AutofillPayload {
   ownerName?: string;
   ownerDob?: string;
   fatherSpouse?: string;
+  gender?: string;
+  mobile?: string;
+  pincode?: string;
+  district?: string;
+  state?: string;
   aadhaarMasked?: string;
   sourceDoc: string;
 }
@@ -73,6 +78,11 @@ export const DocumentFirstAutofill: React.FC<Props> = ({ onApplyAutofill, onVoic
         mapped.ownerDob = sd.date_of_birth_or_incorporation || sd.date_or_year_of_birth;
       }
       if (sd.father_name || sd.father_spouse) mapped.fatherSpouse = sd.father_name || sd.father_spouse;
+      if (sd.gender) mapped.gender = sd.gender;
+      if (sd.mobile) mapped.mobile = sd.mobile;
+      if (sd.pincode) mapped.pincode = sd.pincode;
+      if (sd.district) mapped.district = sd.district;
+      if (sd.state) mapped.state = sd.state;
       if (sd.aadhaar_masked) mapped.aadhaarMasked = sd.aadhaar_masked;
       onApplyAutofill(mapped);
     } catch (err: any) {

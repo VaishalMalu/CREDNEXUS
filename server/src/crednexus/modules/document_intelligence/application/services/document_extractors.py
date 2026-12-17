@@ -180,24 +180,72 @@ def extract_aadhaar(
         )
     )
 
-    name_val, _, _ = _extract_labeled_value(ocr_result, r"(?:Name|To)")
+    full_text = "\n".join(p.text for p in ocr_result.pages)
+    lines = [ln.strip() for ln in full_text.splitlines() if ln.strip()]
+
+    # Prefer English ASCII name (e-Aadhaar prints regional script line then English line after 'To')
+    name_val: str | None = None
+    for idx, ln in enumerate(lines):
+        if ln.lower() == "to":
+            for cand in lines[idx + 1 : idx + 4]:
+                if re.match(r"^[A-Za-z][A-Za-z\s\.]{2,}$", cand) and not re.match(r"^(?:S/O|D/O|W/O|C/O)\b", cand, re.I):
+                    name_val = cand.strip()
+                    break
+            if name_val:
+                break
+    if not name_val:
+        raw_name, _, _ = _extract_labeled_value(ocr_result, r"(?:Name|To)")
+        name_val = raw_name
+
     father_raw, _, _ = _extract_labeled_value(ocr_result, r"(?:S/O|D/O|W/O|C/O|Father'?s?\s*Name)")
     father_val = father_raw.rstrip(",. ").strip() if father_raw else None
-    dob_val, _, _ = _extract_labeled_value(ocr_result, r"(?:DOB|Year of Birth|YOB)")
-    addr_raw, _, _ = _extract_labeled_value(ocr_result, r"Address")
-    # Reject single-name strings as addresses; require >= 3 words or PIN code
-    addr_val: str | None = None
-    if addr_raw:
-        has_pin = bool(re.search(r"\b\d{6}\b", addr_raw))
-        if has_pin or len(addr_raw.split()) >= 3:
-            addr_val = addr_raw
+
+    dob_hit = re.search(r"(?:DOB|Date of Birth|Year of Birth|YOB)\s*[:\-]?\s*(\d{2}[/-]\d{2}[/-]\d{4}|\d{4})", full_text, re.I)
+    dob_val = dob_hit.group(1) if dob_hit else None
+
+    gender_hit = re.search(r"\b(MALE|FEMALE|TRANSGENDER)\b", full_text, re.I)
+    gender_val = gender_hit.group(1).capitalize() if gender_hit else None
+
+    mobile_hit = re.search(r"(?:Mobile|Mob|Phone)\s*[:\-]?\s*(\+91[\s-]?)?([6-9]\d{9})\b", full_text, re.I)
+    mobile_val = mobile_hit.group(2) if mobile_hit else None
+
+    pin_hit = re.search(r"(?:PIN\s*Code|Pincode|PIN)\s*[:\-]?\s*(\d{6})\b", full_text, re.I) or re.search(r"\b(\d{6})\b", full_text)
+    pin_val = pin_hit.group(1) if pin_hit else None
+
+    dist_val, _, _ = _extract_labeled_value(ocr_result, r"(?:District|DIST)")
+    if dist_val:
+        dist_val = dist_val.rstrip(",. ").strip()
+    state_val, _, _ = _extract_labeled_value(ocr_result, r"State")
+    if state_val:
+        state_val = state_val.rstrip(",. ").strip()
+
+    # Extract multi-line English address block after 'Address:'
+    addr_lines: list[str] = []
+    for idx, ln in enumerate(lines):
+        if re.match(r"^Address\s*[:\-]?$", ln, re.I):
+            for cand in lines[idx + 1 : idx + 6]:
+                if re.match(r"^\d{4}\s?\d{4}\s?\d{4}$", cand) or cand.upper().startswith("VID"):
+                    break
+                if re.search(r"[A-Za-z0-9]", cand):
+                    cleaned = re.sub(r"^(?:S/O|D/O|W/O|C/O)\s+[^,]+,\s*", "", cand, flags=re.I).strip()
+                    if cleaned:
+                        addr_lines.append(cleaned.rstrip(","))
+            break
+    addr_val: str | None = ", ".join(addr_lines) if addr_lines else None
+    if addr_val and len(addr_val.split()) < 3 and not re.search(r"\b\d{6}\b", addr_val):
+        addr_val = None
 
     model = AadhaarCardExtraction(
         aadhaar_masked=masked,
         name=name_val,
         father_name=father_val,
         address=addr_val,
+        district=dist_val,
+        state=state_val,
+        pincode=pin_val,
+        mobile=mobile_val,
         date_or_year_of_birth=dob_val,
+        gender=gender_val,
         source_page=aad_page,
     )
     return model, evidences

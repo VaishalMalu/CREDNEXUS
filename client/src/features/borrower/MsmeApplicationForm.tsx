@@ -171,10 +171,20 @@ export function MsmeApplicationForm({ submitting, onSubmit }: { submitting: bool
               if (data.udyamNumber && !prev.section_11.udyamNumber) {
                 next.section_11 = { ...prev.section_11, udyamNumber: data.udyamNumber };
               }
-              if (data.registeredAddress && !prev.section_02.registeredAddress) {
-                next.section_02 = { ...prev.section_02, registeredAddress: data.registeredAddress };
+              if (data.registeredAddress || data.district || data.state || data.pincode || data.mobile) {
+                next.section_02 = {
+                  ...prev.section_02,
+                  registeredAddress: prev.section_02.registeredAddress || data.registeredAddress || '',
+                  registeredDistrict: prev.section_02.registeredDistrict || data.district || '',
+                  registeredState: prev.section_02.registeredState || data.state || '',
+                  registeredPin: prev.section_02.registeredPin || data.pincode || '',
+                  registeredMobile: prev.section_02.registeredMobile || data.mobile || '',
+                };
               }
-              if (data.ownerName || data.ownerDob || data.fatherSpouse || data.registeredAddress || data.aadhaarMasked) {
+              if (data.gender && !prev.section_08.gender) {
+                next.section_08 = { ...prev.section_08, gender: data.gender };
+              }
+              if (data.ownerName || data.ownerDob || data.fatherSpouse || data.registeredAddress || data.aadhaarMasked || data.mobile) {
                 const owners = [...(prev.section_20.owners as Row[])];
                 const first = { ...owners[0] };
                 if (data.ownerName && !first.name) first.name = data.ownerName;
@@ -183,6 +193,7 @@ export function MsmeApplicationForm({ submitting, onSubmit }: { submitting: bool
                   first.dateOfBirth = m ? `${m[3]}-${m[2]}-${m[1]}` : data.ownerDob;
                 }
                 if (data.fatherSpouse && !first.fatherSpouse) first.fatherSpouse = data.fatherSpouse;
+                if (data.mobile && !first.mobile) first.mobile = data.mobile;
                 if (data.registeredAddress && !first.residentialAddress) first.residentialAddress = data.registeredAddress;
                 if (data.aadhaarMasked && !first.aadhaarOrDin) first.aadhaarOrDin = data.aadhaarMasked;
                 owners[0] = first;

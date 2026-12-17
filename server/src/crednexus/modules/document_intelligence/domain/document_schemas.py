@@ -84,6 +84,10 @@ class AadhaarCardExtraction(BaseModel):
     name: str | None = None
     father_name: str | None = None
     address: str | None = None
+    district: str | None = None
+    state: str | None = None
+    pincode: str | None = None
+    mobile: str | None = None
     date_or_year_of_birth: str | None = None
     gender: str | None = None
     source_page: int = 1
