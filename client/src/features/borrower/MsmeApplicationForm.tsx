@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { IconFileCheck, IconPlus, IconTrash } from '@tabler/icons-react';
+import { DocumentFirstAutofill, type AutofillPayload } from './DocumentFirstAutofill';
 import {
   ALL_STATES,
   findLocationByCity,
@@ -241,6 +242,64 @@ export function MsmeApplicationForm({ submitting, onSubmit }: { submitting: bool
       <div className="flex flex-col gap-1 border-b border-slate-200 pb-4 sm:flex-row sm:items-end sm:justify-between"><div><h2 className="text-base font-semibold text-slate-900">Loan Request & Enterprise Profile</h2><p className="mt-1 text-xs text-slate-500">Fields marked with * are needed to submit; other details are conditional or optional.</p></div><div className="text-xs text-slate-400">All amounts in INR unless stated</div></div>
 
       <div className="space-y-3">
+        <DocumentFirstAutofill
+          onApplyAutofill={(data: AutofillPayload) => {
+            setForm((prev) => {
+              const next = { ...prev };
+              if (data.enterpriseName && !prev.section_01.enterpriseName) {
+                next.section_01 = { ...prev.section_01, enterpriseName: data.enterpriseName };
+              }
+              if (data.panNumber && !prev.section_04.panNumber) {
+                next.section_04 = { ...prev.section_04, panNumber: data.panNumber };
+              }
+              if (data.gstin && !prev.section_09.gstin) {
+                next.section_09 = { ...prev.section_09, gstRegistered: 'Yes', gstin: data.gstin };
+              }
+              if (data.udyamNumber && !prev.section_11.udyamNumber) {
+                next.section_11 = { ...prev.section_11, udyamNumber: data.udyamNumber };
+              }
+              if (data.registeredAddress || data.district || data.state || data.pincode || data.mobile) {
+                next.section_02 = {
+                  ...prev.section_02,
+                  registeredAddress: prev.section_02.registeredAddress || data.registeredAddress || '',
+                  registeredDistrict: prev.section_02.registeredDistrict || data.district || '',
+                  registeredState: prev.section_02.registeredState || data.state || '',
+                  registeredPin: prev.section_02.registeredPin || data.pincode || '',
+                  registeredMobile: prev.section_02.registeredMobile || data.mobile || '',
+                };
+              }
+              if (data.gender && !prev.section_08.gender) {
+                next.section_08 = { ...prev.section_08, gender: data.gender };
+              }
+              if (data.ownerName || data.ownerDob || data.fatherSpouse || data.registeredAddress || data.aadhaarMasked || data.mobile) {
+                const owners = [...(prev.section_20.owners as Row[])];
+                const first = { ...owners[0] };
+                if (data.ownerName && !first.name) first.name = data.ownerName;
+                if (data.ownerDob && !first.dateOfBirth) {
+                  const m = data.ownerDob.match(/^(\d{2})[/-](\d{2})[/-](\d{4})$/);
+                  first.dateOfBirth = m ? `${m[3]}-${m[2]}-${m[1]}` : data.ownerDob;
+                }
+                if (data.fatherSpouse && !first.fatherSpouse) first.fatherSpouse = data.fatherSpouse;
+                if (data.mobile && !first.mobile) first.mobile = data.mobile;
+                if (data.registeredAddress && !first.residentialAddress) first.residentialAddress = data.registeredAddress;
+                if (data.aadhaarMasked && !first.aadhaarOrDin) first.aadhaarOrDin = data.aadhaarMasked;
+                owners[0] = first;
+                next.section_20 = { ...prev.section_20, owners };
+              }
+              return next;
+            });
+          }}
+          onVoicePopulate={(field: string, val: string) => {
+            if (field === 'enterpriseName') update('section_01', 'enterpriseName', val);
+            else if (field === 'registeredAddress') update('section_02', 'registeredAddress', val);
+            else if (field === 'loanPurpose') update('section_22', 'loanPurpose', val);
+            else if (field === 'ownerName') {
+              const owners = [...(form.section_20.owners as Row[])];
+              owners[0] = { ...owners[0], name: val };
+              setOwners(owners);
+            }
+          }}
+        />
         <NumberedSection number={1} title="Name of the Enterprise"><TextField label="Enterprise / legal name" value={value('section_01','enterpriseName')} onChange={(v) => update('section_01','enterpriseName',v)} required placeholder="Registered business name" /></NumberedSection>
         <NumberedSection number={2} title="Registered & Factory Address">
           <div className="space-y-3"><div><div className="mb-2 text-[11px] font-semibold text-slate-700">Registered office</div><div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3"><TextField label="Address" value={value('section_02','registeredAddress')} onChange={(v)=>update('section_02','registeredAddress',v)} required className="sm:col-span-2 lg:col-span-3"/><LocationSelectFields city={value('section_02','registeredCity')} district={value('section_02','registeredDistrict')} state={value('section_02','registeredState')} onChange={(patch)=>updateMany('section_02',{ ...(patch.city !== undefined ? { registeredCity: patch.city } : {}), ...(patch.district !== undefined ? { registeredDistrict: patch.district } : {}), ...(patch.state !== undefined ? { registeredState: patch.state } : {}) })} required/><TextField label="PIN code" type="text" maxLength={6} value={value('section_02','registeredPin')} onChange={(v)=>update('section_02','registeredPin',v)} required className="max-w-[12rem]"/><TextField label="Email ID" type="email" value={value('section_02','registeredEmail')} onChange={(v)=>update('section_02','registeredEmail',v)} error={registeredEmailError} required/><TextField label="Mobile number" type="tel" value={value('section_02','registeredMobile')} onChange={(v)=>update('section_02','registeredMobile',v)} required className="max-w-[14rem]"/><TextField label="Telephone number" type="tel" value={value('section_02','registeredTelephone')} onChange={(v)=>update('section_02','registeredTelephone',v)} className="max-w-[14rem]"/></div></div>
