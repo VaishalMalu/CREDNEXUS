@@ -1,4 +1,4 @@
-"""Supabase repository for `doc_verify` composing centralized `database.SupabaseRestClient`."""
+"""Consolidated Supabase & in-memory persistence store for `doc_verify`."""
 
 from __future__ import annotations
 
@@ -6,20 +6,18 @@ import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
-from agents.doc_verify.schemas.input import (
+from agents.doc_verify.schemas import (
     ApplicationContext,
     BorrowerProfile,
-    DocumentRecord,
-    ExtractedFieldRecord,
-    ReviewResolutionRequest,
-)
-from agents.doc_verify.schemas.output import (
     CompletenessSummary,
     CrossDocumentCheck,
+    DocumentRecord,
     DocumentVerificationSummary,
+    ExtractedFieldRecord,
     FinancialAnalysisHandoff,
     HumanReviewItem,
     LLMReasoningReport,
+    ReviewResolutionRequest,
     VerificationDecision,
     VerificationIssue,
     VerificationResult,
@@ -30,7 +28,7 @@ from shared.exceptions import ApplicationNotFoundError, ReviewItemNotFoundError
 from shared.security.output_guard import DEFAULT_EXTERNAL_NOTICE
 
 
-class SupabaseDocumentRepository:
+class SupabaseDocVerifyStore:
     """Read-only access to CredNexus source tables + idempotent writes to verification tables."""
 
     def __init__(self, client: SupabaseRestClient) -> None:
@@ -42,7 +40,7 @@ class SupabaseDocumentRepository:
         )
         if not app_rows:
             raise ApplicationNotFoundError(
-                f"Application '{application_id}' was not found in Supabase `loan_applications`.",
+                f"Application '{application_id}' not found in `loan_applications`.",
                 details={"application_id": application_id},
             )
         app_row = app_rows[0]
@@ -69,7 +67,6 @@ class SupabaseDocumentRepository:
             self._db.select("itr_records", {"borrower_id": f"eq.{borrower_id}"}, optional=True),
             self._db.select("financial_statements", {"borrower_id": f"eq.{borrower_id}"}, optional=True),
         )
-
         if not borrower_rows:
             raise ApplicationNotFoundError(
                 f"Borrower '{borrower_id}' for application '{application_id}' not found."
@@ -140,10 +137,10 @@ class SupabaseDocumentRepository:
                 )
             )
         for did, ev_list in evidence_by_doc.items():
-            existing_names = {f.field_name.lower() for f in fields_by_doc.get(did, [])}
+            seen = {f.field_name.lower() for f in fields_by_doc.get(did, [])}
             for ev in ev_list:
                 fname = str(ev.get("field_name") or "")
-                if fname.lower() in existing_names:
+                if fname.lower() in seen:
                     continue
                 fields_by_doc.setdefault(did, []).append(
                     ExtractedFieldRecord(
@@ -157,43 +154,34 @@ class SupabaseDocumentRepository:
                     )
                 )
 
-        documents: list[DocumentRecord] = []
-        for d in doc_rows:
-            did = str(d["document_id"])
-            vr = version_map.get(did) or {}
-            extracted_fields = fields_by_doc.get(did, [])
-            observed_pages = sorted(
-                {f.source_page for f in extracted_fields if f.source_page is not None}
+        documents = [
+            DocumentRecord(
+                document_id=str(d["document_id"]),
+                application_id=application_id,
+                borrower_id=borrower_id,
+                doc_type=str(d.get("doc_type") or "UNKNOWN"),
+                detected_doc_type=d.get("detected_doc_type"),
+                file_name=str(d.get("file_name") or ""),
+                mime_type=d.get("mime_type"),
+                file_size_bytes=d.get("file_size_bytes"),
+                storage_uri=d.get("storage_uri"),
+                current_version=int(d.get("current_version") or 1),
+                page_count=(version_map.get(str(d["document_id"])) or {}).get("page_count"),
+                observed_pages=sorted(
+                    {f.source_page for f in fields_by_doc.get(str(d["document_id"]), []) if f.source_page}
+                ),
+                processing_status=str(d.get("processing_status") or "EXTRACTED"),
+                ocr_confidence=d.get("ocr_confidence"),
+                ocr_engine=d.get("ocr_engine"),
+                model_version=d.get("model_version"),
+                sha256=d.get("sha256") or (version_map.get(str(d["document_id"])) or {}).get("sha256"),
+                is_duplicate=bool(d.get("is_duplicate", False)),
+                extracted_payload=d.get("extracted_payload") if isinstance(d.get("extracted_payload"), dict) else {},
+                extracted_fields=fields_by_doc.get(str(d["document_id"]), []),
+                uploaded_at=d.get("uploaded_at"),
             )
-            payload = d.get("extracted_payload") or {}
-            if not isinstance(payload, dict):
-                payload = {}
-            documents.append(
-                DocumentRecord(
-                    document_id=did,
-                    application_id=application_id,
-                    borrower_id=borrower_id,
-                    doc_type=str(d.get("doc_type") or "UNKNOWN"),
-                    detected_doc_type=d.get("detected_doc_type"),
-                    file_name=str(d.get("file_name") or ""),
-                    mime_type=d.get("mime_type"),
-                    file_size_bytes=d.get("file_size_bytes"),
-                    storage_uri=d.get("storage_uri"),
-                    current_version=int(d.get("current_version") or 1),
-                    page_count=vr.get("page_count"),
-                    observed_pages=observed_pages,
-                    processing_status=str(d.get("processing_status") or "EXTRACTED"),
-                    ocr_confidence=d.get("ocr_confidence"),
-                    ocr_engine=d.get("ocr_engine"),
-                    model_version=d.get("model_version"),
-                    sha256=d.get("sha256") or vr.get("sha256"),
-                    is_duplicate=bool(d.get("is_duplicate", False)),
-                    extracted_payload=payload,
-                    extracted_fields=extracted_fields,
-                    uploaded_at=d.get("uploaded_at"),
-                )
-            )
-
+            for d in doc_rows
+        ]
         return ApplicationContext(
             application_id=application_id,
             borrower=borrower,
@@ -201,41 +189,13 @@ class SupabaseDocumentRepository:
             existing_gst_returns=gst_rows,
             existing_itr_records=itr_rows,
             existing_financial_statements=fs_rows,
-            metadata={
-                "application_status": app_row.get("status"),
-                "current_stage": app_row.get("current_stage"),
-            },
+            metadata={"application_status": app_row.get("status"), "current_stage": app_row.get("current_stage")},
         )
 
-    def _hydrate_result(
-        self,
-        row: dict[str, Any],
-        issue_rows: list[dict[str, Any]],
-        review_rows: list[dict[str, Any]],
+    def _hydrate(
+        self, row: dict[str, Any], issue_rows: list[dict[str, Any]], review_rows: list[dict[str, Any]]
     ) -> VerificationResult:
-        issues = [
-            VerificationIssue(
-                issue_id=str(i["issue_id"]),
-                rule_id=str(i["rule_id"]),
-                category=str(i["category"]),
-                severity=i["severity"],
-                document_id=i.get("document_id"),
-                related_document_ids=i.get("related_document_ids") or [],
-                field_name=i.get("field_name"),
-                expected_value=i.get("expected_value"),
-                observed_value=i.get("observed_value"),
-                message=str(i["message"]),
-                is_deterministic=bool(i.get("is_deterministic", True)),
-                requires_human_review=bool(i.get("requires_human_review", False)),
-                llm_analysis=i.get("llm_analysis"),
-                recommended_action=str(i.get("recommended_action") or ""),
-                status=str(i.get("status") or "OPEN"),
-            )
-            for i in issue_rows
-        ]
-        reviews = [HumanReviewItem.model_validate(r) for r in review_rows]
         llm_raw = row.get("llm_reasoning_summary") or {}
-        llm_report = LLMReasoningReport.model_validate(llm_raw) if llm_raw else None
         return VerificationResult(
             verification_id=str(row["verification_id"]),
             application_id=str(row["application_id"]),
@@ -250,17 +210,34 @@ class SupabaseDocumentRepository:
             valid_documents=int(row.get("valid_documents") or 0),
             issue_counts=row.get("issue_counts") or {"LOW": 0, "MEDIUM": 0, "HIGH": 0, "CRITICAL": 0},
             document_summaries=[
-                DocumentVerificationSummary.model_validate(ds)
-                for ds in (row.get("document_summaries") or [])
+                DocumentVerificationSummary.model_validate(s) for s in (row.get("document_summaries") or [])
             ],
             completeness_summary=CompletenessSummary.model_validate(row.get("completeness_summary") or {}),
-            issues=issues,
-            cross_document_checks=[
-                CrossDocumentCheck.model_validate(xc)
-                for xc in (row.get("cross_document_checks") or [])
+            issues=[
+                VerificationIssue(
+                    issue_id=str(i["issue_id"]),
+                    rule_id=str(i["rule_id"]),
+                    category=str(i["category"]),
+                    severity=i["severity"],
+                    document_id=i.get("document_id"),
+                    related_document_ids=i.get("related_document_ids") or [],
+                    field_name=i.get("field_name"),
+                    expected_value=i.get("expected_value"),
+                    observed_value=i.get("observed_value"),
+                    message=str(i["message"]),
+                    is_deterministic=bool(i.get("is_deterministic", True)),
+                    requires_human_review=bool(i.get("requires_human_review", False)),
+                    llm_analysis=i.get("llm_analysis"),
+                    recommended_action=str(i.get("recommended_action") or ""),
+                    status=str(i.get("status") or "OPEN"),
+                )
+                for i in issue_rows
             ],
-            human_review_items=reviews,
-            llm_reasoning=llm_report,
+            cross_document_checks=[
+                CrossDocumentCheck.model_validate(c) for c in (row.get("cross_document_checks") or [])
+            ],
+            human_review_items=[HumanReviewItem.model_validate(r) for r in review_rows],
+            llm_reasoning=LLMReasoningReport.model_validate(llm_raw) if llm_raw else None,
             handoff_payload=FinancialAnalysisHandoff.model_validate(row.get("handoff_payload") or {}),
             external_verification_notice=str(
                 row.get("external_verification_notice") or DEFAULT_EXTERNAL_NOTICE
@@ -275,48 +252,33 @@ class SupabaseDocumentRepository:
             created_at=row.get("created_at") or datetime.now(UTC),
         )
 
-    async def get_by_idempotency_key(self, idempotency_key: str) -> VerificationResult | None:
-        rows = await self._db.select(
-            "document_verification_runs",
-            {"idempotency_key": f"eq.{idempotency_key}", "limit": 1},
-        )
-        if not rows:
-            return None
-        vid = rows[0]["verification_id"]
-        issue_rows, review_rows = await asyncio.gather(
+    async def _fetch_with_children(self, row: dict[str, Any]) -> VerificationResult:
+        vid = row["verification_id"]
+        issues, reviews = await asyncio.gather(
             self._db.select("document_verification_issues", {"verification_id": f"eq.{vid}"}),
             self._db.select("document_human_review_queue", {"verification_id": f"eq.{vid}"}),
         )
-        return self._hydrate_result(rows[0], issue_rows, review_rows)
+        return self._hydrate(row, issues, reviews)
+
+    async def get_by_idempotency_key(self, key: str) -> VerificationResult | None:
+        rows = await self._db.select(
+            "document_verification_runs", {"idempotency_key": f"eq.{key}", "limit": 1}
+        )
+        return await self._fetch_with_children(rows[0]) if rows else None
 
     async def get_latest_result(self, application_id: str) -> VerificationResult | None:
         rows = await self._db.select(
             "document_verification_runs",
             {"application_id": f"eq.{application_id}", "order": "created_at.desc", "limit": 1},
         )
-        if not rows:
-            return None
-        vid = rows[0]["verification_id"]
-        issue_rows, review_rows = await asyncio.gather(
-            self._db.select("document_verification_issues", {"verification_id": f"eq.{vid}"}),
-            self._db.select("document_human_review_queue", {"verification_id": f"eq.{vid}"}),
-        )
-        return self._hydrate_result(rows[0], issue_rows, review_rows)
+        return await self._fetch_with_children(rows[0]) if rows else None
 
     async def list_results(self, application_id: str, *, limit: int = 20) -> list[VerificationResult]:
         rows = await self._db.select(
             "document_verification_runs",
             {"application_id": f"eq.{application_id}", "order": "created_at.desc", "limit": limit},
         )
-        results: list[VerificationResult] = []
-        for row in rows:
-            vid = row["verification_id"]
-            issue_rows, review_rows = await asyncio.gather(
-                self._db.select("document_verification_issues", {"verification_id": f"eq.{vid}"}),
-                self._db.select("document_human_review_queue", {"verification_id": f"eq.{vid}"}),
-            )
-            results.append(self._hydrate_result(row, issue_rows, review_rows))
-        return results
+        return [await self._fetch_with_children(r) for r in rows]
 
     async def save_verification_result(self, result: VerificationResult) -> None:
         await self._db.insert(
@@ -402,24 +364,20 @@ class SupabaseDocumentRepository:
             )
 
     async def list_review_queue(
-        self,
-        *,
-        application_id: str | None = None,
-        status: str = "PENDING_REVIEW",
-        limit: int = 100,
+        self, *, application_id: str | None = None, status: str = "PENDING_REVIEW", limit: int = 100
     ) -> list[HumanReviewItem]:
         params: dict[str, Any] = {"order": "created_at.asc", "limit": limit}
         if application_id:
             params["application_id"] = f"eq.{application_id}"
         if status and status != "ALL":
             params["review_status"] = f"eq.{status}"
-        rows = await self._db.select("document_human_review_queue", params)
-        return [HumanReviewItem.model_validate(r) for r in rows]
+        return [
+            HumanReviewItem.model_validate(r)
+            for r in await self._db.select("document_human_review_queue", params)
+        ]
 
     async def resolve_review_item(
-        self,
-        review_id: str,
-        resolution: ReviewResolutionRequest,
+        self, review_id: str, resolution: ReviewResolutionRequest
     ) -> HumanReviewItem:
         rows = await self._db.patch(
             "document_human_review_queue",
@@ -437,10 +395,7 @@ class SupabaseDocumentRepository:
         return HumanReviewItem.model_validate(rows[0])
 
     async def append_audit_event(self, event: AuditEvent) -> None:
-        await self._db.insert(
-            "document_verification_audit_logs",
-            event.model_dump(mode="json"),
-        )
+        await self._db.insert("document_verification_audit_logs", event.model_dump(mode="json"))
 
     async def get_latest_audit_hash(self, application_id: str) -> str | None:
         rows = await self._db.select(
@@ -461,3 +416,79 @@ class SupabaseDocumentRepository:
             {"application_id": f"eq.{application_id}", "order": "event_ts.asc"},
         )
         return [AuditEvent.model_validate(r) for r in rows]
+
+
+class InMemoryDocVerifyStore:
+    """Simple in-memory store for tests and local dry runs."""
+
+    def __init__(self, applications: dict[str, ApplicationContext] | None = None) -> None:
+        self._apps = {k: v.model_copy(deep=True) for k, v in (applications or {}).items()}
+        self._by_id: dict[str, VerificationResult] = {}
+        self._by_key: dict[str, str] = {}
+        self._by_app: dict[str, list[str]] = {}
+        self._reviews: dict[str, HumanReviewItem] = {}
+        self._audits: dict[str, list[AuditEvent]] = {}
+
+    async def get_application_context(self, application_id: str) -> ApplicationContext:
+        ctx = self._apps.get(application_id)
+        if ctx is None:
+            raise ApplicationNotFoundError(f"Application '{application_id}' not found.")
+        return ctx.model_copy(deep=True)
+
+    async def get_by_idempotency_key(self, key: str) -> VerificationResult | None:
+        vid = self._by_key.get(key)
+        return self._by_id[vid].model_copy(deep=True) if vid and vid in self._by_id else None
+
+    async def get_latest_result(self, application_id: str) -> VerificationResult | None:
+        ids = self._by_app.get(application_id) or []
+        return self._by_id[ids[-1]].model_copy(deep=True) if ids else None
+
+    async def list_results(self, application_id: str, *, limit: int = 20) -> list[VerificationResult]:
+        ids = list(reversed(self._by_app.get(application_id) or []))[:limit]
+        return [self._by_id[i].model_copy(deep=True) for i in ids]
+
+    async def save_verification_result(self, result: VerificationResult) -> None:
+        copy = result.model_copy(deep=True)
+        self._by_id[copy.verification_id] = copy
+        self._by_key[copy.idempotency_key] = copy.verification_id
+        self._by_app.setdefault(copy.application_id, []).append(copy.verification_id)
+        for item in copy.human_review_items:
+            self._reviews[item.review_id] = item.model_copy(deep=True)
+
+    async def list_review_queue(
+        self, *, application_id: str | None = None, status: str = "PENDING_REVIEW", limit: int = 100
+    ) -> list[HumanReviewItem]:
+        items = list(self._reviews.values())
+        if application_id:
+            items = [i for i in items if i.application_id == application_id]
+        if status and status != "ALL":
+            items = [i for i in items if i.review_status == status]
+        return [i.model_copy(deep=True) for i in items[:limit]]
+
+    async def resolve_review_item(
+        self, review_id: str, resolution: ReviewResolutionRequest
+    ) -> HumanReviewItem:
+        item = self._reviews.get(review_id)
+        if item is None:
+            raise ReviewItemNotFoundError(f"Review item '{review_id}' not found.")
+        updated = item.model_copy(
+            update={
+                "review_status": resolution.review_status,
+                "reviewer_id": resolution.reviewer_id,
+                "reviewer_notes": resolution.reviewer_notes,
+                "resolved_value": resolution.resolved_value,
+                "reviewed_at": datetime.now(UTC),
+            }
+        )
+        self._reviews[review_id] = updated
+        return updated.model_copy(deep=True)
+
+    async def append_audit_event(self, event: AuditEvent) -> None:
+        self._audits.setdefault(event.application_id, []).append(event.model_copy(deep=True))
+
+    async def get_latest_audit_hash(self, application_id: str) -> str | None:
+        events = self._audits.get(application_id) or []
+        return events[-1].event_hash if events else None
+
+    async def list_audit_events(self, application_id: str) -> list[AuditEvent]:
+        return [e.model_copy(deep=True) for e in (self._audits.get(application_id) or [])]

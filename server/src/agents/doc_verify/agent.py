@@ -1,40 +1,249 @@
-"""Agno Reasoning Agent for ambiguous document discrepancy analysis."""
+"""Document Verification Agent: Agno reasoning, workflow, guards, rules, and orchestration."""
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
-from dataclasses import dataclass
+import os
+import time
+import uuid
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from agno.agent import Agent
+from agno.workflow import Condition, Step, StepInput, StepOutput, Workflow
 
 from agents.doc_verify.prompts import (
     REASONING_AGENT_INSTRUCTIONS,
     REASONING_AGENT_NAME,
     REASONING_AGENT_ROLE,
 )
-from agents.doc_verify.schemas.output import (
+from agents.doc_verify.schemas import (
+    SEVERITY_RANK,
     AmbiguousDiscrepancy,
+    ApplicationContext,
+    CompletenessSummary,
+    CrossDocumentCheck,
+    DocumentVerificationSummary,
+    ExternalVerificationFlags,
+    HumanReviewItem,
+    IssueSeverity,
     LLMDiscrepancyAssessment,
     LLMReasoningReport,
+    ReviewResolutionRequest,
+    RuleOverridePatch,
+    ValidationRuleSet,
     VerificationIssue,
+    VerificationResult,
+    VerifyApplicationRequest,
 )
-from agents.doc_verify.schemas.rules import IssueSeverity
 from agents.doc_verify.tools import DocumentVerificationToolkit
-from config.settings import PlatformSettings
-from shared.agno.guardrails import default_agno_guardrails
-from shared.agno.model_factory import DeterministicFallbackModel, build_agno_model
-from shared.security.output_guard import DEFAULT_EXTERNAL_NOTICE
+from agents.doc_verify.validators import (
+    canonical_doc_type,
+    compute_decision,
+    compute_overall_confidence,
+    evaluate_financial_analysis_readiness,
+    run_completeness_checks,
+    run_cross_document_validation,
+    run_quality_checks,
+    summarize_issue_counts,
+    update_document_summaries,
+    validate_aadhaar_value,
+    validate_document_dates_and_amounts,
+    validate_gstin_value,
+    validate_ifsc_value,
+    validate_pan_value,
+    validate_udyam_value,
+)
+from config import PlatformSettings, get_settings, load_yaml_config
+from shared.agno import (
+    DeterministicFallbackModel,
+    build_agno_model,
+    default_agno_guardrails,
+)
+from shared.audit import AuditEvent, build_audit_event, compute_snapshot_hash
+from shared.exceptions import DeterministicLockViolationError
+from shared.security.output_guard import (
+    DEFAULT_EXTERNAL_NOTICE,
+    scrub_authenticity_claims,
+    verify_source_immutability,
+)
 from shared.security.pii_masker import mask_pii
-from shared.security.prompt_injection_guard import wrap_untrusted_payload
+from shared.security.prompt_injection_guard import scan_document_fields, wrap_untrusted_payload
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_RULES_PATH = Path(__file__).resolve().parent / "rules.yaml"
 
+
+# ---------------------------------------------------------------------------
+# Rules loading & runtime overrides
+# ---------------------------------------------------------------------------
+def load_rules(rules_path: str | Path | None = None) -> ValidationRuleSet:
+    env_path = os.getenv("DOC_VERIFY_RULES_PATH", "").strip()
+    target = Path(rules_path) if rules_path else (Path(env_path) if env_path else DEFAULT_RULES_PATH)
+    return load_yaml_config(target, ValidationRuleSet)
+
+
+@lru_cache(maxsize=1)
+def get_default_rules() -> ValidationRuleSet:
+    return load_rules()
+
+
+def apply_rule_overrides(
+    base_rules: ValidationRuleSet, overrides: RuleOverridePatch | None
+) -> ValidationRuleSet:
+    if overrides is None:
+        return base_rules
+    rules = base_rules.model_copy(deep=True)
+    if overrides.ocr_confidence_min_pass is not None:
+        rules.ocr_confidence.document_min_pass = overrides.ocr_confidence_min_pass
+        rules.ocr_confidence.document_critical_min = min(
+            rules.ocr_confidence.document_critical_min, overrides.ocr_confidence_min_pass
+        )
+    if overrides.fuzzy_auto_pass_threshold is not None:
+        rules.fuzzy_matching.auto_pass_threshold = overrides.fuzzy_auto_pass_threshold
+        rules.fuzzy_matching.exact_match_threshold = max(
+            rules.fuzzy_matching.exact_match_threshold, overrides.fuzzy_auto_pass_threshold
+        )
+        rules.fuzzy_matching.manual_review_low_threshold = min(
+            rules.fuzzy_matching.manual_review_low_threshold, overrides.fuzzy_auto_pass_threshold
+        )
+    if overrides.gst_vs_bank_mismatch_fail_pct is not None:
+        rules.financial_tolerances.gst_vs_bank_mismatch_fail_pct = (
+            overrides.gst_vs_bank_mismatch_fail_pct
+        )
+    if overrides.mode == "strict":
+        rules.decision_policy.fail_on_high_count_at_least = 1
+        rules.decision_policy.manual_review_on_medium_count_at_least = 1
+    return rules
+
+
+def compute_idempotency_key(
+    *, context: ApplicationContext, rules: ValidationRuleSet, explicit_key: str | None = None
+) -> str:
+    if explicit_key and explicit_key.strip():
+        return hashlib.sha256(
+            f"{context.application_id}:{explicit_key.strip()}".encode("utf-8")
+        ).hexdigest()
+    doc_digests = sorted(
+        [
+            {
+                "document_id": d.document_id,
+                "version": d.current_version,
+                "sha256": d.sha256 or "",
+                "doc_type": d.doc_type,
+                "status": d.processing_status,
+                "ocr_confidence": d.ocr_confidence,
+                "field_count": len(d.extracted_fields),
+                "payload_hash": compute_snapshot_hash(d.extracted_payload),
+            }
+            for d in context.documents
+        ],
+        key=lambda item: item["document_id"],
+    )
+    return compute_snapshot_hash(
+        {
+            "application_id": context.application_id,
+            "borrower_id": context.borrower.borrower_id,
+            "ruleset_version": rules.ruleset_version,
+            "rules_hash": hashlib.sha256(rules.model_dump_json().encode("utf-8")).hexdigest(),
+            "documents": doc_digests,
+            "gst_count": len(context.existing_gst_returns),
+            "itr_count": len(context.existing_itr_records),
+            "fs_count": len(context.existing_financial_statements),
+        }
+    )
+
+
+# ---------------------------------------------------------------------------
+# Post-LLM safety locks
+# ---------------------------------------------------------------------------
+def sanitize_llm_report(
+    report: LLMReasoningReport, external_flags: ExternalVerificationFlags
+) -> tuple[LLMReasoningReport, list[str]]:
+    ext_enabled = external_flags.any_enabled()
+    warnings: list[str] = []
+
+    safe_exec, changed = scrub_authenticity_claims(
+        report.executive_summary, external_apis_enabled=ext_enabled
+    )
+    if changed:
+        warnings.append("executive_summary scrubbed for unverified authenticity claim")
+
+    safe_assessments = []
+    for item in report.discrepancy_assessments:
+        exp, c1 = scrub_authenticity_claims(
+            item.likely_explanation, external_apis_enabled=ext_enabled
+        )
+        step, c2 = scrub_authenticity_claims(
+            item.suggested_verification_step, external_apis_enabled=ext_enabled
+        )
+        if c1 or c2:
+            warnings.append(f"discrepancy {item.discrepancy_id} scrubbed")
+        safe_assessments.append(
+            item.model_copy(update={"likely_explanation": exp, "suggested_verification_step": step})
+        )
+
+    safe_notes = [
+        scrub_authenticity_claims(n, external_apis_enabled=ext_enabled)[0]
+        for n in report.uncertain_classification_notes
+    ]
+    safe_obs = [
+        scrub_authenticity_claims(o, external_apis_enabled=ext_enabled)[0]
+        for o in report.additional_risk_observations
+    ]
+    disclaimers = list(report.disclaimers or [])
+    if not ext_enabled and not any(
+        "not been verified" in d.lower() or "external" in d.lower() for d in disclaimers
+    ):
+        disclaimers.append(DEFAULT_EXTERNAL_NOTICE)
+
+    return (
+        report.model_copy(
+            update={
+                "executive_summary": safe_exec,
+                "discrepancy_assessments": safe_assessments,
+                "uncertain_classification_notes": safe_notes,
+                "additional_risk_observations": safe_obs,
+                "disclaimers": disclaimers,
+            }
+        ),
+        warnings,
+    )
+
+
+def enforce_deterministic_lock(
+    before_issues: list[VerificationIssue], after_issues: list[VerificationIssue]
+) -> None:
+    det_before = {i.issue_id: i for i in before_issues if i.is_deterministic}
+    det_after = {i.issue_id: i for i in after_issues if i.is_deterministic}
+    for issue_id, orig in det_before.items():
+        if issue_id not in det_after:
+            raise DeterministicLockViolationError(
+                f"Deterministic issue {issue_id} was dropped during reasoning stage."
+            )
+        curr = det_after[issue_id]
+        if SEVERITY_RANK[curr.severity] < SEVERITY_RANK[orig.severity]:
+            raise DeterministicLockViolationError(
+                f"Deterministic issue {issue_id} severity downgraded from "
+                f"{orig.severity.value} to {curr.severity.value}."
+            )
+        if curr.rule_id != orig.rule_id or curr.document_id != orig.document_id:
+            raise DeterministicLockViolationError(
+                f"Deterministic issue {issue_id} metadata was mutated."
+            )
+
+
+# ---------------------------------------------------------------------------
+# Agno Reasoning Agent (invoked only for ambiguous discrepancies)
+# ---------------------------------------------------------------------------
 @dataclass
-class ReasoningExecutionOutput:
+class _ReasoningOutput:
     report: LLMReasoningReport
     provider: str
     model: str
@@ -42,67 +251,80 @@ class ReasoningExecutionOutput:
     fallback_reason: str | None = None
 
 
-def build_deterministic_reasoning_report(
-    discrepancies: list[AmbiguousDiscrepancy],
-    *,
-    reason: str = "deterministic_only_mode",
+def _build_fallback_report(
+    discrepancies: list[AmbiguousDiscrepancy], *, reason: str = "deterministic_only_mode"
 ) -> LLMReasoningReport:
-    """Construct a conservative structured report without invoking an external LLM."""
-    assessments: list[LLMDiscrepancyAssessment] = []
-    for disc in discrepancies:
-        hint = f" Hint: {disc.deterministic_hint}" if disc.deterministic_hint else ""
-        assessments.append(
-            LLMDiscrepancyAssessment(
-                discrepancy_id=disc.discrepancy_id,
-                likely_explanation=(
-                    f"Automated deterministic fallback ({reason}): ambiguous "
-                    f"{disc.category.lower()} variance on '{disc.field_name}' between "
-                    f"'{disc.left_value}' and '{disc.right_value}'.{hint}"
-                ),
-                risk_assessment=IssueSeverity.MEDIUM,
-                recommend_human_review=True,
-                suggested_verification_step=(
-                    f"Manually inspect source documents ({', '.join(disc.document_ids[:4])}) "
-                    f"to resolve '{disc.field_name}'."
-                ),
-                confidence=0.5,
-            )
+    assessments = [
+        LLMDiscrepancyAssessment(
+            discrepancy_id=d.discrepancy_id,
+            likely_explanation=(
+                f"Deterministic fallback ({reason}): ambiguous {d.category.lower()} variance on "
+                f"'{d.field_name}' between '{d.left_value}' and '{d.right_value}'."
+                + (f" Hint: {d.deterministic_hint}" if d.deterministic_hint else "")
+            ),
+            risk_assessment=IssueSeverity.MEDIUM,
+            recommend_human_review=True,
+            suggested_verification_step=(
+                f"Manually inspect ({', '.join(d.document_ids[:4])}) to resolve '{d.field_name}'."
+            ),
+            confidence=0.5,
         )
-
-    exec_summary = (
-        f"Deterministic fallback analysis flagged {len(discrepancies)} ambiguous discrepancy(ies) "
-        "for human review. No deterministic validation failures were modified."
-        if discrepancies
-        else "No ambiguous discrepancies required LLM reasoning."
-    )
+        for d in discrepancies
+    ]
     return LLMReasoningReport(
-        executive_summary=exec_summary,
+        executive_summary=(
+            f"Deterministic fallback flagged {len(discrepancies)} ambiguous discrepancy(ies) "
+            "for human review. No deterministic validation failures were modified."
+            if discrepancies
+            else "No ambiguous discrepancies required LLM reasoning."
+        ),
         discrepancy_assessments=assessments,
-        recommended_next_steps=[
-            "Resolve all flagged human-in-the-loop review items.",
-            "Confirm missing or mismatched documents with the borrower.",
-        ]
-        if discrepancies
-        else ["Proceed per deterministic decision outcome."],
+        recommended_next_steps=(
+            ["Resolve flagged human-in-the-loop review items before approval."]
+            if discrepancies
+            else ["Proceed per deterministic decision outcome."]
+        ),
         disclaimers=[DEFAULT_EXTERNAL_NOTICE],
     )
 
 
-def build_reasoning_agent(
-    settings: PlatformSettings,
-    *,
-    discrepancies: list[AmbiguousDiscrepancy] | None = None,
-) -> tuple[Agent, bool, str | None]:
-    """Instantiate an Agno `Agent` using shared guardrails, model factory & local toolkit."""
-    disc_list = discrepancies or []
+def _coerce_report(raw: Any, discrepancies: list[AmbiguousDiscrepancy]) -> LLMReasoningReport:
+    if isinstance(raw, LLMReasoningReport):
+        return raw
+    if isinstance(raw, dict):
+        return LLMReasoningReport.model_validate(raw)
+    if isinstance(raw, str):
+        text = raw.strip()
+        if text.startswith("```"):
+            text = "\n".join(ln for ln in text.splitlines() if not ln.strip().startswith("```"))
+        return LLMReasoningReport.model_validate(json.loads(text.strip()))
+    return _build_fallback_report(discrepancies, reason="unparseable_llm_output")
 
+
+async def _run_reasoning_agent(
+    *,
+    settings: PlatformSettings,
+    application_id: str,
+    discrepancies: list[AmbiguousDiscrepancy],
+    deterministic_issues: list[VerificationIssue],
+) -> _ReasoningOutput:
     def _fallback_factory() -> tuple[str, Any]:
-        rep = build_deterministic_reasoning_report(disc_list, reason="deterministic_fallback")
+        rep = _build_fallback_report(discrepancies, reason="deterministic_fallback")
         return rep.model_dump_json(), rep
 
-    model, is_fallback, fallback_reason = build_agno_model(
-        settings, fallback_factory=_fallback_factory
-    )
+    model, is_fb, fb_reason = build_agno_model(settings, fallback_factory=_fallback_factory)
+    provider = str(getattr(model, "provider", None) or settings.llm_primary_provider)
+    model_id = str(getattr(model, "id", None) or settings.llm_primary_model)
+
+    if isinstance(model, DeterministicFallbackModel):
+        return _ReasoningOutput(
+            report=_build_fallback_report(discrepancies, reason=fb_reason or "deterministic_only"),
+            provider=provider,
+            model=model_id,
+            fallback_used=is_fb,
+            fallback_reason=fb_reason,
+        )
+
     agent = Agent(
         name=REASONING_AGENT_NAME,
         role=REASONING_AGENT_ROLE,
@@ -114,104 +336,402 @@ def build_reasoning_agent(
         markdown=False,
         telemetry=False,
     )
-    return agent, is_fallback, fallback_reason
-
-
-def _coerce_report(
-    raw_content: Any, discrepancies: list[AmbiguousDiscrepancy]
-) -> LLMReasoningReport:
-    if isinstance(raw_content, LLMReasoningReport):
-        return raw_content
-    if isinstance(raw_content, dict):
-        return LLMReasoningReport.model_validate(raw_content)
-    if isinstance(raw_content, str):
-        text = raw_content.strip()
-        if text.startswith("```"):
-            lines = [ln for ln in text.splitlines() if not ln.strip().startswith("```")]
-            text = "\n".join(lines).strip()
-        return LLMReasoningReport.model_validate(json.loads(text))
-    return build_deterministic_reasoning_report(discrepancies, reason="unparseable_llm_output")
-
-
-async def run_ambiguous_discrepancy_reasoning(
-    *,
-    settings: PlatformSettings,
-    application_id: str,
-    discrepancies: list[AmbiguousDiscrepancy],
-    deterministic_issues: list[VerificationIssue],
-) -> ReasoningExecutionOutput:
-    """Invoke the Agno Reasoning Agent strictly on ambiguous discrepancies with safe fallback."""
-    if not discrepancies:
-        return ReasoningExecutionOutput(
-            report=build_deterministic_reasoning_report([], reason="no_ambiguous_discrepancies"),
-            provider="deterministic_only",
-            model="skipped-no-ambiguity",
-            fallback_used=False,
-            fallback_reason=None,
-        )
-
-    agent, is_fallback, fallback_reason = build_reasoning_agent(
-        settings, discrepancies=discrepancies
-    )
-    model = agent.model
-    model_provider = str(getattr(model, "provider", None) or settings.llm_primary_provider)
-    model_id = str(getattr(model, "id", None) or settings.llm_primary_model)
-
     payload = {
         "application_id": application_id,
-        "locked_deterministic_issue_counts": {
-            "CRITICAL": sum(1 for i in deterministic_issues if i.severity.value == "CRITICAL"),
-            "HIGH": sum(1 for i in deterministic_issues if i.severity.value == "HIGH"),
-            "MEDIUM": sum(1 for i in deterministic_issues if i.severity.value == "MEDIUM"),
-            "LOW": sum(1 for i in deterministic_issues if i.severity.value == "LOW"),
-        },
+        "locked_deterministic_issue_counts": summarize_issue_counts(deterministic_issues),
         "ambiguous_discrepancies": [
             json.loads(mask_pii(d.model_dump_json())) for d in discrepancies
         ],
     }
     prompt = (
         "Analyze ONLY the ambiguous discrepancies below. Do NOT override deterministic "
-        "failures, do NOT modify source values, and do NOT claim official government "
-        "verification.\n\n"
+        "failures, modify source values, or claim official government verification.\n\n"
         f"{wrap_untrusted_payload(payload)}"
     )
-
-    if isinstance(model, DeterministicFallbackModel):
-        return ReasoningExecutionOutput(
-            report=build_deterministic_reasoning_report(
-                discrepancies, reason=fallback_reason or "deterministic_only"
-            ),
-            provider=model_provider,
-            model=model_id,
-            fallback_used=is_fallback,
-            fallback_reason=fallback_reason,
-        )
-
     try:
-        run_out = await asyncio.wait_for(
-            agent.arun(prompt),
-            timeout=settings.llm_timeout_seconds,
-        )
-        parsed = getattr(run_out, "content", None)
-        return ReasoningExecutionOutput(
-            report=_coerce_report(parsed, discrepancies),
-            provider=model_provider,
+        run_out = await asyncio.wait_for(agent.arun(prompt), timeout=settings.llm_timeout_seconds)
+        return _ReasoningOutput(
+            report=_coerce_report(getattr(run_out, "content", None), discrepancies),
+            provider=provider,
             model=model_id,
             fallback_used=False,
-            fallback_reason=None,
         )
     except Exception as exc:  # noqa: BLE001 - explicit logged fallback
-        err_reason = f"llm_runtime_fallback: {type(exc).__name__}"
-        logger.warning(
-            "Agno reasoning agent fell back for %s (%s): %s",
-            application_id,
-            err_reason,
-            exc,
-        )
-        return ReasoningExecutionOutput(
-            report=build_deterministic_reasoning_report(discrepancies, reason=err_reason),
+        reason = f"llm_runtime_fallback: {type(exc).__name__}"
+        logger.warning("Reasoning agent fell back for %s (%s): %s", application_id, reason, exc)
+        return _ReasoningOutput(
+            report=_build_fallback_report(discrepancies, reason=reason),
             provider="deterministic_only",
             model="crednexus-deterministic-v1",
             fallback_used=True,
-            fallback_reason=err_reason,
+            fallback_reason=reason,
         )
+
+
+# ---------------------------------------------------------------------------
+# Agno 3.3 Verification Workflow
+# ---------------------------------------------------------------------------
+@dataclass
+class _State:
+    context: ApplicationContext
+    rules: ValidationRuleSet
+    settings: PlatformSettings
+    verification_id: str
+    idempotency_key: str
+    enable_llm: bool
+    started_at: float
+    source_snapshot_hash: str
+    prompt_injection_flags: list[str] = field(default_factory=list)
+    issues: list[VerificationIssue] = field(default_factory=list)
+    locked_issues: list[VerificationIssue] = field(default_factory=list)
+    review_items: list[HumanReviewItem] = field(default_factory=list)
+    doc_summaries: dict[str, DocumentVerificationSummary] = field(default_factory=dict)
+    completeness: CompletenessSummary | None = None
+    cross_checks: list[CrossDocumentCheck] = field(default_factory=list)
+    ambiguous: list[AmbiguousDiscrepancy] = field(default_factory=list)
+    reasoning: _ReasoningOutput | None = None
+    result: VerificationResult | None = None
+    counter: list[int] = field(default_factory=lambda: [0])
+
+
+async def run_verification_workflow(
+    *,
+    context: ApplicationContext,
+    rules: ValidationRuleSet,
+    settings: PlatformSettings,
+    idempotency_key: str,
+    enable_llm: bool | None = None,
+) -> VerificationResult:
+    snapshot_hash = compute_snapshot_hash(context.model_dump(mode="json"))
+    st = _State(
+        context=context.model_copy(deep=True),
+        rules=rules,
+        settings=settings,
+        verification_id=f"DOCVER_{uuid.uuid4().hex[:12].upper()}",
+        idempotency_key=idempotency_key,
+        enable_llm=settings.enable_llm_reasoning if enable_llm is None else enable_llm,
+        started_at=time.perf_counter(),
+        source_snapshot_hash=snapshot_hash,
+    )
+
+    def scan_security(_: StepInput) -> StepOutput:
+        for doc in st.context.documents:
+            for val, suffix in (
+                (doc.raw_text_preview or "", "raw_text"),
+                (doc.extracted_payload, "payload"),
+                (doc.file_name, "file_name"),
+            ):
+                flags, _ = scan_document_fields(val, field_prefix=f"{doc.document_id}.{suffix}")
+                st.prompt_injection_flags.extend(flags)
+        return StepOutput(content={"flags": len(st.prompt_injection_flags)})
+
+    def run_deterministic(_: StepInput) -> StepOutput:
+        ctx = st.context.model_copy(deep=True)
+        q_iss, q_rev, summaries = run_quality_checks(ctx.documents, st.rules, st.counter)
+        st.issues.extend(q_iss)
+        st.review_items.extend(q_rev)
+        st.doc_summaries = summaries
+
+        st.completeness, c_iss = run_completeness_checks(ctx, st.rules, st.doc_summaries, st.counter)
+        st.issues.extend(c_iss)
+
+        b = ctx.borrower
+        if b.pan_number:
+            st.issues.extend(validate_pan_value(b.pan_number, document_id=None, counter=st.counter))
+        if b.gstin:
+            st.issues.extend(
+                validate_gstin_value(b.gstin, document_id=None, counter=st.counter, expected_pan=b.pan_number)
+            )
+        if b.ifsc_code:
+            st.issues.extend(validate_ifsc_value(b.ifsc_code, document_id=None, counter=st.counter))
+        if b.udyam_number:
+            st.issues.extend(validate_udyam_value(b.udyam_number, document_id=None, counter=st.counter))
+
+        for doc in ctx.documents:
+            canon = canonical_doc_type(doc.doc_type)
+            fmap = doc.get_field_map()
+            if canon == "PAN" or "pan_number" in fmap:
+                st.issues.extend(
+                    validate_pan_value(
+                        fmap.get("pan_number"),
+                        document_id=doc.document_id,
+                        counter=st.counter,
+                        allow_masked=(canon == "ITR"),
+                    )
+                )
+            if canon in ("GST_REGISTRATION", "GST_RETURN") or "gstin" in fmap:
+                st.issues.extend(
+                    validate_gstin_value(
+                        fmap.get("gstin"),
+                        document_id=doc.document_id,
+                        counter=st.counter,
+                        expected_pan=b.pan_number,
+                    )
+                )
+            if canon == "BANK_STATEMENT" or "ifsc_code" in fmap:
+                st.issues.extend(
+                    validate_ifsc_value(fmap.get("ifsc_code"), document_id=doc.document_id, counter=st.counter)
+                )
+            if canon == "UDYAM_CERT" or "udyam_number" in fmap:
+                st.issues.extend(
+                    validate_udyam_value(fmap.get("udyam_number"), document_id=doc.document_id, counter=st.counter)
+                )
+            if canon == "AADHAAR" or "aadhaar_masked" in fmap:
+                st.issues.extend(
+                    validate_aadhaar_value(fmap.get("aadhaar_masked"), document_id=doc.document_id, counter=st.counter)
+                )
+            st.issues.extend(
+                validate_document_dates_and_amounts(
+                    document_id=doc.document_id,
+                    doc_type=canon,
+                    fields=fmap,
+                    rules=st.rules,
+                    counter=st.counter,
+                )
+            )
+
+        st.cross_checks, x_iss, st.ambiguous, x_rev = run_cross_document_validation(
+            ctx, st.rules, st.counter
+        )
+        st.issues.extend(x_iss)
+        st.review_items.extend(x_rev)
+        st.locked_issues = [i.model_copy(deep=True) for i in st.issues]
+        return StepOutput(content={"issues": len(st.issues), "ambiguous": len(st.ambiguous)})
+
+    async def run_llm(_: StepInput) -> StepOutput:
+        out = await _run_reasoning_agent(
+            settings=st.settings,
+            application_id=st.context.application_id,
+            discrepancies=st.ambiguous,
+            deterministic_issues=st.locked_issues,
+        )
+        safe_report, warnings = sanitize_llm_report(out.report, st.rules.external_verification)
+        st.prompt_injection_flags.extend(warnings)
+        st.reasoning = _ReasoningOutput(
+            report=safe_report,
+            provider=out.provider,
+            model=out.model,
+            fallback_used=out.fallback_used,
+            fallback_reason=out.fallback_reason,
+        )
+        return StepOutput(content={"provider": out.provider, "fallback": out.fallback_used})
+
+    def enforce_and_decide(_: StepInput) -> StepOutput:
+        verify_source_immutability(st.source_snapshot_hash, st.context.model_dump(mode="json"))
+        enforce_deterministic_lock(st.locked_issues, st.issues)
+
+        llm_report = st.reasoning.report if st.reasoning else None
+        if llm_report and llm_report.discrepancy_assessments:
+            amap = {a.discrepancy_id: a for a in llm_report.discrepancy_assessments}
+            dmap = {d.field_name: d.discrepancy_id for d in st.ambiguous}
+            for iss in st.issues:
+                did = dmap.get(iss.field_name or "")
+                if did and did in amap:
+                    a = amap[did]
+                    iss.llm_analysis = f"[Advisory only — {a.risk_assessment.value}] {a.likely_explanation}"
+
+        assert st.completeness is not None
+        doc_sums = update_document_summaries(st.doc_summaries, st.issues)
+        decision = compute_decision(
+            issues=st.issues, review_items=st.review_items, ambiguous=st.ambiguous, rules=st.rules
+        )
+        handoff = evaluate_financial_analysis_readiness(
+            application_id=st.context.application_id,
+            borrower_id=st.context.borrower.borrower_id,
+            verification_id=st.verification_id,
+            decision=decision,
+            completeness=st.completeness,
+            issues=st.issues,
+            document_summaries=doc_sums,
+            rules=st.rules,
+        )
+        notice = (
+            "Authorized external verification flags are enabled for configured providers."
+            if st.rules.external_verification.any_enabled()
+            else DEFAULT_EXTERNAL_NOTICE
+        )
+        st.result = VerificationResult(
+            verification_id=st.verification_id,
+            application_id=st.context.application_id,
+            borrower_id=st.context.borrower.borrower_id,
+            idempotency_key=st.idempotency_key,
+            ruleset_version=st.rules.ruleset_version,
+            decision=decision,
+            financial_analysis_ready=handoff.ready,
+            readiness_reason=handoff.readiness_reason,
+            overall_confidence=compute_overall_confidence(doc_sums, st.completeness),
+            total_documents=len(doc_sums),
+            valid_documents=sum(1 for s in doc_sums if s.status.value == "PASS"),
+            issue_counts=summarize_issue_counts(st.issues),
+            document_summaries=doc_sums,
+            completeness_summary=st.completeness,
+            issues=st.issues,
+            cross_document_checks=st.cross_checks,
+            ambiguous_discrepancies=st.ambiguous,
+            human_review_items=st.review_items,
+            llm_reasoning=llm_report,
+            handoff_payload=handoff,
+            external_verification_notice=notice,
+            prompt_injection_flags=sorted(set(st.prompt_injection_flags)),
+            source_snapshot_hash=st.source_snapshot_hash,
+            deterministic_lock_verified=True,
+            llm_provider=st.reasoning.provider if st.reasoning else None,
+            llm_model=st.reasoning.model if st.reasoning else None,
+            llm_fallback_used=st.reasoning.fallback_used if st.reasoning else False,
+            llm_fallback_reason=st.reasoning.fallback_reason if st.reasoning else None,
+            duration_ms=int((time.perf_counter() - st.started_at) * 1000),
+        )
+        return StepOutput(content=st.result.model_dump(mode="json"))
+
+    workflow = Workflow(
+        name="MSMEDocumentVerificationWorkflow",
+        description="Hybrid deterministic + conditional Agno LLM verification workflow.",
+        telemetry=False,
+        steps=[
+            Step(name="security_scan", executor=scan_security),
+            Step(name="deterministic_validation", executor=run_deterministic),
+            Condition(
+                name="conditional_llm_reasoning",
+                evaluator=lambda _: bool(st.enable_llm and st.ambiguous),
+                steps=[Step(name="agno_reasoning_agent", executor=run_llm)],
+            ),
+            Step(name="enforce_and_decide", executor=enforce_and_decide),
+        ],
+    )
+    await workflow.arun(input={"application_id": context.application_id})
+    if st.result is None:
+        raise RuntimeError("Verification workflow completed without producing a result.")
+    return st.result
+
+
+# ---------------------------------------------------------------------------
+# Public high-level helpers (store + idempotency + hash-chained audit)
+# ---------------------------------------------------------------------------
+async def _log_audit(
+    store: Any,
+    *,
+    application_id: str,
+    action: str,
+    actor_type: str = "AGENT",
+    actor_id: str = "doc_verify",
+    borrower_id: str | None = None,
+    verification_id: str | None = None,
+    entity_ref: str | None = None,
+    details: dict[str, Any] | None = None,
+) -> AuditEvent:
+    prev = await store.get_latest_audit_hash(application_id)
+    event = build_audit_event(
+        application_id=application_id,
+        borrower_id=borrower_id,
+        verification_id=verification_id,
+        action=action,
+        actor_type=actor_type,
+        actor_id=actor_id,
+        entity_ref=entity_ref,
+        details=details,
+        prev_event_hash=prev,
+    )
+    await store.append_audit_event(event)
+    return event
+
+
+async def verify_application(
+    request: VerifyApplicationRequest,
+    *,
+    store: Any,
+    settings: PlatformSettings | None = None,
+    base_rules: ValidationRuleSet | None = None,
+) -> VerificationResult:
+    cfg = settings or get_settings()
+    rules = apply_rule_overrides(base_rules or get_default_rules(), request.rule_overrides)
+    context = await store.get_application_context(request.application_id)
+    key = compute_idempotency_key(context=context, rules=rules, explicit_key=request.idempotency_key)
+
+    if cfg.idempotency_enabled and not request.force_reverify:
+        cached = await store.get_by_idempotency_key(key)
+        if cached is not None:
+            await _log_audit(
+                store,
+                application_id=context.application_id,
+                borrower_id=context.borrower.borrower_id,
+                verification_id=cached.verification_id,
+                action="VERIFICATION_IDEMPOTENT_REPLAY",
+                actor_id=request.requested_by,
+                details={"idempotency_key": key},
+            )
+            return cached.model_copy(update={"idempotent_replay": True})
+
+    await _log_audit(
+        store,
+        application_id=context.application_id,
+        borrower_id=context.borrower.borrower_id,
+        action="VERIFICATION_STARTED",
+        actor_id=request.requested_by,
+        details={"ruleset_version": rules.ruleset_version, "doc_count": len(context.documents)},
+    )
+    try:
+        result = await run_verification_workflow(
+            context=context,
+            rules=rules,
+            settings=cfg,
+            idempotency_key=key,
+            enable_llm=request.enable_llm_reasoning,
+        )
+    except Exception as exc:
+        await _log_audit(
+            store,
+            application_id=context.application_id,
+            borrower_id=context.borrower.borrower_id,
+            action="VERIFICATION_FAILED",
+            actor_id=request.requested_by,
+            details={"error_type": type(exc).__name__, "error": str(exc)[:300]},
+        )
+        raise
+
+    await store.save_verification_result(result)
+    if result.prompt_injection_flags:
+        await _log_audit(
+            store,
+            application_id=context.application_id,
+            borrower_id=context.borrower.borrower_id,
+            verification_id=result.verification_id,
+            action="SECURITY_PROMPT_INJECTION_OR_GUARD_FLAG",
+            actor_type="GUARDRAIL",
+            actor_id="prompt_and_output_guard",
+            details={"flags": result.prompt_injection_flags[:20]},
+        )
+    await _log_audit(
+        store,
+        application_id=context.application_id,
+        borrower_id=context.borrower.borrower_id,
+        verification_id=result.verification_id,
+        action="VERIFICATION_COMPLETED",
+        actor_id=request.requested_by,
+        details={
+            "decision": result.decision.value,
+            "financial_analysis_ready": result.financial_analysis_ready,
+            "issue_counts": result.issue_counts,
+            "llm_fallback_used": result.llm_fallback_used,
+            "duration_ms": result.duration_ms,
+        },
+    )
+    return result
+
+
+async def resolve_review_item(
+    review_id: str,
+    resolution: ReviewResolutionRequest,
+    *,
+    store: Any,
+) -> HumanReviewItem:
+    updated = await store.resolve_review_item(review_id, resolution)
+    await _log_audit(
+        store,
+        application_id=updated.application_id,
+        action="HUMAN_REVIEW_RESOLVED",
+        actor_type="HUMAN_OFFICER",
+        actor_id=resolution.reviewer_id,
+        entity_ref=review_id,
+        details={"field_name": updated.field_name, "review_status": updated.review_status},
+    )
+    return updated

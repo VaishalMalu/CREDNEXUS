@@ -6,13 +6,14 @@ import json
 
 from agno.tools import Toolkit
 
-from agents.doc_verify.validators.format_validators import (
+from agents.doc_verify.validators import (
     GSTIN_RE,
     IFSC_RE,
     PAN_RE,
     compute_gstin_checksum,
+    match_addresses,
+    match_names,
 )
-from agents.doc_verify.validators.fuzzy_matcher import match_addresses, match_names
 
 
 class DocumentVerificationToolkit(Toolkit):

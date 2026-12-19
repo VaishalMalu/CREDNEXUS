@@ -1,4 +1,4 @@
-"""Centralized tamper-evident hash-chained audit logging shared by all agents."""
+"""Tamper-evident hash-chained audit logging & canonical JSON hashing shared across agents."""
 
 from __future__ import annotations
 
@@ -11,10 +11,15 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from shared.hashing import compute_snapshot_hash
 from shared.security.pii_masker import mask_pii
 
 logger = logging.getLogger("crednexus.audit")
+
+
+def compute_snapshot_hash(payload: Any) -> str:
+    """Compute a deterministic SHA-256 fingerprint of a JSON-serializable payload."""
+    canonical = json.dumps(payload, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 class AuditEvent(BaseModel):
