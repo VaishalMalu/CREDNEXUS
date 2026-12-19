@@ -69,7 +69,8 @@ export const DocumentFirstAutofill: React.FC<Props> = ({ onApplyAutofill, onVoic
       const sd = ext.structured_data || {};
       const mapped: AutofillPayload = { sourceDoc: docType };
       if (sd.enterprise_name || sd.legal_name) mapped.enterpriseName = sd.enterprise_name || sd.legal_name;
-      if (sd.pan_masked && !sd.pan_masked.includes('*')) mapped.panNumber = sd.pan_masked;
+      if (sd.pan_number) mapped.panNumber = sd.pan_number;
+      else if (sd.pan_masked && !sd.pan_masked.includes('*')) mapped.panNumber = sd.pan_masked;
       if (sd.gstin) mapped.gstin = sd.gstin;
       if (sd.udyam_number) mapped.udyamNumber = sd.udyam_number;
       if (sd.principal_place_of_business || sd.address) mapped.registeredAddress = sd.principal_place_of_business || sd.address;
@@ -122,11 +123,11 @@ export const DocumentFirstAutofill: React.FC<Props> = ({ onApplyAutofill, onVoic
         <div>
           <h3 className="text-sm font-semibold text-slate-900">Step 1 · Smart Document Upload & OCR Auto-Fill</h3>
           <p className="text-[11px] text-slate-500">
-            Upload your KYC, business registration, or bank statement. PaddleOCR-VL-1.6 extracts fields into the form below for your review.
+            Upload your KYC, business registration, or bank statement. Extracted details will auto-fill the form below for your review.
           </p>
         </div>
         <span className="rounded-full bg-violet-50 border border-violet-200 px-2.5 py-0.5 text-[11px] font-medium text-violet-700">
-          PaddleOCR-VL-1.6
+          Smart Auto-Fill
         </span>
       </div>
 
@@ -165,11 +166,20 @@ export const DocumentFirstAutofill: React.FC<Props> = ({ onApplyAutofill, onVoic
                         <span className="inline-flex items-center gap-1 text-violet-600 font-medium">
                           <IconRefresh size={12} className="animate-spin" /> Extracting
                         </span>
+                      ) : state.extraction?.doc_type_match === false ? (
+                        <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-amber-700 font-medium border border-amber-200">
+                          <IconAlertTriangle size={11} /> Wrong doc
+                        </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+                        <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 text-emerald-700 font-medium">
                           <IconCheck size={12} /> {state.extraction?.detected_doc_type || state.status}
                         </span>
                       )}
+                    </div>
+                  )}
+                  {state?.extraction?.doc_type_match === false && (
+                    <div className="rounded-md bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] leading-snug text-amber-800">
+                      Detected <strong>{(state.extraction?.detected_doc_type || 'UNKNOWN').replace(/_/g, ' ')}</strong>. Please upload your <strong>{item.label}</strong>.
                     </div>
                   )}
                   {state?.error && <div className="text-[10px] text-rose-600">{state.error}</div>}
@@ -178,53 +188,6 @@ export const DocumentFirstAutofill: React.FC<Props> = ({ onApplyAutofill, onVoic
             })}
           </div>
         ))}
-      </div>
-
-      {/* Voice-Based Data Entry */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={startVoice}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-              listening ? 'bg-rose-600 text-white' : 'bg-violet-600 text-white hover:bg-violet-700'
-            }`}
-          >
-            <IconMicrophone size={14} />
-            {listening ? 'Listening...' : 'Fill details using voice'}
-          </button>
-          <select
-            value={voiceField}
-            onChange={(e) => setVoiceField(e.target.value)}
-            className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700"
-          >
-            <option value="enterpriseName">Enterprise Name</option>
-            <option value="registeredAddress">Registered Address</option>
-            <option value="loanPurpose">Loan Purpose</option>
-            <option value="ownerName">Owner / Director Name</option>
-          </select>
-        </div>
-        <div className="flex flex-1 min-w-[220px] items-center gap-2">
-          <input
-            type="text"
-            value={voiceText}
-            onChange={(e) => setVoiceText(e.target.value)}
-            placeholder="Recognized speech appears here for confirmation..."
-            className="h-8 flex-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-800"
-          />
-          <button
-            type="button"
-            disabled={!voiceText.trim()}
-            onClick={() => {
-              onVoicePopulate(voiceField, voiceText.trim());
-              setVoiceText('');
-            }}
-            className="h-8 rounded-md border border-emerald-200 bg-emerald-50 px-3 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
-          >
-            Confirm & Fill
-          </button>
-        </div>
-        {voiceError && <div className="w-full text-[11px] text-rose-600">{voiceError}</div>}
       </div>
     </div>
   );

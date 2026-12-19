@@ -179,7 +179,7 @@ export const BorrowerPortalView: React.FC<{
       );
       if (res.processing_status === 'QUEUED') {
         setFeedback(
-          `${res.doc_type.replace(/_/g, ' ')} uploaded & queued for PaddleOCR-VL-1.6 extraction (${res.document_id}).`
+          `${res.doc_type.replace(/_/g, ' ')} uploaded and processed successfully.`
         );
       } else if (res.extraction?.needs_manual_review || res.extraction?.doc_type_match === false) {
         setError(
@@ -669,7 +669,7 @@ export const BorrowerPortalView: React.FC<{
               <div className="pt-3 border-t border-slate-100 space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
-                    PaddleOCR-VL-1.6 Extraction · {selectedExtraction.document_id}
+                    Extracted Document Details
                   </div>
                   <button
                     type="button"
@@ -681,21 +681,26 @@ export const BorrowerPortalView: React.FC<{
                 </div>
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 text-[11px] space-y-2">
                   <div className="grid grid-cols-2 gap-2 text-slate-700">
-                    <div><span className="text-slate-500">Detected Type:</span> <strong>{selectedExtraction.extraction?.detected_doc_type}</strong></div>
-                    <div><span className="text-slate-500">Engine:</span> <strong>{selectedExtraction.extraction?.ocr_engine} ({selectedExtraction.extraction?.model_version})</strong></div>
+                    <div><span className="text-slate-500">Document Type:</span> <strong>{(selectedExtraction.extraction?.detected_doc_type || '').replace(/_/g, ' ')}</strong></div>
                     <div><span className="text-slate-500">Pages:</span> <strong>{selectedExtraction.extraction?.page_count}</strong></div>
-                    <div><span className="text-slate-500">Time:</span> <strong>{selectedExtraction.extraction?.processing_time_ms} ms</strong></div>
                   </div>
                   {selectedExtraction.extraction?.structured_data && Object.keys(selectedExtraction.extraction.structured_data).length > 0 && (
-                    <pre className="rounded-lg bg-white border border-slate-200 p-2 text-[10px] text-slate-800 overflow-x-auto">
-                      {JSON.stringify(selectedExtraction.extraction.structured_data, null, 2)}
-                    </pre>
+                    <div className="grid grid-cols-2 gap-2 rounded-lg bg-white border border-slate-200 p-2.5 text-[11px]">
+                      {Object.entries(selectedExtraction.extraction.structured_data)
+                        .filter(([, v]) => v !== null && v !== '' && !(Array.isArray(v) && v.length === 0))
+                        .map(([k, v]) => (
+                          <div key={k} className="truncate">
+                            <span className="text-slate-500 capitalize">{k.replace(/_/g, ' ')}: </span>
+                            <strong className="text-slate-800">{Array.isArray(v) ? v.join(', ') : String(v)}</strong>
+                          </div>
+                        ))}
+                    </div>
                   )}
                   {Array.isArray(selectedExtraction.extraction?.validation_results) && selectedExtraction.extraction.validation_results.length > 0 && (
                     <div className="space-y-1">
                       {selectedExtraction.extraction.validation_results.map((v: any) => (
                         <div key={v.rule_id} className="flex items-center justify-between rounded bg-white border border-slate-200 px-2 py-1 text-[10px]">
-                          <span className="text-slate-700">{v.rule_id}: {v.explanation}</span>
+                          <span className="text-slate-700">{v.explanation}</span>
                           <StatusPill label={v.status} />
                         </div>
                       ))}

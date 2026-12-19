@@ -311,3 +311,34 @@ cd server
 | **Credit Officer** | `officer@crednexus.in` | Underwriting desk, run agents, delta recalc, evidence requests, CAM PDF, approve/reject, mock ledger |
 | **Borrower** | `borrower@crednexus.in` | Loan applications, document upload, AA & DigiLocker fetch, multilingual voice assistant, video KYC |
 | **Administrator** | `admin@crednexus.in` | 33 lending policies, Gov & Private policy intelligence, agent/LLM telemetry, SHA-256 audit logs |
+
+
+## Document Intelligence & OCR Pipeline
+
+CredNexus uses a modular, per-page routed ingestion pipeline (`server/src/crednexus/modules/document_intelligence/application/services/ingestion/`):
+
+1. **Pre-flight (`native_text`)**: Extracts embedded PDF text & vector tables via PyMuPDF (`fitz`) and skips OCR when text density and table structure pass.
+2. **Job-Split Routing**:
+   - Table-heavy / multi-column docs (`GST_RETURN`, `BALANCE_SHEET`, `PROFIT_AND_LOSS`, `ITR`, `BANK_STATEMENT`) → **Docling** (`DocumentConverter` / `Granite Docling` / `Docling Serve`).
+   - Scanned IDs & images (`PAN`, `AADHAAR`, `UDYAM_CERT`, `GST_REGISTRATION`, `.jpg`/`.png`) → **RapidOCR** (CPU) / **PaddleOCR-VL-v1.6** (GPU) with **SuryaOCR** fallback.
+3. **Quality-Gated Escalation & Security**: Single-page escalation on timeout/low confidence, SHA-256 `PageCache`, and Aadhaar/PII redaction before caching or logging.
+
+### Run OCR Tests & Benchmark
+```powershell
+# Unit, audit & production coverage tests (25 tests)
+& ".venv\Scripts\pytest.exe" "server\tests\unit\test_production_coverage.py" "server\tests\unit\test_document_intelligence_audit.py" "server\tests\unit\test_ingestion_pipeline.py" "server\tests\unit\test_paddleocr_document_engine.py" -q
+
+# Ingestion benchmark
+$env:PYTHONPATH = "server\src"
+& ".venv\Scripts\python.exe" "server\scripts\benchmark_ingestion.py"
+```
+
+See [OCR_PRE_PUSH_AUDIT.md](./OCR_PRE_PUSH_AUDIT.md) and [OCR_GPU_TEAM_TESTING.md](./OCR_GPU_TEAM_TESTING.md) for the full audit and GPU testing guide.
+
+### Contributor Summary — Vaishal Malu
+- **Repository**: https://github.com/VaishalMalu/CREDNEXUS.git
+- **Implemented**:
+  - Modular per-page ingestion router (`native_text` pre-flight → `Docling` / `RapidOCR` / `PaddleOCR-VL-v1.6` / `SuryaOCR` fallback) with quality-gated escalation and SHA-256 `PageCache`.
+  - PAN reverse-side instruction guard, header-mapped Bank Statement table parser, and Aadhaar/Udyam extraction tuning.
+  - Aadhaar/PII redaction before caching/logging, borrower-friendly UI (`DocumentFirstAutofill.tsx`), and Credit Officer `Borrower Profile` card (`CaseWorkspaceView.tsx`).
+  - 29 automated unit, generalization, and production-coverage tests (`29 passed`).

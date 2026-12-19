@@ -237,20 +237,37 @@ class PaddleOCRVLAdapter:
         width: int | None = None
         height: int | None = None
         low_res = False
+        infer_path = image_path
+        tmp_resized: Path | None = None
         try:
             with Image.open(image_path) as img:
                 width, height = img.size
                 if width < settings.ocr_min_image_width or height < settings.ocr_min_image_height:
                     low_res = True
+                # Downscale oversized phone photos (>1024px) to prevent CPU OOM
+                if max(width, height) > 1024:
+                    resized = img.convert("RGB")
+                    resized.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+                    fd, tmp_name = tempfile.mkstemp(suffix=".jpg", prefix="crednexus_resized_")
+                    os.close(fd)
+                    tmp_resized = Path(tmp_name)
+                    resized.save(tmp_resized, format="JPEG", quality=85)
+                    infer_path = tmp_resized
         except Exception as exc:
             raise OCRInferenceError(f"Corrupted or unreadable image on page {page_number}: {exc}") from exc
 
         try:
-            raw_output = pipeline.predict(str(image_path))
+            raw_output = pipeline.predict(str(infer_path))
         except MemoryError as exc:
             raise OCRInferenceError(f"Out of memory during inference on page {page_number}: {exc}") from exc
         except Exception as exc:
             raise OCRInferenceError(f"PaddleOCR-VL inference failed on page {page_number}: {exc}") from exc
+        finally:
+            if tmp_resized is not None:
+                try:
+                    tmp_resized.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
         return self._normalize_page_output(
             raw_output=raw_output,

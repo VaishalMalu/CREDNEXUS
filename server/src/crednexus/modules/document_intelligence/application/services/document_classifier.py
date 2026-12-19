@@ -37,7 +37,7 @@ def classify_document(
     # Boost with structural regexes
     if re.search(r"\bUDYAM-[A-Z]{2}-\d{2}-\d{7}\b", full_text, re.I):
         scores.setdefault("UDYAM_CERT", []).append("regex:UDYAM_NUMBER")
-    if re.search(r"\b[A-Z]{5}\d{4}[A-Z]\b", full_text) and "permanent account" in lower:
+    if re.search(r"\b[A-Z]{5}\d{4}[A-Z]\b", full_text):
         scores.setdefault("PAN", []).append("regex:PAN_NUMBER")
 
     if not scores:

@@ -27,8 +27,13 @@ from crednexus.modules.document_intelligence.application.services.document_valid
     validate_udyam,
 )
 from crednexus.modules.document_intelligence.application.services.paddle_ocr_adapter import (
+    OCRBlock,
     OCRDocumentResult,
+    OCRPageResult,
     get_paddle_ocr_adapter,
+)
+from crednexus.modules.document_intelligence.application.services.ingestion import (
+    IngestionRouter,
 )
 from crednexus.modules.document_intelligence.domain.document_schemas import (
     DocumentProcessingState,
@@ -80,8 +85,45 @@ def extract_document_content(
         }
 
     checksum = file_checksum or (_compute_sha256(path) if path.exists() else "")
-    adapter = get_paddle_ocr_adapter()
-    ocr_res: OCRDocumentResult = adapter.predict_file(path)
+
+    page_numbers = [1]
+    if ext == ".pdf" and path.exists():
+        try:
+            import fitz
+
+            with fitz.open(str(path)) as pdf_doc:
+                page_numbers = list(range(1, max(1, len(pdf_doc)) + 1))
+        except Exception:
+            page_numbers = [1]
+
+    router = IngestionRouter()
+    routed_pages = router.process_document(
+        file_path=path,
+        doc_id=document_id,
+        doc_type=doc_type,
+        page_numbers=page_numbers,
+    )
+    ocr_pages = [
+        OCRPageResult(
+            page_number=r.page,
+            text=r.text,
+            blocks=[OCRBlock(text=r.text, bbox=b, confidence=r.confidence) for b in (r.bbox or [[]])[:1]],
+            tables=[{"rows": r.table_rows}] if r.table_rows else [],
+        )
+        for r in routed_pages
+    ]
+    engines = sorted({r.source_engine for r in routed_pages})
+    ocr_res = OCRDocumentResult(
+        success=any(bool(r.text.strip()) for r in routed_pages),
+        ocr_engine="+".join(engines) if engines else "none",
+        model_version="ingestion-v2",
+        processing_time_ms=round(sum(r.latency_ms for r in routed_pages), 2),
+        page_count=len(routed_pages),
+        pages=ocr_pages,
+        fallback_used=any(r.escalated for r in routed_pages),
+        fallback_reason=next((r.escalation_reason for r in routed_pages if r.escalated), None),
+        error_message=None if any(bool(r.text.strip()) for r in routed_pages) else "No text extracted.",
+    )
 
     if not ocr_res.success:
         return {
@@ -121,7 +163,7 @@ def extract_document_content(
     if detected == "PAN":
         model, evidences = extract_pan(ocr_res, document_id=document_id, file_checksum=checksum)
         validations = validate_pan(model)
-        structured_data = model.model_dump(exclude={"pan_number"})
+        structured_data = model.model_dump()
     elif detected == "AADHAAR":
         model, evidences = extract_aadhaar(ocr_res, document_id=document_id, file_checksum=checksum)
         validations = validate_aadhaar(model)
