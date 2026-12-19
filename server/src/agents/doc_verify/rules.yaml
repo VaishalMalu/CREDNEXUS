@@ -1,0 +1,209 @@
+# CredNexus Document Verification Agent Ruleset
+# All validation thresholds, required document matrices, mandatory fields,
+# and cross-document tolerances are externally configurable here.
+
+ruleset_version: "1.0.0"
+
+ocr_confidence:
+  document_min_pass: 0.80
+  document_critical_min: 0.55
+  field_min_pass: 0.78
+  field_manual_review_min: 0.60
+  critical_fields:
+    - pan_number
+    - gstin
+    - ifsc_code
+    - udyam_number
+    - account_number
+    - legal_name
+    - business_name
+    - owner_name
+    - gross_receipts
+    - revenue
+    - taxable_value
+
+fuzzy_matching:
+  exact_match_threshold: 95.0
+  auto_pass_threshold: 88.0
+  manual_review_low_threshold: 65.0
+  address_pass_threshold: 82.0
+  address_review_low_threshold: 55.0
+
+financial_tolerances:
+  gst_vs_bank_mismatch_warn_pct: 15.0
+  gst_vs_bank_mismatch_fail_pct: 30.0
+  gst_vs_itr_mismatch_warn_pct: 10.0
+  gst_vs_itr_mismatch_fail_pct: 25.0
+  gstr1_vs_3b_mismatch_warn_pct: 5.0
+  gstr1_vs_3b_mismatch_fail_pct: 15.0
+  fs_vs_itr_revenue_warn_pct: 10.0
+  fs_vs_itr_revenue_fail_pct: 25.0
+  balance_continuity_tolerance_inr: 1.0
+  balance_sheet_diff_tolerance_inr: 100.0
+  max_loan_to_turnover_ratio_warn: 1.5
+  max_document_age_days: 730
+  high_turnover_threshold_inr: 75000000.0
+
+page_integrity:
+  check_page_sequence: true
+  require_page_count_for_multi_page_types:
+    - BANK_STATEMENT
+    - ITR
+    - BALANCE_SHEET
+    - PROFIT_AND_LOSS
+    - FINANCIAL_STATEMENT
+    - GST_RETURN
+  min_pages_by_type:
+    BANK_STATEMENT: 1
+    ITR: 1
+    BALANCE_SHEET: 1
+    PROFIT_AND_LOSS: 1
+
+duplicate_detection:
+  enable_sha256_check: true
+  enable_field_fingerprint_check: true
+  same_type_period_collision_severity: HIGH
+
+classification:
+  min_classification_confidence: 0.50
+  mismatch_severity: HIGH
+  ambiguous_severity: MEDIUM
+  unsupported_severity: HIGH
+
+required_documents:
+  universal:
+    - category: PAN
+      aliases: [PAN, PAN_CARD, COMPANY_PAN, PROMOTER_PAN, KYC_PAN]
+      description: "Company / Firm / Promoter PAN Card"
+      severity_if_missing: CRITICAL
+      blocks_financial_analysis: true
+    - category: IDENTITY_ADDRESS
+      aliases: [AADHAAR, AADHAAR_CARD, PASSPORT, VOTER_ID, DRIVING_LICENSE, ADDRESS_PROOF, UTILITY_BILL]
+      description: "Identity & Address Proof (Aadhaar / Passport / Utility Bill)"
+      severity_if_missing: HIGH
+      blocks_financial_analysis: false
+    - category: BANK_STATEMENT
+      aliases: [BANK_STATEMENT, BANK, STATEMENT_OF_ACCOUNT]
+      description: "Primary Business Bank Statement (min 6 months)"
+      severity_if_missing: CRITICAL
+      blocks_financial_analysis: true
+    - category: ITR
+      aliases: [ITR, INCOME_TAX_RETURN, ITR_ACK, ITR_COMPUTATION]
+      description: "Income Tax Returns (past 2 years)"
+      severity_if_missing: HIGH
+      blocks_financial_analysis: true
+    - category: FINANCIAL_STATEMENTS
+      aliases: [BALANCE_SHEET, PROFIT_AND_LOSS, FINANCIAL_STATEMENT, AUDITED_FS, FINANCIALS]
+      description: "Balance Sheet & Profit & Loss Statement"
+      severity_if_missing: HIGH
+      blocks_financial_analysis: true
+    - category: BUSINESS_REGISTRATION
+      aliases: [GST_REGISTRATION, GST_CERT, UDYAM_CERT, UDYAM, TRADE_LICENSE, BUSINESS_REGISTRATION]
+      description: "Business Continuity / Registration Proof (GST / Udyam / Trade License)"
+      severity_if_missing: HIGH
+      blocks_financial_analysis: false
+
+  by_constitution:
+    proprietorship:
+      - category: PROPRIETORSHIP_DECLARATION
+        aliases: [PROPRIETORSHIP_DECLARATION, PROPRIETORSHIP_DECL, DECLARATION]
+        description: "Sole Proprietorship Declaration"
+        severity_if_missing: MEDIUM
+        blocks_financial_analysis: false
+    partnership:
+      - category: PARTNERSHIP_DEED
+        aliases: [PARTNERSHIP_DEED, DEED]
+        description: "Certified Partnership Deed"
+        severity_if_missing: HIGH
+        blocks_financial_analysis: false
+    llp:
+      - category: LLP_AGREEMENT
+        aliases: [LLP_AGREEMENT, LLP_INCORPORATION, CERTIFICATE_OF_INCORPORATION]
+        description: "LLP Incorporation Certificate & LLP Agreement"
+        severity_if_missing: HIGH
+        blocks_financial_analysis: false
+    private_limited:
+      - category: MOA_AOA
+        aliases: [MOA_AOA, MOA, AOA, CERTIFICATE_OF_INCORPORATION, INCORPORATION]
+        description: "Certificate of Incorporation, MoA & AoA"
+        severity_if_missing: HIGH
+        blocks_financial_analysis: false
+      - category: BOARD_RESOLUTION
+        aliases: [BOARD_RESOLUTION, RESOLUTION]
+        description: "Board Resolution for Credit Facility"
+        severity_if_missing: HIGH
+        blocks_financial_analysis: false
+
+  high_turnover:
+    - category: AUDITOR_DIRECTOR_REPORT
+      aliases: [AUDITOR_REPORT, DIRECTOR_REPORT, AUDITOR_DIRECTOR_REPORT, PROVISIONAL_FINANCIALS]
+      description: "Auditor & Director Report (Turnover > INR 7.5 Cr)"
+      severity_if_missing: HIGH
+      blocks_financial_analysis: false
+    - category: FINANCIAL_PROJECTIONS
+      aliases: [FINANCIAL_PROJECTIONS, PROJECTION, CMA_DATA, CMA]
+      description: "Financial Projections / CMA Data (Turnover > INR 7.5 Cr)"
+      severity_if_missing: MEDIUM
+      blocks_financial_analysis: false
+
+mandatory_fields:
+  PAN:
+    - pan_number
+    - name
+  AADHAAR:
+    - aadhaar_masked
+    - name
+  GST_REGISTRATION:
+    - gstin
+    - legal_name
+    - registration_date
+  GST_RETURN:
+    - gstin
+    - tax_period
+    - taxable_value
+  UDYAM_CERT:
+    - udyam_number
+    - enterprise_name
+  BANK_STATEMENT:
+    - bank_name
+    - account_holder_name
+    - ifsc_code
+    - opening_balance
+    - closing_balance
+  ITR:
+    - pan_number
+    - assessment_year
+    - gross_receipts
+  BALANCE_SHEET:
+    - reporting_period
+    - total_assets
+    - total_liabilities
+  PROFIT_AND_LOSS:
+    - reporting_period
+    - revenue
+    - net_profit
+
+financial_analysis_requirements:
+  required_categories:
+    - BANK_STATEMENT
+    - ITR
+    - FINANCIAL_STATEMENTS
+  min_required_present: 2
+  block_on_critical_issues: true
+  block_on_fail_decision: true
+  allow_manual_review_if_non_blocking: false
+
+decision_policy:
+  fail_on_any_critical: true
+  fail_on_high_count_at_least: 3
+  manual_review_on_any_high: true
+  manual_review_on_medium_count_at_least: 1
+  manual_review_on_uncertain_fields: true
+  manual_review_on_ambiguous_discrepancies: true
+
+external_verification:
+  enable_pan_nsdl_api: false
+  enable_gst_portal_api: false
+  enable_udyam_portal_api: false
+  enable_uidai_api: false
+  enable_ifsc_rbi_api: false
