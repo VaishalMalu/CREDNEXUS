@@ -114,3 +114,10 @@ CREATE INDEX IF NOT EXISTS ix_doc_review_queue_app
     ON document_human_review_queue (application_id);
 CREATE INDEX IF NOT EXISTS ix_doc_verify_audit_app_ts
     ON document_verification_audit_logs (application_id, event_ts ASC);
+
+-- 5. Enable Row Level Security (backend uses SUPABASE_SERVICE_ROLE_KEY, which bypasses RLS).
+--    Blocks direct access from anon/authenticated client keys unless explicit policies are added.
+ALTER TABLE document_verification_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE document_verification_issues ENABLE ROW LEVEL SECURITY;
+ALTER TABLE document_human_review_queue ENABLE ROW LEVEL SECURITY;
+ALTER TABLE document_verification_audit_logs ENABLE ROW LEVEL SECURITY;
