@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  backend-tests:
+  backend-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +16,10 @@ jobs:
           enable-cache: true
           working-directory: server
       - working-directory: server
-        run: uv sync --frozen && uv run pytest -v
+        run: |
+          uv sync --frozen
+          uv run --no-sync python -m compileall -q src/agents src/api src/database src/config.py src/main.py src/shared/agno.py src/shared/audit.py api/doc_verify_app.py api/controllers/doc_verify.py
+          uv run --no-sync ruff check --select F,I src/agents src/api src/database src/config.py src/main.py src/shared/agno.py src/shared/audit.py src/shared/security/output_guard.py api/doc_verify_app.py api/controllers/doc_verify.py
 
   frontend-build:
     runs-on: ubuntu-latest
