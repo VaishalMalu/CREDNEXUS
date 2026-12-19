@@ -140,6 +140,24 @@ def extract_pan(
     )
 
     name_val, _, _ = _extract_labeled_value(ocr_result, r"(?:Name|Permanent Account Number Card\s*\n)")
+    if name_val and any(
+        bad in name_val.lower()
+        for bad in ("please inform", "return to", "lost card", "income tax", "signature", "date of birth")
+    ):
+        name_val = None
+    if not name_val:
+        full_text = "\n".join(p.text for p in ocr_result.pages)
+        lines = [ln.strip() for ln in full_text.splitlines() if ln.strip()]
+        for idx, ln in enumerate(lines):
+            if re.search(r"\bName\b", ln, re.I) and "father" not in ln.lower() and idx + 1 < len(lines):
+                cand = lines[idx + 1]
+                if (
+                    re.match(r"^[A-Za-z][A-Za-z\s\.]{2,}$", cand)
+                    and "please inform" not in cand.lower()
+                    and "return to" not in cand.lower()
+                ):
+                    name_val = cand
+                    break
     father_val, _, _ = _extract_labeled_value(ocr_result, r"(?:Father'?s?\s*Name|S/O|D/O|W/O)")
     dob_hit = _find_block_for_match(ocr_result, DATE_RE)
     dob_val = dob_hit[0].group(1) if dob_hit else None
@@ -206,31 +224,41 @@ def extract_aadhaar(
     gender_hit = re.search(r"\b(MALE|FEMALE|TRANSGENDER)\b", full_text, re.I)
     gender_val = gender_hit.group(1).capitalize() if gender_hit else None
 
-    mobile_hit = re.search(r"(?:Mobile|Mob|Phone)\s*[:\-]?\s*(\+91[\s-]?)?([6-9]\d{9})\b", full_text, re.I)
-    mobile_val = mobile_hit.group(2) if mobile_hit else None
+    mobile_hit = re.search(
+        r"(?:Mobile|Mob|Phone|Ph)(?:\s*No\.?)?\s*[:\-]?\s*(?:\+91[\s-]?)?([6-9]\d{4}[\s-]?\d{5})\b",
+        full_text,
+        re.I,
+    )
+    if not mobile_hit:
+        mobile_hit = re.search(r"(?:\+91[\s-]?)?\b([6-9]\d{9})\b", full_text)
+    mobile_val = re.sub(r"\D", "", mobile_hit.group(1)) if mobile_hit else None
 
     pin_hit = re.search(r"(?:PIN\s*Code|Pincode|PIN)\s*[:\-]?\s*(\d{6})\b", full_text, re.I) or re.search(r"\b(\d{6})\b", full_text)
     pin_val = pin_hit.group(1) if pin_hit else None
 
-    dist_val, _, _ = _extract_labeled_value(ocr_result, r"(?:District|DIST)")
+    dist_val, _, _ = _extract_labeled_value(ocr_result, r"(?:District|DIST|VTC|City)")
     if dist_val:
         dist_val = dist_val.rstrip(",. ").strip()
     state_val, _, _ = _extract_labeled_value(ocr_result, r"State")
     if state_val:
         state_val = state_val.rstrip(",. ").strip()
 
-    # Extract single-line or multi-line English address block after 'Address:'
+    # Extract single-line or multi-line English address block after 'Address:' (or 'Addr:' / 'C/O')
     addr_lines: list[str] = []
     for idx, ln in enumerate(lines):
-        m_addr = re.match(r"^Address\s*[:\-]?\s*(.*)$", ln, re.I)
+        m_addr = re.match(r"^(?:.*?\bAddress|Addr)\s*[:\-]?\s*(.*)$", ln, re.I)
         if m_addr:
             first_part = m_addr.group(1).strip()
             if first_part:
                 cleaned = re.sub(r"^(?:S/O|D/O|W/O|C/O)\s+[^,]+,\s*", "", first_part, flags=re.I).strip()
                 if cleaned:
                     addr_lines.append(cleaned.rstrip(","))
-            for cand in lines[idx + 1 : idx + 6]:
-                if re.match(r"^\d{4}\s?\d{4}\s?\d{4}$", cand) or cand.upper().startswith("VID"):
+            for cand in lines[idx + 1 : idx + 9]:
+                if (
+                    re.match(r"^\d{4}\s?\d{4}\s?\d{4}$", cand)
+                    or cand.upper().startswith("VID")
+                    or cand.lower().startswith(("www.", "help@"))
+                ):
                     break
                 if re.search(r"[A-Za-z0-9]", cand):
                     cleaned = re.sub(r"^(?:S/O|D/O|W/O|C/O)\s+[^,]+,\s*", "", cand, flags=re.I).strip()
@@ -331,6 +359,64 @@ def extract_udyam(
     return model, evidences
 
 
+def _parse_amount(val: str) -> float | None:
+    cleaned = re.sub(r"[^\d.\-]", "", val.replace(",", ""))
+    if not cleaned or cleaned in ("-", "."):
+        return None
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
+
+
+def _extract_bank_transactions_from_tables(ocr_result: OCRDocumentResult) -> list[BankTransactionRow]:
+    """Parse bank statement rows from structured tables regardless of column order."""
+    txns: list[BankTransactionRow] = []
+    for page in ocr_result.pages:
+        for tbl in page.tables:
+            rows = tbl.get("rows", []) if isinstance(tbl, dict) else []
+            if len(rows) < 2:
+                continue
+            header = [str(c).strip().lower() for c in rows[0]]
+            col_map: dict[str, int] = {}
+            for idx, h in enumerate(header):
+                if "date" in h and "date" not in col_map:
+                    col_map["date"] = idx
+                elif any(k in h for k in ("narration", "description", "particulars", "remarks")) and "desc" not in col_map:
+                    col_map["desc"] = idx
+                elif any(k in h for k in ("debit", "withdrawal", "dr")) and "debit" not in col_map:
+                    col_map["debit"] = idx
+                elif any(k in h for k in ("credit", "deposit", "cr")) and "credit" not in col_map:
+                    col_map["credit"] = idx
+                elif "balance" in h and "balance" not in col_map:
+                    col_map["balance"] = idx
+
+            if "date" not in col_map or ("debit" not in col_map and "credit" not in col_map):
+                continue
+
+            for row in rows[1:]:
+                if len(row) <= col_map["date"]:
+                    continue
+                dt = str(row[col_map["date"]]).strip()
+                if not DATE_RE.search(dt):
+                    continue
+                desc = str(row[col_map["desc"]]).strip() if "desc" in col_map and col_map["desc"] < len(row) else ""
+                debit = _parse_amount(str(row[col_map["debit"]])) if "debit" in col_map and col_map["debit"] < len(row) else None
+                credit = _parse_amount(str(row[col_map["credit"]])) if "credit" in col_map and col_map["credit"] < len(row) else None
+                bal = _parse_amount(str(row[col_map["balance"]])) if "balance" in col_map and col_map["balance"] < len(row) else None
+                txns.append(
+                    BankTransactionRow(
+                        txn_date=dt,
+                        narration=desc,
+                        debit=debit or 0.0,
+                        credit=credit or 0.0,
+                        balance=bal,
+                        page_number=page.page_number,
+                    )
+                )
+    return txns
+
+
 def extract_bank_statement(
     ocr_result: OCRDocumentResult, *, document_id: str, file_checksum: str
 ) -> tuple[BankStatementExtraction, list[FieldEvidence]]:
@@ -345,27 +431,29 @@ def extract_bank_statement(
 
     # Parse transaction rows from lines across pages preserving order and page_number
     txns: list[BankTransactionRow] = []
+    txns: list[BankTransactionRow] = _extract_bank_transactions_from_tables(ocr_result)
     txn_line_re = re.compile(
         r"(\d{2}[/-]\d{2}[/-]\d{2,4})\s+(.+?)\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)(?:\s+([\d,]+(?:\.\d{1,2})?))?$"
     )
-    for page in ocr_result.pages:
-        for line in page.text.splitlines():
-            m = txn_line_re.search(line.strip())
-            if m:
-                t_date, narr, col1, col2, col3 = m.groups()
-                c1 = float(col1.replace(",", ""))
-                c2 = float(col2.replace(",", ""))
-                c3 = float(col3.replace(",", "")) if col3 else None
-                txns.append(
-                    BankTransactionRow(
-                        txn_date=t_date,
-                        narration=narr.strip(),
-                        debit=c1 if c3 is not None else 0.0,
-                        credit=c2 if c3 is not None else 0.0,
-                        balance=c3 if c3 is not None else c2,
-                        page_number=page.page_number,
+    if not txns:
+        for page in ocr_result.pages:
+            for line in page.text.splitlines():
+                m = txn_line_re.search(line.strip())
+                if m:
+                    t_date, narr, col1, col2, col3 = m.groups()
+                    c1 = float(col1.replace(",", ""))
+                    c2 = float(col2.replace(",", ""))
+                    c3 = float(col3.replace(",", "")) if col3 else None
+                    txns.append(
+                        BankTransactionRow(
+                            txn_date=t_date,
+                            narration=narr.strip(),
+                            debit=c1 if c3 is not None else 0.0,
+                            credit=c2 if c3 is not None else 0.0,
+                            balance=c3 if c3 is not None else c2,
+                            page_number=page.page_number,
+                        )
                     )
-                )
 
     evidences.append(
         _make_evidence(
