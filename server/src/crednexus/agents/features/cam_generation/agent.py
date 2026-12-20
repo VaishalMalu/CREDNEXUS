@@ -52,11 +52,13 @@ class CamGenerationAgent(BaseUnderwritingAgent):
         started_at = datetime.now(UTC)
         t0 = time.perf_counter()
         borrower = context["borrower"]
+        dscr_val = blackboard.financial_metrics.get("dscr_bank_verified")
+        dscr_text = f"{dscr_val}x" if dscr_val is not None else "N/A"
         det_narrative = (
             f"Underwriting appraisal for {borrower.get('business_name')} ({borrower.get('sector')}). "
             f"Risk Grade: {blackboard.risk_assessment.get('risk_grade')} "
             f"(Score: {blackboard.risk_assessment.get('risk_score')}/100). "
-            f"Bank-verified DSCR: {blackboard.financial_metrics.get('dscr_bank_verified')}x. "
+            f"Bank-verified DSCR: {dscr_text}. "
             f"Proposed structure: INR {float(blackboard.loan_proposal.get('recommended_amount_inr') or 0):,.2f} "
             f"for {blackboard.loan_proposal.get('recommended_tenure_months')} months."
         )

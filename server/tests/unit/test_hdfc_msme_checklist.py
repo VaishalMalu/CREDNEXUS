@@ -117,12 +117,20 @@ def test_inflow_purity_shadow_debt_counter_offers_and_borrower_queries():
         {"txn_id": "T5", "txn_date": "2025-05-15", "credit": 0, "debit": 25_000, "balance": 18_000, "counterparty": "RAZORPAY_FIN", "narration": "NACH collection", "is_cheque_return": 1},
     ]
     metrics = compute_case_financial_metrics(
-        borrower={"annual_turnover_ttm_inr": 15_000_000, "requested_amount_inr": 2_500_000, "requested_tenure_months": 36},
+        borrower={
+            "annual_turnover_ttm_inr": 15_000_000,
+            "requested_amount_inr": 2_500_000,
+            "requested_tenure_months": 36,
+            "proposed_rate_pct": 11.0,
+        },
         transactions=txns,
         gst_returns=[],
         itr_records=[],
-        financial_statements=[],
+        financial_statements=[
+            {"financial_year": "FY2024-25", "revenue": 15_000_000, "ebitda": 1_800_000}
+        ],
         bureau_record=None,
+        proposed_rate_pct=11.0,
     )
     assert metrics["non_operating_credits_inr"] == 200_000.0
     assert metrics["inflow_purity_ratio"] < 1.0

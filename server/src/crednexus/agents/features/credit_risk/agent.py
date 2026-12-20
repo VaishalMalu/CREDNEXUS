@@ -63,6 +63,60 @@ class CreditRiskAgent(BaseUnderwritingAgent):
             bureau=context.get("bureau"),
         )
         risk.update(pd_model)
+
+        cf_msgs = [
+            m
+            for m in blackboard.a2a_messages
+            if m.sender_agent == "cashflow_agent" and m.recipient_agent == self.agent_name
+        ]
+        if cf_msgs:
+            cf_payload = cf_msgs[-1].payload
+            if any(
+                k in cf_payload
+                for k in (
+                    "bank_observed_monthly_emi",
+                    "declared_monthly_repayments",
+                    "effective_monthly_debt_service",
+                    "debt_service_basis",
+                )
+            ):
+                risk["debt_service_context"] = {
+                    "cash_available_for_debt_service": cf_payload.get("cash_available_for_debt_service"),
+                    "operating_expense_evidence_sufficient": cf_payload.get("operating_expense_evidence_sufficient"),
+                    "bank_observed_monthly_emi": cf_payload.get("bank_observed_monthly_emi"),
+                    "declared_monthly_repayments": cf_payload.get("declared_monthly_repayments"),
+                    "effective_monthly_debt_service": cf_payload.get("effective_monthly_debt_service"),
+                    "debt_service_basis": cf_payload.get("debt_service_basis"),
+                    "dscr_bank_verified": cf_payload.get("dscr_bank_verified"),
+                    "dscr_existing_only": cf_payload.get("dscr_existing_only"),
+                    "dscr_after_proposed_loan": cf_payload.get("dscr_after_proposed_loan"),
+                }
+                limitations = list(risk.get("data_limitations") or [])
+                declared = cf_payload.get("declared_monthly_repayments")
+                observed = cf_payload.get("bank_observed_monthly_emi")
+                if declared is not None and (observed is None or float(declared) > float(observed)):
+                    limitations.append(
+                        f"Borrower-declared monthly repayments (INR {float(declared):,.2f}) exceed "
+                        f"bank-observed EMI (INR {float(observed or 0.0):,.2f}); conservative DSCR "
+                        f"({cf_payload.get('dscr_after_proposed_loan')}) differs from bank-verified DSCR "
+                        f"({cf_payload.get('dscr_bank_verified')})."
+                    )
+                cash_avail = cf_payload.get("cash_available_for_debt_service")
+                if (
+                    cf_payload.get("audited_ebitda_inr") is None
+                    and cash_avail is None
+                    and cf_payload.get("operating_expense_evidence_sufficient") is False
+                ):
+                    limitations.append(
+                        "Bank-derived cash available for debt service is unavailable due to insufficient operating expense evidence."
+                    )
+                elif cash_avail is not None and float(cash_avail) < 0:
+                    limitations.append(
+                        f"Negative verified monthly net operating cash flow (INR {float(cash_avail):,.2f}/month); repayment capacity is negative."
+                    )
+                if limitations:
+                    risk["data_limitations"] = limitations
+
         blackboard.risk_assessment = risk
         self.emit_a2a_message(
             blackboard,

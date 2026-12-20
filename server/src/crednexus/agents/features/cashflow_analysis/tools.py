@@ -29,6 +29,7 @@ class CashFlowToolkit(AgnoToolkit):
         itr_records: list[dict[str, Any]] | None = None,
         financial_statements: list[dict[str, Any]] | None = None,
         bureau_record: dict[str, Any] | None = None,
+        proposed_rate_pct: float | None = None,
     ) -> str:
         """Compute deterministic DSCR, FOIR, Nayak MPBF, and GST-vs-Bank mismatch."""
         result = compute_case_financial_metrics(
@@ -38,19 +39,26 @@ class CashFlowToolkit(AgnoToolkit):
             itr_records=itr_records or [],
             financial_statements=financial_statements or [],
             bureau_record=bureau_record,
+            proposed_rate_pct=proposed_rate_pct,
         )
         return json.dumps(result, default=str)
 
     def simulate_stress_scenario(
         self,
-        base_metrics: dict[str, Any],
-        revenue_shock_pct: float = 0.0,
-        rate_delta_bps: float = 0.0,
+        requested_amount_inr: float,
+        tenure_months: int,
+        annual_rate_pct: float,
+        monthly_surplus_inr: float | None,
+        existing_monthly_emi_inr: float | None,
+        cashflow_stress_pct: float = 0.0,
     ) -> str:
-        """Simulate deterministic DSCR/FOIR impact under revenue shock or rate change."""
+        """Simulate deterministic DSCR/EMI impact under verified cash-flow stress."""
         result = simulate_financial_scenario(
-            base_metrics=base_metrics,
-            revenue_shock_pct=revenue_shock_pct,
-            rate_delta_bps=rate_delta_bps,
+            requested_amount_inr=requested_amount_inr,
+            tenure_months=tenure_months,
+            annual_rate_pct=annual_rate_pct,
+            monthly_surplus_inr=monthly_surplus_inr,
+            existing_monthly_emi_inr=existing_monthly_emi_inr,
+            cashflow_stress_pct=cashflow_stress_pct,
         )
         return json.dumps(result, default=str)

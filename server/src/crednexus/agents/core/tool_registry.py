@@ -46,6 +46,7 @@ class FinancialMetricsToolInput(BaseModel):
     itr_records: list[dict[str, Any]] = Field(default_factory=list)
     financial_statements: list[dict[str, Any]] = Field(default_factory=list)
     bureau_record: dict[str, Any] | None = None
+    proposed_rate_pct: float | None = None
 
 
 class FraudGraphToolInput(BaseModel):

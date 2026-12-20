@@ -24,11 +24,13 @@ from crednexus.agents.features.cashflow_analysis.schemas import (
     OcrReconciliationSummary,
 )
 from crednexus.agents.features.cashflow_analysis.tools import CashFlowToolkit
+from crednexus.agents.features.cashflow_analysis.transaction_analyzer import analyze_bank_transactions
 from crednexus.modules.document_intelligence.application.services.pdf_extractor import (
     extract_document_content,
 )
 from crednexus.modules.document_intelligence.domain.schemas import ExtractedCaseDocumentPackage
 from crednexus.modules.financial_engine.application.services.calculator import (
+    calculate_emi,
     compute_case_financial_metrics,
 )
 from crednexus.shared.contracts.agent_contract import (
@@ -93,6 +95,15 @@ _CURRENT_RATIO_ASSET_FIELDS: tuple[str, ...] = (
     "other_current_assets",
 )
 
+_LOAN_TERM_DEPENDENT_METRICS: tuple[str, ...] = (
+    "proposed_emi_inr",
+    "dscr_bank_verified",
+    "stressed_dscr_20pct_shock",
+    "foir",
+    "avg_balance_to_emi",
+    "true_foir_with_shadow_debt",
+)
+
 
 def _normalize_period_key(value: Any) -> str:
     return "".join(ch for ch in str(value or "").upper() if ch.isalnum())
@@ -109,24 +120,274 @@ def _canonical_financial_doc_type(doc_type: str, file_name: str = "") -> str | N
     return None
 
 
+def _safe_float(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_int(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _adapt_cashflow_input(
+    request: AgentExecutionRequest | None,
+    context: dict[str, Any],
+    *,
+    case_id: str = "",
+    borrower_id: str = "",
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Adapt Page 6 spec input JSON into legacy Agent 2/calculator inputs without overwriting DB primary records.
+
+    Keeps ``application_id`` strictly separate from ``borrower_id``.
+    """
+    payload = request.input_payload if (request is not None and isinstance(request.input_payload, dict)) else {}
+    req_case_id = request.case_id if request is not None else case_id
+    req_borrower_id = request.borrower_id if request is not None else borrower_id
+    application_id = str(
+        context.get("application_id")
+        or context.get("case_id")
+        or payload.get("application_id")
+        or req_case_id
+        or ""
+    )
+
+    raw_borrower = context.get("borrower")
+    borrower: dict[str, Any] = dict(raw_borrower) if isinstance(raw_borrower, dict) else {}
+    if not borrower.get("borrower_id") and req_borrower_id:
+        borrower["borrower_id"] = req_borrower_id
+
+    requested_loan = context.get("requested_loan")
+    req_loan_dict = requested_loan if isinstance(requested_loan, dict) else {}
+
+    explicit_amount = _safe_float(borrower.get("requested_amount_inr"))
+    if explicit_amount is None:
+        explicit_amount = _safe_float(req_loan_dict.get("amount"))
+        if explicit_amount is not None:
+            borrower["requested_amount_inr"] = explicit_amount
+
+    explicit_tenure = _safe_int(borrower.get("requested_tenure_months"))
+    if explicit_tenure is None:
+        explicit_tenure = _safe_int(req_loan_dict.get("tenure_months"))
+        if explicit_tenure is not None:
+            borrower["requested_tenure_months"] = explicit_tenure
+
+    explicit_rate_pct = _safe_float(borrower.get("proposed_rate_pct"))
+    if explicit_rate_pct is None:
+        for rate_candidate in (
+            req_loan_dict.get("interest_rate_pct"),
+            req_loan_dict.get("rate_pct"),
+            req_loan_dict.get("proposed_rate_pct"),
+            context.get("proposed_rate_pct"),
+            context.get("interest_rate_pct"),
+        ):
+            parsed_rate = _safe_float(rate_candidate)
+            if parsed_rate is not None:
+                explicit_rate_pct = parsed_rate
+                break
+
+    spec_sources_used: list[str] = []
+
+    # Primary DB transactions; supplement with bank_transactions using explicit txn_id deduplication.
+    # Ambiguous matches without txn_id are preserved and flagged for review; undated rows are preserved and flagged.
+    db_txns = list(context.get("transactions") or [])
+    adapted_txns = [{**t, "_source_origin": t.get("_source_origin", "database")} for t in db_txns]
+    raw_bank_txns = context.get("bank_transactions")
+    ambiguous_duplicate_txns_count = 0
+    undated_txns_count = 0
+    if isinstance(raw_bank_txns, list) and raw_bank_txns:
+        seen_txn_ids = {str(t["txn_id"]) for t in adapted_txns if t.get("txn_id")}
+        seen_non_id_sigs = {
+            (
+                str(t.get("txn_date") or "").strip(),
+                round(float(t.get("credit") or 0.0), 2),
+                round(float(t.get("debit") or 0.0), 2),
+            )
+            for t in db_txns
+            if str(t.get("txn_date") or "").strip()
+        }
+        added_spec_txns = False
+        for idx, item in enumerate(raw_bank_txns):
+            if not isinstance(item, dict):
+                continue
+            txn_date = str(item.get("txn_date") or item.get("date") or "").strip()
+            credit = _safe_float(item.get("credit")) or 0.0
+            debit = _safe_float(item.get("debit")) or 0.0
+            counterparty = str(item.get("counterparty") or "").strip()
+            txn_id = str(item.get("txn_id") or "").strip()
+
+            if txn_id:
+                if txn_id in seen_txn_ids:
+                    continue
+                seen_txn_ids.add(txn_id)
+            else:
+                if txn_date:
+                    sig = (txn_date, round(credit, 2), round(debit, 2))
+                    if sig in seen_non_id_sigs:
+                        ambiguous_duplicate_txns_count += 1
+                    else:
+                        seen_non_id_sigs.add(sig)
+
+            if not txn_date:
+                undated_txns_count += 1
+
+            mapped_txn: dict[str, Any] = {
+                "txn_id": txn_id or f"INP_TXN_{idx + 1}",
+                "txn_date": txn_date,
+                "credit": credit,
+                "debit": debit,
+                "balance": _safe_float(item.get("balance")),
+                "is_cheque_return": int(item.get("is_cheque_return") or 0),
+                "_source_origin": "user_input",
+            }
+            if item.get("narration") is not None:
+                mapped_txn["narration"] = item["narration"]
+            if counterparty:
+                mapped_txn["counterparty"] = counterparty
+            if item.get("txn_category") is not None:
+                mapped_txn["txn_category"] = item["txn_category"]
+            adapted_txns.append(mapped_txn)
+            added_spec_txns = True
+        if added_spec_txns:
+            spec_sources_used.append("input_bank_transactions")
+
+    # Primary DB GST returns; supplement missing tax_periods from gst_turnover
+    db_gst = list(context.get("gst_returns") or [])
+    adapted_gst = [dict(g) for g in db_gst]
+    raw_gst = context.get("gst_turnover")
+    gst_items = (
+        [raw_gst]
+        if isinstance(raw_gst, dict)
+        else ([g for g in raw_gst if isinstance(g, dict)] if isinstance(raw_gst, list) else [])
+    )
+    if gst_items:
+        seen_gst_periods = {
+            _normalize_period_key(g.get("tax_period")) for g in adapted_gst if g.get("tax_period")
+        }
+        added_spec_gst = False
+        for item in gst_items:
+            period_raw = str(item.get("tax_period") or item.get("period") or "").strip()
+            period_key = _normalize_period_key(period_raw)
+            taxable = _safe_float(
+                item.get("gstr3b_outward_taxable_value")
+                if item.get("gstr3b_outward_taxable_value") is not None
+                else item.get("taxable_turnover")
+            )
+            if taxable is None:
+                continue
+            if period_raw:
+                if period_key in seen_gst_periods:
+                    continue
+                seen_gst_periods.add(period_key)
+            elif db_gst or adapted_gst:
+                continue
+            gst_row: dict[str, Any] = {
+                "tax_period": period_raw or "SPEC_INPUT",
+                "gstr3b_outward_taxable_value": taxable,
+            }
+            for opt_key in ("gstr1_outward_taxable_value", "itc_available_gstr2b", "itc_claimed_gstr3b", "delay_days"):
+                if item.get(opt_key) is not None:
+                    gst_row[opt_key] = item[opt_key]
+            adapted_gst.append(gst_row)
+            added_spec_gst = True
+        if added_spec_gst:
+            spec_sources_used.append("input_gst_turnover")
+
+    # Primary DB ITR records; keep itr_summary.business_income separate (never equate to gross_receipts)
+    db_itr = list(context.get("itr_records") or [])
+    adapted_itr = [dict(i) for i in db_itr]
+    raw_itr = context.get("itr_summary")
+    itr_dict = raw_itr if isinstance(raw_itr, dict) else {}
+    explicit_itr_business_income = _safe_float(itr_dict.get("business_income"))
+    explicit_itr_gross = _safe_float(
+        itr_dict.get("gross_receipts") if itr_dict.get("gross_receipts") is not None else itr_dict.get("gross_turnover")
+    )
+    if explicit_itr_gross is not None:
+        seen_itr_years = {
+            _normalize_period_key(i.get("financial_year")) for i in adapted_itr if i.get("financial_year")
+        }
+        fy_raw = str(itr_dict.get("financial_year") or itr_dict.get("period") or "").strip()
+        fy_key = _normalize_period_key(fy_raw)
+        if (fy_raw and fy_key not in seen_itr_years) or (not fy_raw and not db_itr):
+            adapted_itr.append(
+                {
+                    "financial_year": fy_raw or "SPEC_INPUT",
+                    "gross_receipts": explicit_itr_gross,
+                }
+            )
+            spec_sources_used.append("input_itr_summary")
+
+    existing_debt = context.get("existing_debt")
+    debt_dict = existing_debt if isinstance(existing_debt, dict) else {}
+    explicit_existing_monthly_debt_service = _safe_float(debt_dict.get("monthly_repayments"))
+
+    adapted_context = {
+        **context,
+        "borrower": borrower,
+        "transactions": adapted_txns,
+        "gst_returns": adapted_gst,
+        "itr_records": adapted_itr,
+    }
+    spec_meta = {
+        "application_id": application_id,
+        "explicit_amount": explicit_amount,
+        "explicit_tenure_months": explicit_tenure,
+        "explicit_rate_pct": explicit_rate_pct,
+        "explicit_existing_monthly_debt_service": explicit_existing_monthly_debt_service,
+        "explicit_itr_business_income": explicit_itr_business_income,
+        "spec_sources_used": spec_sources_used,
+        "ambiguous_duplicate_txns_count": ambiguous_duplicate_txns_count,
+        "undated_txns_count": undated_txns_count,
+    }
+    return adapted_context, spec_meta
+
+
 def _extract_agent1_state(
-    blackboard: SharedCaseBlackboard,
+    blackboard: SharedCaseBlackboard | None,
     context: dict[str, Any],
 ) -> dict[str, Any]:
     """Read Agent 1 outputs from SharedCaseBlackboard with standalone/delta fallbacks."""
-    doc_runs = [r for r in blackboard.execution_history if r.agent_name == "document_agent"]
+    doc_runs = (
+        [r for r in blackboard.execution_history if r.agent_name == "document_agent"]
+        if blackboard is not None
+        else []
+    )
     agent1_status = doc_runs[-1].status.value if doc_runs else "NOT_RUN"
 
-    raw_checklist = blackboard.extracted_fields.get("constitution_checklist")
+    raw_checklist = (
+        blackboard.extracted_fields.get("constitution_checklist")
+        if blackboard is not None
+        else context.get("constitution_checklist")
+    )
     checklist = raw_checklist if isinstance(raw_checklist, dict) else None
 
-    docs = list(blackboard.documents) if blackboard.documents else list(context.get("documents") or [])
-    gaps = list(blackboard.evidence_gaps) if blackboard.evidence_gaps else list(context.get("evidence_gaps") or [])
-    doc_messages = [
-        m
-        for m in blackboard.a2a_messages
-        if m.sender_agent == "document_agent" and m.recipient_agent == "cashflow_agent"
-    ]
+    docs = (
+        list(blackboard.documents)
+        if blackboard is not None and blackboard.documents
+        else list(context.get("documents") or [])
+    )
+    gaps = (
+        list(blackboard.evidence_gaps)
+        if blackboard is not None and blackboard.evidence_gaps
+        else list(context.get("evidence_gaps") or [])
+    )
+    doc_messages = (
+        [
+            m
+            for m in blackboard.a2a_messages
+            if m.sender_agent == "document_agent" and m.recipient_agent == "cashflow_agent"
+        ]
+        if blackboard is not None
+        else []
+    )
     return {
         "agent1_status": agent1_status,
         "checklist": checklist,
@@ -156,14 +417,24 @@ def _assess_financial_document_quality(
     evidence_refs: list[str] = []
 
     for doc in docs:
-        doc_ref = str(doc.get("evidence_id") or doc.get("document_id") or "")
-        if doc_ref and doc_ref not in evidence_refs and len(evidence_refs) < 10:
-            evidence_refs.append(doc_ref)
-
+        raw_doc_ref = doc.get("evidence_id") or doc.get("document_id")
+        doc_ref = str(raw_doc_ref).strip() if raw_doc_ref is not None else ""
         doc_label = doc_ref or str(doc.get("file_name") or doc.get("doc_type") or "DOC")
         doc_type = str(doc.get("doc_type") or "").upper()
         file_name = str(doc.get("file_name") or "").upper()
         status_upper = str(doc.get("processing_status", doc.get("status", ""))).strip().upper()
+        is_dup = bool(doc.get("is_duplicate"))
+
+        # Exclude MISSING placeholders and duplicate uploads from valid evidence_refs
+        if (
+            doc_ref
+            and doc_ref.lower() != "none"
+            and status_upper != "MISSING"
+            and not is_dup
+            and doc_ref not in evidence_refs
+            and len(evidence_refs) < 10
+        ):
+            evidence_refs.append(doc_ref)
 
         if status_upper != "MISSING":
             search_blob = f"{doc_type} {file_name}"
@@ -344,13 +615,13 @@ def _assess_financial_document_quality(
 
 def _collect_extracted_document_data(
     agent1_state: dict[str, Any],
-    blackboard: SharedCaseBlackboard,
+    blackboard: SharedCaseBlackboard | None,
     context: dict[str, Any],
 ) -> dict[str, Any]:
     """Collect pre-extracted payloads or invoke pdf_extractor on stored financial files."""
     packages: list[ExtractedCaseDocumentPackage] = []
     for candidate in (
-        blackboard.extracted_fields.get("extracted_package"),
+        blackboard.extracted_fields.get("extracted_package") if blackboard is not None else None,
         context.get("extracted_package"),
     ):
         if isinstance(candidate, ExtractedCaseDocumentPackage):
@@ -389,7 +660,7 @@ def _collect_extracted_document_data(
         raw_extractions.append(merged)
 
     for container in (
-        blackboard.extracted_fields.get("document_extractions"),
+        blackboard.extracted_fields.get("document_extractions") if blackboard is not None else None,
         context.get("document_extractions"),
     ):
         if isinstance(container, list):
@@ -453,39 +724,38 @@ def _evaluate_extraction_reliability(
     return True, None, conf
 
 
-def _safe_float(value: Any) -> float | None:
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
 def _normalize_and_merge_financial_inputs(
-    context: dict[str, Any],
+    adapted_context: dict[str, Any],
     collected: dict[str, Any],
     *,
     ocr_confidence_threshold: float,
+    spec_sources_used: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Keep DB inputs primary and supplement only missing records with valid OCR/extracted data."""
-    db_txns = list(context.get("transactions") or [])
-    db_gst = list(context.get("gst_returns") or [])
-    db_itr = list(context.get("itr_records") or [])
-    db_fs = list(context.get("financial_statements") or [])
+    """Keep DB/adapted inputs primary and supplement only missing records with valid OCR/extracted data."""
+    db_txns = list(adapted_context.get("transactions") or [])
+    db_gst = list(adapted_context.get("gst_returns") or [])
+    db_itr = list(adapted_context.get("itr_records") or [])
+    db_fs = list(adapted_context.get("financial_statements") or [])
 
     merged_txns = [dict(t) for t in db_txns]
     merged_gst = [dict(g) for g in db_gst]
     merged_itr = [dict(i) for i in db_itr]
     merged_fs = [dict(f) for f in db_fs]
 
+    spec_set = set(spec_sources_used or [])
     data_sources_used: list[str] = []
     if db_txns:
-        data_sources_used.append("db_transactions")
+        data_sources_used.append(
+            "input_bank_transactions" if "input_bank_transactions" in spec_set else "db_transactions"
+        )
     if db_gst:
-        data_sources_used.append("db_gst_returns")
+        data_sources_used.append(
+            "input_gst_turnover" if "input_gst_turnover" in spec_set else "db_gst_returns"
+        )
     if db_itr:
-        data_sources_used.append("db_itr_records")
+        data_sources_used.append(
+            "input_itr_summary" if "input_itr_summary" in spec_set else "db_itr_records"
+        )
     if db_fs:
         data_sources_used.append("db_financial_statements")
 
@@ -562,6 +832,8 @@ def _normalize_and_merge_financial_inputs(
                 "narration": narration,
                 "counterparty": counterparty,
                 "is_cheque_return": is_bounce,
+                "_source_origin": "ocr_extraction",
+                "_from_ocr": True,
             }
         )
         supplemented_domains.add("transactions")
@@ -589,15 +861,19 @@ def _normalize_and_merge_financial_inputs(
 
         valid_extractions_used.append(f"PACKAGE:{pkg.case_id}")
         for k, ptr in pkg_lineage.items():
-            evidence_lineage[k] = ptr.model_dump()
+            ptr_dict = ptr.model_dump()
+            ptr_dict["verification_level"] = "FIELD_EXTRACTION"
+            ptr_dict["content_extracted"] = True
+            evidence_lineage[k] = ptr_dict
 
-        # Bank transactions (only actual transaction-level records, never closing_balance)
         for txn in pkg.bank_statement.transactions:
             _add_txn(txn.model_dump(), "ocr_transactions")
             if txn.lineage is not None:
-                evidence_lineage[f"bank_transaction.{txn.txn_id}"] = txn.lineage.model_dump()
+                txn_ptr = txn.lineage.model_dump()
+                txn_ptr["verification_level"] = "FIELD_EXTRACTION"
+                txn_ptr["content_extracted"] = True
+                evidence_lineage[f"bank_transaction.{txn.txn_id}"] = txn_ptr
 
-        # GST returns (supplement only missing tax_periods; do not duplicate or add unkeyed when DB exists)
         for gst in pkg.gst_returns:
             period_raw = gst.return_month
             period_key = _normalize_period_key(period_raw)
@@ -621,7 +897,6 @@ def _normalize_and_merge_financial_inputs(
             if "ocr_gst_returns" not in data_sources_used:
                 data_sources_used.append("ocr_gst_returns")
 
-        # ITR records (supplement only missing financial years)
         for itr in pkg.itr_financials:
             fy_raw = itr.assessment_year
             fy_key = _normalize_period_key(fy_raw)
@@ -642,7 +917,6 @@ def _normalize_and_merge_financial_inputs(
                 if "ocr_itr_records" not in data_sources_used:
                     data_sources_used.append("ocr_itr_records")
 
-            # Map explicit financial statement fields only (never map total_debt -> term_loans)
             if any(
                 v is not None
                 for v in (itr.gross_revenue_from_operations, itr.ebitda, itr.tangible_net_worth)
@@ -669,7 +943,7 @@ def _normalize_and_merge_financial_inputs(
                 if "ocr_financial_statements" not in data_sources_used:
                     data_sources_used.append("ocr_financial_statements")
 
-    # 2. Process pdf_extractor outputs (sort highest confidence first to prefer best source per period)
+    # 2. Process pdf_extractor outputs
     sorted_extractions = sorted(
         collected["extractions"],
         key=lambda e: _safe_float(e.get("ocr_confidence")) or -1.0,
@@ -685,13 +959,17 @@ def _normalize_and_merge_financial_inputs(
             ext, ocr_confidence_threshold=ocr_confidence_threshold
         )
 
-        # Preserve lineage metadata even if excluded from supplementation
         raw_lineage = ext.get("field_lineage")
         if isinstance(raw_lineage, dict):
             for field_name, ptr in raw_lineage.items():
                 if isinstance(ptr, dict):
                     ptr_copy = dict(ptr)
-                    ptr_copy.setdefault("source_doc_id", source_doc_id)
+                    orig_src = str(ptr_copy.get("source_doc_id") or "").strip()
+                    if orig_src and orig_src != source_doc_id:
+                        ptr_copy["source_file_name"] = orig_src
+                    ptr_copy["source_doc_id"] = source_doc_id
+                    ptr_copy["verification_level"] = "FIELD_EXTRACTION"
+                    ptr_copy["content_extracted"] = True
                     evidence_lineage[f"{source_doc_id}.{field_name}"] = ptr_copy
 
         if not is_reliable:
@@ -706,12 +984,23 @@ def _normalize_and_merge_financial_inputs(
             )
             continue
 
+        evidence_lineage.setdefault(
+            f"{source_doc_id}._extraction_provenance",
+            {
+                "source_doc_id": source_doc_id,
+                "doc_type": doc_type,
+                "ocr_engine": ext.get("ocr_engine"),
+                "doc_type_match": ext.get("doc_type_match"),
+                "confidence_score": round(conf, 4) if conf is not None else None,
+                "verification_level": "EXTRACTION_PROVENANCE",
+                "content_extracted": True,
+            },
+        )
         valid_extractions_used.append(source_doc_id)
         sf = ext.get("structured_fields") if isinstance(ext.get("structured_fields"), dict) else {}
         periods = ext.get("reporting_periods") if isinstance(ext.get("reporting_periods"), list) else []
         ay_list = sf.get("assessment_years") if isinstance(sf.get("assessment_years"), list) else []
 
-        # Actual transaction-level records only if explicitly present in structured payload
         if isinstance(ext.get("transactions"), list):
             for txn in ext["transactions"]:
                 if isinstance(txn, dict):
@@ -880,6 +1169,173 @@ def _apply_incomplete_ratio_guards(
             )
         )
     return incomplete_ratios, findings
+
+
+def _apply_missing_loan_terms_guard(
+    metrics: dict[str, Any],
+    spec_meta: dict[str, Any],
+) -> tuple[list[str], list[AgentFindingDTO]]:
+    """Prevent assumed 11% rate or 36-month tenure from producing misleading EMI/DSCR values."""
+    missing_rate = spec_meta["explicit_rate_pct"] is None or spec_meta["explicit_rate_pct"] <= 0
+    missing_tenure = spec_meta["explicit_tenure_months"] is None or spec_meta["explicit_tenure_months"] <= 0
+    missing_amount = spec_meta["explicit_amount"] is None or spec_meta["explicit_amount"] <= 0
+
+    if not (missing_rate or missing_tenure or missing_amount):
+        return [], []
+
+    for metric_key in _LOAN_TERM_DEPENDENT_METRICS:
+        if metric_key in metrics:
+            metrics[metric_key] = None
+
+    missing_parts: list[str] = []
+    if missing_amount:
+        missing_parts.append("requested_amount")
+    if missing_rate:
+        missing_parts.append("interest_rate_pct")
+    if missing_tenure:
+        missing_parts.append("tenure_months")
+
+    finding = AgentFindingDTO(
+        finding_id=f"FND_{uuid.uuid4().hex[:8].upper()}",
+        agent_name="cashflow_agent",
+        category="MISSING_LOAN_TERMS",
+        severity=FindingSeverity.MEDIUM,
+        title="Proposed EMI and DSCR metrics marked unavailable due to missing loan terms",
+        explanation=(
+            f"Loan terms unavailable ({', '.join(missing_parts)}); "
+            "refusing to assume default 11.0% interest rate or 36-month tenure."
+        ),
+        recommended_action="Supply explicit requested loan amount, annual interest rate, and tenure months.",
+    )
+    return list(_LOAN_TERM_DEPENDENT_METRICS), [finding]
+
+
+def _apply_non_positive_ebitda_guard(
+    metrics: dict[str, Any],
+    clean_fs: list[dict[str, Any]],
+) -> tuple[float | None, list[AgentFindingDTO]]:
+    """Preserve audited EBITDA and prevent the 14% proxy from producing falsely positive DSCR when EBITDA <= 0."""
+    sorted_fs = sorted(clean_fs, key=lambda x: str(x.get("financial_year", "")), reverse=True)
+    latest_fs_ebitda = _safe_float(sorted_fs[0].get("ebitda")) if sorted_fs else None
+    if latest_fs_ebitda is None or latest_fs_ebitda > 0:
+        return latest_fs_ebitda, []
+
+    # calculator.py uses pure_monthly_credit * 0.14 whenever ebitda <= 0; invalidate that proxy.
+    proposed_emi = metrics.get("proposed_emi_inr")
+    existing_emi = metrics.get("monthly_existing_emi_inr") or 0.0
+    if (
+        latest_fs_ebitda == 0.0
+        and proposed_emi is not None
+        and (float(proposed_emi) + float(existing_emi)) > 0
+    ):
+        if metrics.get("dscr_bank_verified") is not None:
+            metrics["dscr_bank_verified"] = 0.0
+        if metrics.get("stressed_dscr_20pct_shock") is not None:
+            metrics["stressed_dscr_20pct_shock"] = 0.0
+    else:
+        metrics["dscr_bank_verified"] = None
+        metrics["stressed_dscr_20pct_shock"] = None
+
+    finding = AgentFindingDTO(
+        finding_id=f"FND_{uuid.uuid4().hex[:8].upper()}",
+        agent_name="cashflow_agent",
+        category="NON_POSITIVE_EBITDA",
+        severity=FindingSeverity.HIGH,
+        title="Audited EBITDA is zero or negative; 14% bank-credit proxy disabled",
+        explanation=(
+            f"Latest financial statement reports audited EBITDA of INR {latest_fs_ebitda:,.2f}. "
+            "Disabled the 14% operating-credit proxy so repayment capacity is not overstated."
+        ),
+        recommended_action="Require turnaround evidence or collateralized restructuring; do not underwrite on positive credit-proxy cash flow.",
+    )
+    return latest_fs_ebitda, [finding]
+
+
+def _reconcile_existing_debt(
+    *,
+    spec_meta: dict[str, Any],
+    metrics: dict[str, Any],
+    txns: list[dict[str, Any]],
+) -> tuple[dict[str, Any], list[str], list[AgentFindingDTO]]:
+    """Keep bank-observed, borrower-declared, and conservative effective debt service distinct."""
+    bank_months_present = int(metrics.get("bank_months_present") or 0)
+    raw_bank_emi = _safe_float(metrics.get("monthly_existing_emi_inr"))
+    if txns and (bank_months_present >= 6 or (raw_bank_emi is not None and raw_bank_emi > 0)):
+        bank_observed: float | None = round(raw_bank_emi or 0.0, 2)
+    else:
+        bank_observed = None
+
+    raw_declared = spec_meta.get("explicit_existing_monthly_debt_service")
+    declared: float | None = round(float(raw_declared), 2) if raw_declared is not None else None
+
+    flags: list[str] = []
+    findings: list[AgentFindingDTO] = []
+
+    if bank_observed is not None and declared is not None:
+        effective = round(max(bank_observed, declared), 2)
+        if bank_observed == 0.0 and declared > 0.0:
+            basis = "DECLARED_ONLY_UNVERIFIED_IN_BANK"
+            flags.append("Borrower-declared monthly debt not observed in bank EMI debits")
+            findings.append(
+                AgentFindingDTO(
+                    finding_id=f"FND_{uuid.uuid4().hex[:8].upper()}",
+                    agent_name="cashflow_agent",
+                    category="EXISTING_DEBT_UNOBSERVED_IN_BANK",
+                    severity=FindingSeverity.MEDIUM,
+                    title="Declared monthly debt repayments not observed in bank EMI debits",
+                    explanation=(
+                        f"Borrower declared INR {declared:,.2f}/month in existing debt repayments while "
+                        "bank-observed EMI debits are INR 0.00/month. Conservative DSCR uses declared obligations; "
+                        "bank-verified DSCR reflects bank-observed debits only."
+                    ),
+                    recommended_action="Verify repayment source account or NACH mandates for declared existing debt.",
+                )
+            )
+        else:
+            denom = max(bank_observed, declared, 1.0)
+            if abs(declared - bank_observed) / denom > 0.10:
+                basis = "DECLARED_AND_BANK_MISMATCH"
+                flags.append(
+                    f"Existing debt mismatch: bank-observed INR {bank_observed:,.2f} vs declared INR {declared:,.2f}"
+                )
+                findings.append(
+                    AgentFindingDTO(
+                        finding_id=f"FND_{uuid.uuid4().hex[:8].upper()}",
+                        agent_name="cashflow_agent",
+                        category="EXISTING_DEBT_MISMATCH",
+                        severity=FindingSeverity.MEDIUM,
+                        title="Bank-observed EMI differs from borrower-declared monthly repayments",
+                        explanation=(
+                            f"Bank-observed EMI (INR {bank_observed:,.2f}/mo) differs from declared monthly repayments "
+                            f"(INR {declared:,.2f}/mo); conservative effective debt service set to INR {effective:,.2f}/mo."
+                        ),
+                        recommended_action="Reconcile bureau obligation schedule against bank statement EMI debits.",
+                    )
+                )
+            else:
+                basis = "DECLARED_AND_BANK_RECONCILED"
+    elif declared is not None:
+        effective = declared
+        basis = "DECLARED_ONLY_UNVERIFIED_IN_BANK"
+        if declared > 0.0:
+            flags.append("Borrower-declared monthly debt not verified against 6-month bank statement")
+    elif bank_observed is not None:
+        effective = bank_observed
+        basis = "BANK_OBSERVED_ONLY"
+    else:
+        effective = None
+        basis = "UNAVAILABLE"
+
+    return (
+        {
+            "bank_observed_monthly_emi": bank_observed,
+            "declared_monthly_repayments": declared,
+            "effective_monthly_debt_service": effective,
+            "debt_service_basis": basis,
+        },
+        flags,
+        findings,
+    )
 
 
 def _reconcile_ocr_vs_database(
@@ -1065,6 +1521,502 @@ def _reconcile_ocr_vs_database(
     return summary, findings
 
 
+def _compute_spec_cashflow_outputs(
+    *,
+    spec_meta: dict[str, Any],
+    merged_inputs: dict[str, Any],
+    clean_fs: list[dict[str, Any]],
+    metrics: dict[str, Any],
+    audited_ebitda_inr: float | None,
+    debt_reconciliation: dict[str, Any],
+    debt_flags: list[str],
+    doc_quality: DocumentQualitySummary,
+    ocr_reconciliation: OcrReconciliationSummary,
+    evidence_refs: list[str],
+    tx_analysis: dict[str, Any],
+) -> dict[str, Any]:
+    """Compute Page 6 specification output fields with strict eligibility and null-gating."""
+    txns = merged_inputs["transactions"]
+    txn_count = len(txns)
+    bank_months_present = int(metrics.get("bank_months_present") or 0)
+    gst_returns = merged_inputs["gst_returns"]
+    itr_records = merged_inputs["itr_records"]
+    cat_summary = tx_analysis["transaction_categorization"]
+
+    # Strict eligibility: audited EBITDA or verified 6M+ net operating cash flow (inflows - verified opex)
+    cash_available_for_debt_service: float | None = None
+    non_positive_ebitda = audited_ebitda_inr is not None and audited_ebitda_inr <= 0
+    insufficient_bank_opex_evidence = False
+    insufficient_bank_inflow_evidence = False
+    non_positive_bank_net_cf = False
+
+    if txn_count > 1 and bank_months_present >= 6:
+        if audited_ebitda_inr is not None and audited_ebitda_inr > 0:
+            cash_available_for_debt_service = round(audited_ebitda_inr / 12.0, 2)
+        elif non_positive_ebitda:
+            cash_available_for_debt_service = 0.0
+        elif (
+            tx_analysis["all_months_evidence_sufficient"]
+            and tx_analysis["dated_months_count"] >= 6
+            and tx_analysis["average_monthly_net_cash_flow_inr"] is not None
+        ):
+            cash_available_for_debt_service = round(float(tx_analysis["average_monthly_net_cash_flow_inr"]), 2)
+            if cash_available_for_debt_service <= 0:
+                non_positive_bank_net_cf = True
+        else:
+            cash_available_for_debt_service = None
+            if not cat_summary.operating_expense_evidence_sufficient:
+                insufficient_bank_opex_evidence = True
+            if not cat_summary.inflow_evidence_sufficient:
+                insufficient_bank_inflow_evidence = True
+
+    existing_monthly_debt_service = debt_reconciliation["effective_monthly_debt_service"]
+
+    amount = spec_meta["explicit_amount"]
+    rate = spec_meta["explicit_rate_pct"]
+    tenure = spec_meta["explicit_tenure_months"]
+
+    missing_amount = amount is None or amount <= 0
+    missing_rate = rate is None or rate <= 0
+    missing_tenure = tenure is None or tenure <= 0
+
+    proposed_emi: float | None = None
+    if not (missing_amount or missing_rate or missing_tenure):
+        proposed_emi = calculate_emi(float(amount), float(rate), int(tenure))
+
+    dscr_existing_only: float | None = None
+    if (
+        cash_available_for_debt_service is not None
+        and cash_available_for_debt_service >= 0
+        and existing_monthly_debt_service is not None
+        and existing_monthly_debt_service > 0
+    ):
+        dscr_existing_only = round(cash_available_for_debt_service / existing_monthly_debt_service, 4)
+
+    dscr_after_proposed_loan: float | None = None
+    if (
+        cash_available_for_debt_service is not None
+        and cash_available_for_debt_service >= 0
+        and proposed_emi is not None
+        and existing_monthly_debt_service is not None
+    ):
+        total_debt_service = existing_monthly_debt_service + proposed_emi
+        if total_debt_service > 0:
+            dscr_after_proposed_loan = round(cash_available_for_debt_service / total_debt_service, 4)
+
+    flags: list[str] = []
+    if txn_count == 1:
+        flags.append("Only one sample transaction supplied")
+    elif txn_count == 0:
+        flags.append("No bank transactions supplied")
+    elif bank_months_present < 6:
+        flags.append(f"Insufficient bank transaction history ({bank_months_present} month(s) < 6 months)")
+
+    if insufficient_bank_opex_evidence:
+        flags.append("Insufficient operating expense evidence to derive cash available for debt service")
+    if insufficient_bank_inflow_evidence:
+        flags.append("Insufficient verified business inflow evidence to derive cash available for debt service")
+    if non_positive_bank_net_cf:
+        flags.append("Non-positive net operating cash flow derived from bank statements")
+    if tx_analysis["unverified_recurring_obligations"]:
+        flags.append(
+            f"Unverified recurring obligations detected ({len(tx_analysis['unverified_recurring_obligations'])}); excluded from confirmed debt"
+        )
+    if tx_analysis["unverified_nach_ecs_count"] > 0:
+        flags.append(
+            f"Recurring/generic NACH or ECS debits without confirmed loan evidence ({tx_analysis['unverified_nach_ecs_count']})"
+        )
+
+    if spec_meta.get("ambiguous_duplicate_txns_count", 0) > 0:
+        flags.append(
+            f"Potential duplicate transactions without txn_id require review ({spec_meta['ambiguous_duplicate_txns_count']})"
+        )
+    if spec_meta.get("undated_txns_count", 0) > 0:
+        flags.append(
+            f"Undated bank transactions present ({spec_meta['undated_txns_count']}); excluded from monthly timeline"
+        )
+
+    if non_positive_ebitda:
+        flags.append("Non-positive audited EBITDA (zero or operating loss); 14% bank-credit proxy disabled")
+
+    flags.extend(debt_flags)
+
+    if missing_amount:
+        flags.append("Missing requested loan amount")
+    if missing_rate:
+        flags.append("Missing loan interest rate")
+    if missing_tenure:
+        flags.append("Missing loan tenure")
+
+    if len(clean_fs) == 0:
+        flags.append("Missing financial statements")
+    if len(gst_returns) == 0:
+        flags.append("Missing GST turnover/returns")
+    if len(itr_records) == 0 and spec_meta["explicit_itr_business_income"] is None:
+        flags.append("Missing ITR records")
+
+    non_loan_incomplete = [
+        r for r in ocr_reconciliation.incomplete_or_unavailable_ratios if r not in _LOAN_TERM_DEPENDENT_METRICS
+    ]
+    if non_loan_incomplete:
+        flags.append(f"Incomplete financial statement ratios: {', '.join(non_loan_incomplete)}")
+    if doc_quality.missing_financial_docs:
+        flags.append(f"Missing financial documents: {', '.join(doc_quality.missing_financial_docs)}")
+    if doc_quality.needs_review_docs:
+        flags.append(f"Documents marked NEEDS_REVIEW: {', '.join(doc_quality.needs_review_docs)}")
+    if doc_quality.low_ocr_docs:
+        flags.append(
+            f"Low OCR confidence documents: {', '.join(d['document_id'] for d in doc_quality.low_ocr_docs)}"
+        )
+    if doc_quality.duplicate_docs:
+        flags.append(f"Duplicate documents detected: {', '.join(doc_quality.duplicate_docs)}")
+    if ocr_reconciliation.untrusted_or_skipped_extractions:
+        rejected_desc = ", ".join(
+            f"{u['source_doc_id']}:{u['reason']}" for u in ocr_reconciliation.untrusted_or_skipped_extractions[:5]
+        )
+        flags.append(f"Untrusted OCR extractions excluded ({rejected_desc})")
+    if ocr_reconciliation.discrepancies:
+        flags.append(f"OCR-vs-database discrepancies: {len(ocr_reconciliation.discrepancies)}")
+
+    # Strict data_quality classification: COMPLETE only when ALL evidence, loan terms, and checks pass
+    needs_full_data = (txn_count <= 1) or (bank_months_present < 6) or (len(clean_fs) == 0)
+    has_other_incomplete = bool(
+        missing_amount
+        or len(gst_returns) == 0
+        or (len(itr_records) == 0 and spec_meta["explicit_itr_business_income"] is None)
+        or non_loan_incomplete
+        or doc_quality.missing_financial_docs
+        or doc_quality.needs_review_docs
+        or doc_quality.low_ocr_docs
+        or doc_quality.duplicate_docs
+        or ocr_reconciliation.untrusted_or_skipped_extractions
+        or ocr_reconciliation.discrepancies
+        or doc_quality.open_evidence_gaps > 0
+        or bool(debt_flags)
+        or spec_meta.get("ambiguous_duplicate_txns_count", 0) > 0
+        or spec_meta.get("undated_txns_count", 0) > 0
+    )
+
+    if needs_full_data and missing_rate and missing_tenure:
+        data_quality = "NEEDS_FULL_DATA_AND_LOAN_RATE_AND_TENURE"
+    elif needs_full_data and missing_rate:
+        data_quality = "NEEDS_FULL_DATA_AND_LOAN_RATE"
+    elif needs_full_data and missing_tenure:
+        data_quality = "NEEDS_FULL_DATA_AND_LOAN_TENURE"
+    elif needs_full_data:
+        data_quality = "NEEDS_FULL_DATA"
+    elif has_other_incomplete and missing_rate and missing_tenure:
+        data_quality = "INCOMPLETE_FINANCIAL_DATA_AND_LOAN_RATE_AND_TENURE"
+    elif has_other_incomplete and missing_rate:
+        data_quality = "INCOMPLETE_FINANCIAL_DATA_AND_LOAN_RATE"
+    elif has_other_incomplete and missing_tenure:
+        data_quality = "INCOMPLETE_FINANCIAL_DATA_AND_LOAN_TENURE"
+    elif missing_rate and missing_tenure:
+        data_quality = "NEEDS_LOAN_RATE_AND_TENURE"
+    elif missing_rate:
+        data_quality = "NEEDS_LOAN_RATE"
+    elif missing_tenure:
+        data_quality = "NEEDS_LOAN_TENURE"
+    elif has_other_incomplete:
+        data_quality = "INCOMPLETE_FINANCIAL_DATA"
+    else:
+        data_quality = "COMPLETE"
+
+    valid_evidence_refs: list[str] = []
+    for ref in evidence_refs:
+        cleaned = str(ref or "").strip()
+        if (
+            cleaned
+            and cleaned.lower() != "none"
+            and not cleaned.startswith("PACKAGE:")
+            and cleaned not in valid_evidence_refs
+        ):
+            valid_evidence_refs.append(cleaned)
+
+    return {
+        "application_id": spec_meta["application_id"],
+        "cash_available_for_debt_service": cash_available_for_debt_service,
+        "existing_monthly_debt_service": existing_monthly_debt_service,
+        "bank_observed_monthly_emi": debt_reconciliation["bank_observed_monthly_emi"],
+        "declared_monthly_repayments": debt_reconciliation["declared_monthly_repayments"],
+        "effective_monthly_debt_service": debt_reconciliation["effective_monthly_debt_service"],
+        "debt_service_basis": debt_reconciliation["debt_service_basis"],
+        "audited_ebitda_inr": audited_ebitda_inr,
+        "proposed_emi": proposed_emi,
+        "dscr_existing_only": dscr_existing_only,
+        "dscr_after_proposed_loan": dscr_after_proposed_loan,
+        "data_quality": data_quality,
+        "flags": flags,
+        "evidence_refs": valid_evidence_refs,
+    }
+
+
+def compute_verified_case_financials(
+    context: dict[str, Any],
+    *,
+    case_id: str = "",
+    borrower_id: str = "",
+    blackboard: SharedCaseBlackboard | None = None,
+    ocr_confidence_threshold: float = DEFAULT_OCR_CONFIDENCE_THRESHOLD,
+    request: AgentExecutionRequest | None = None,
+) -> dict[str, Any]:
+    """Compute authoritative deterministic cash-flow metrics & Phase 3B breakdown without LLM/A2A side effects."""
+    adapted_context, spec_meta = _adapt_cashflow_input(
+        request, context, case_id=case_id, borrower_id=borrower_id
+    )
+    raw_thr = adapted_context.get("ocr_confidence_threshold")
+    threshold = float(raw_thr) if raw_thr is not None else float(ocr_confidence_threshold)
+    agent1_state = _extract_agent1_state(blackboard, adapted_context)
+    collected = _collect_extracted_document_data(agent1_state, blackboard, adapted_context)
+    merged_inputs = _normalize_and_merge_financial_inputs(
+        adapted_context,
+        collected,
+        ocr_confidence_threshold=threshold,
+        spec_sources_used=spec_meta["spec_sources_used"],
+    )
+
+    clean_fs = [
+        {k: v for k, v in fs.items() if k != "_from_ocr"}
+        for fs in merged_inputs["financial_statements"]
+    ]
+    clean_txns = [
+        {k: v for k, v in tx.items() if k not in ("_from_ocr", "_source_origin")}
+        for tx in merged_inputs["transactions"]
+    ]
+    tx_analysis = analyze_bank_transactions(
+        merged_inputs["transactions"],
+        borrower=adapted_context.get("borrower"),
+    )
+    calc_kwargs: dict[str, Any] = {
+        "borrower": adapted_context["borrower"],
+        "transactions": clean_txns,
+        "gst_returns": merged_inputs["gst_returns"],
+        "itr_records": merged_inputs["itr_records"],
+        "financial_statements": clean_fs,
+        "bureau_record": adapted_context.get("bureau"),
+    }
+    if spec_meta["explicit_rate_pct"] is not None and spec_meta["explicit_rate_pct"] > 0:
+        calc_kwargs["proposed_rate_pct"] = spec_meta["explicit_rate_pct"]
+
+    metrics = compute_case_financial_metrics(**calc_kwargs)
+    incomplete_ratios, ratio_findings = _apply_incomplete_ratio_guards(metrics, merged_inputs)
+    _, loan_term_findings = _apply_missing_loan_terms_guard(metrics, spec_meta)
+    audited_ebitda_inr, ebitda_findings = _apply_non_positive_ebitda_guard(metrics, clean_fs)
+    debt_reconciliation, debt_flags, debt_findings = _reconcile_existing_debt(
+        spec_meta=spec_meta,
+        metrics=metrics,
+        txns=merged_inputs["transactions"],
+    )
+
+    merged_context = {
+        **adapted_context,
+        "transactions": merged_inputs["transactions"],
+        "gst_returns": merged_inputs["gst_returns"],
+        "itr_records": merged_inputs["itr_records"],
+        "financial_statements": clean_fs,
+    }
+    doc_quality, dq_findings, evidence_refs = _assess_financial_document_quality(
+        agent1_state,
+        merged_context,
+        metrics,
+        ocr_confidence_threshold=threshold,
+    )
+    ocr_reconciliation, recon_findings = _reconcile_ocr_vs_database(
+        adapted_context,
+        collected,
+        merged_inputs,
+        ocr_confidence_threshold=threshold,
+    )
+    ocr_reconciliation.incomplete_or_unavailable_ratios = incomplete_ratios
+
+    existing_lineage_srcs = {
+        str(ptr.get("source_doc_id") or "").strip()
+        for ptr in merged_inputs["evidence_lineage"].values()
+        if isinstance(ptr, dict)
+    }
+    for doc in agent1_state["docs"]:
+        raw_doc_ref = doc.get("evidence_id") or doc.get("document_id")
+        doc_ref = str(raw_doc_ref).strip() if raw_doc_ref is not None else ""
+        status_upper = str(doc.get("processing_status", doc.get("status", ""))).strip().upper()
+        if (
+            not doc_ref
+            or doc_ref.lower() == "none"
+            or status_upper == "MISSING"
+            or bool(doc.get("is_duplicate"))
+        ):
+            continue
+        if doc_ref not in existing_lineage_srcs:
+            merged_inputs["evidence_lineage"][f"{doc_ref}._metadata"] = {
+                "source_doc_id": doc_ref,
+                "doc_type": str(doc.get("doc_type") or "UNKNOWN").upper(),
+                "processing_status": status_upper or "UNKNOWN",
+                "confidence_score": _safe_float(doc.get("ocr_confidence")),
+                "content_extracted": False,
+                "verification_level": "DOCUMENT_METADATA_ONLY",
+            }
+            existing_lineage_srcs.add(doc_ref)
+
+    for ref in merged_inputs["valid_extractions_used"]:
+        cleaned = str(ref or "").strip()
+        if (
+            cleaned
+            and cleaned.lower() != "none"
+            and not cleaned.startswith("PACKAGE:")
+            and cleaned not in evidence_refs
+            and len(evidence_refs) < 15
+        ):
+            evidence_refs.append(cleaned)
+    for ptr in merged_inputs["evidence_lineage"].values():
+        src_id = str(ptr.get("source_doc_id") or "").strip() if isinstance(ptr, dict) else ""
+        if (
+            src_id
+            and src_id.lower() != "none"
+            and not src_id.startswith("PACKAGE:")
+            and src_id not in evidence_refs
+            and len(evidence_refs) < 15
+        ):
+            evidence_refs.append(src_id)
+
+    spec_outputs = _compute_spec_cashflow_outputs(
+        spec_meta=spec_meta,
+        merged_inputs=merged_inputs,
+        clean_fs=clean_fs,
+        metrics=metrics,
+        audited_ebitda_inr=audited_ebitda_inr,
+        debt_reconciliation=debt_reconciliation,
+        debt_flags=debt_flags,
+        doc_quality=doc_quality,
+        ocr_reconciliation=ocr_reconciliation,
+        evidence_refs=evidence_refs,
+        tx_analysis=tx_analysis,
+    )
+
+    # Synchronize financial_metrics DSCR with Agent 2 verified Phase 3B surplus when audited EBITDA is absent.
+    if audited_ebitda_inr is None:
+        verified_cf = spec_outputs["cash_available_for_debt_service"]
+        prop_emi = spec_outputs["proposed_emi"]
+        bank_emi = spec_outputs["bank_observed_monthly_emi"]
+        if verified_cf is not None and verified_cf >= 0 and prop_emi is not None and bank_emi is not None:
+            bank_total_oblig = float(prop_emi) + float(bank_emi)
+            if bank_total_oblig > 0:
+                metrics["dscr_bank_verified"] = round(float(verified_cf) / bank_total_oblig, 4)
+                metrics["stressed_dscr_20pct_shock"] = round((float(verified_cf) * 0.80) / bank_total_oblig, 4)
+        else:
+            metrics["dscr_bank_verified"] = None
+            metrics["stressed_dscr_20pct_shock"] = None
+
+    cat_summary = tx_analysis["transaction_categorization"]
+    phase3b_findings: list[AgentFindingDTO] = []
+    if (
+        audited_ebitda_inr is None
+        and len(merged_inputs["transactions"]) > 1
+        and int(metrics.get("bank_months_present") or 0) >= 6
+        and not cat_summary.operating_expense_evidence_sufficient
+    ):
+        phase3b_findings.append(
+            AgentFindingDTO(
+                finding_id=f"FND_{uuid.uuid4().hex[:8].upper()}",
+                agent_name="cashflow_agent",
+                category="INSUFFICIENT_OPERATING_EXPENSE_EVIDENCE",
+                severity=FindingSeverity.MEDIUM,
+                title="Insufficient verified operating expense evidence for bank-derived cash availability",
+                explanation=(
+                    "Cash available for debt service was returned as None because audited EBITDA is unavailable "
+                    "and verified monthly operating expenses are missing or incomplete."
+                ),
+                recommended_action="Supply complete 6-month itemized bank narrations or audited financial statements.",
+            )
+        )
+    if tx_analysis["unverified_recurring_obligations"]:
+        phase3b_findings.append(
+            AgentFindingDTO(
+                finding_id=f"FND_{uuid.uuid4().hex[:8].upper()}",
+                agent_name="cashflow_agent",
+                category="UNVERIFIED_RECURRING_OBLIGATIONS",
+                severity=FindingSeverity.MEDIUM,
+                title=f"{len(tx_analysis['unverified_recurring_obligations'])} unverified recurring debit pattern(s) flagged",
+                explanation=(
+                    "Recurring NACH/ECS or unlabelled debits across >=2 months lack explicit loan/lender or "
+                    "operating-expense evidence and were kept separate from confirmed EMIs."
+                ),
+                recommended_action="Verify mandate purpose and lender identity before treating as confirmed debt.",
+            )
+        )
+    if (
+        audited_ebitda_inr is None
+        and tx_analysis["average_monthly_net_cash_flow_inr"] is not None
+        and tx_analysis["average_monthly_net_cash_flow_inr"] <= 0
+    ):
+        phase3b_findings.append(
+            AgentFindingDTO(
+                finding_id=f"FND_{uuid.uuid4().hex[:8].upper()}",
+                agent_name="cashflow_agent",
+                category="NON_POSITIVE_BANK_OPERATING_CASHFLOW",
+                severity=FindingSeverity.HIGH,
+                title="Non-positive monthly net operating cash flow observed in bank statements",
+                explanation=(
+                    f"Verified bank net operating cash flow averaged INR "
+                    f"{tx_analysis['average_monthly_net_cash_flow_inr']:,.2f}/month."
+                ),
+                recommended_action="Review operating margin and working-capital burn before credit approval.",
+            )
+        )
+
+    txn_quality_findings: list[AgentFindingDTO] = []
+    if spec_meta.get("ambiguous_duplicate_txns_count", 0) > 0:
+        txn_quality_findings.append(
+            AgentFindingDTO(
+                finding_id=f"FND_{uuid.uuid4().hex[:8].upper()}",
+                agent_name="cashflow_agent",
+                category="AMBIGUOUS_DUPLICATE_TRANSACTIONS",
+                severity=FindingSeverity.LOW,
+                title="Ambiguous bank transactions without txn_id flagged for duplicate review",
+                explanation=(
+                    f"{spec_meta['ambiguous_duplicate_txns_count']} transaction(s) without txn_id matched an "
+                    "existing date/amount combination. Records were preserved rather than silently discarded."
+                ),
+                recommended_action="Verify with borrower/bank statement whether matching-date transactions are distinct.",
+            )
+        )
+    if spec_meta.get("undated_txns_count", 0) > 0:
+        txn_quality_findings.append(
+            AgentFindingDTO(
+                finding_id=f"FND_{uuid.uuid4().hex[:8].upper()}",
+                agent_name="cashflow_agent",
+                category="UNDATED_BANK_TRANSACTIONS",
+                severity=FindingSeverity.LOW,
+                title="Undated bank transactions flagged",
+                explanation=(
+                    f"{spec_meta['undated_txns_count']} transaction(s) lacked a transaction date and were "
+                    "excluded from monthly period counts."
+                ),
+                recommended_action="Inspect source statement and supply missing transaction dates.",
+            )
+        )
+
+    all_findings = [
+        *dq_findings,
+        *ratio_findings,
+        *loan_term_findings,
+        *ebitda_findings,
+        *debt_findings,
+        *txn_quality_findings,
+        *phase3b_findings,
+        *recon_findings,
+    ]
+    return {
+        "spec_meta": spec_meta,
+        "merged_inputs": merged_inputs,
+        "tx_analysis": tx_analysis,
+        "cat_summary": cat_summary,
+        "metrics": metrics,
+        "doc_quality": doc_quality,
+        "ocr_reconciliation": ocr_reconciliation,
+        "spec_outputs": spec_outputs,
+        "all_findings": all_findings,
+    }
+
+
 class CashFlowAnalysisAgent(BaseUnderwritingAgent):
     agent_id = "AGT_CASH_02"
     agent_name = "cashflow_agent"
@@ -1097,73 +2049,37 @@ class CashFlowAnalysisAgent(BaseUnderwritingAgent):
         started_at = datetime.now(UTC)
         t0 = time.perf_counter()
 
-        threshold = float(context.get("ocr_confidence_threshold") or self.ocr_confidence_threshold)
-        agent1_state = _extract_agent1_state(blackboard, context)
-        collected = _collect_extracted_document_data(agent1_state, blackboard, context)
-        merged_inputs = _normalize_and_merge_financial_inputs(
-            context, collected, ocr_confidence_threshold=threshold
+        verified = compute_verified_case_financials(
+            context,
+            case_id=request.case_id,
+            borrower_id=request.borrower_id,
+            blackboard=blackboard,
+            ocr_confidence_threshold=self.ocr_confidence_threshold,
+            request=request,
         )
+        merged_inputs = verified["merged_inputs"]
+        tx_analysis = verified["tx_analysis"]
+        cat_summary = verified["cat_summary"]
+        metrics = verified["metrics"]
+        doc_quality = verified["doc_quality"]
+        ocr_reconciliation = verified["ocr_reconciliation"]
+        spec_outputs = verified["spec_outputs"]
+        all_findings = verified["all_findings"]
 
-        # Strip internal tracking keys before passing to deterministic calculator
-        clean_fs = [
-            {k: v for k, v in fs.items() if k != "_from_ocr"}
-            for fs in merged_inputs["financial_statements"]
-        ]
-        metrics = compute_case_financial_metrics(
-            borrower=context["borrower"],
-            transactions=merged_inputs["transactions"],
-            gst_returns=merged_inputs["gst_returns"],
-            itr_records=merged_inputs["itr_records"],
-            financial_statements=clean_fs,
-            bureau_record=context.get("bureau"),
-        )
-        incomplete_ratios, ratio_findings = _apply_incomplete_ratio_guards(metrics, merged_inputs)
         blackboard.financial_metrics = metrics
 
-        merged_context = {
-            **context,
-            "transactions": merged_inputs["transactions"],
-            "gst_returns": merged_inputs["gst_returns"],
-            "itr_records": merged_inputs["itr_records"],
-            "financial_statements": clean_fs,
-        }
-        doc_quality, dq_findings, evidence_refs = _assess_financial_document_quality(
-            agent1_state,
-            merged_context,
-            metrics,
-            ocr_confidence_threshold=threshold,
-        )
-        ocr_reconciliation, recon_findings = _reconcile_ocr_vs_database(
-            context,
-            collected,
-            merged_inputs,
-            ocr_confidence_threshold=threshold,
-        )
-        ocr_reconciliation.incomplete_or_unavailable_ratios = incomplete_ratios
-
-        all_findings = [*dq_findings, *ratio_findings, *recon_findings]
-        for ref in merged_inputs["valid_extractions_used"]:
-            if ref not in evidence_refs and len(evidence_refs) < 15:
-                evidence_refs.append(ref)
-        for ptr in merged_inputs["evidence_lineage"].values():
-            src_id = ptr.get("source_doc_id") if isinstance(ptr, dict) else None
-            if src_id and src_id not in evidence_refs and len(evidence_refs) < 15:
-                evidence_refs.append(src_id)
-
         det_summary = (
+            f"Application {spec_outputs['application_id']}: "
             f"Annualised bank credits: INR {metrics['annualised_bank_credits_inr']:,.2f}; "
-            f"DSCR: {metrics['dscr_bank_verified']}x; FOIR: {metrics['foir']}; "
-            f"GST vs Bank mismatch: {metrics['gst_vs_bank_mismatch_pct']}. "
-            f"Document quality (Agent 1={doc_quality.agent1_status}): "
-            f"evidence_complete={doc_quality.is_financial_evidence_complete}, "
-            f"missing_docs={len(doc_quality.missing_financial_docs)}, "
-            f"insufficient_records={len(doc_quality.insufficient_financial_records)}, "
-            f"needs_review={len(doc_quality.needs_review_docs)}, "
-            f"low_ocr={len(doc_quality.low_ocr_docs)}, "
-            f"duplicates={len(doc_quality.duplicate_docs)}. "
-            f"OCR integration: supplemented={merged_inputs['supplemented_domains']}, "
-            f"discrepancies={len(ocr_reconciliation.discrepancies)}, "
-            f"unavailable_ratios={incomplete_ratios}."
+            f"Cash available for debt service: {spec_outputs['cash_available_for_debt_service']}; "
+            f"Bank-observed EMI: {spec_outputs['bank_observed_monthly_emi']}; "
+            f"Declared repayments: {spec_outputs['declared_monthly_repayments']}; "
+            f"Effective monthly debt service: {spec_outputs['effective_monthly_debt_service']}; "
+            f"Proposed EMI: {spec_outputs['proposed_emi']}; "
+            f"DSCR existing only: {spec_outputs['dscr_existing_only']}; "
+            f"DSCR after proposed loan: {spec_outputs['dscr_after_proposed_loan']}; "
+            f"FOIR: {metrics['foir']}; GST vs Bank mismatch: {metrics['gst_vs_bank_mismatch_pct']}. "
+            f"Data quality={spec_outputs['data_quality']} (Agent 1={doc_quality.agent1_status}, flags={len(spec_outputs['flags'])})."
         )
         llm_resp = await run_agno_specialist(
             self.agno_agent,
@@ -1179,20 +2095,62 @@ class CashFlowAnalysisAgent(BaseUnderwritingAgent):
             recipient_agent="credit_risk_agent",
             message_type="EVIDENCE_GAP" if mismatch is not None and mismatch > 0.25 else "FINDING_REPORT",
             payload={
+                "application_id": spec_outputs["application_id"],
+                "cash_available_for_debt_service": spec_outputs["cash_available_for_debt_service"],
+                "existing_monthly_debt_service": spec_outputs["existing_monthly_debt_service"],
+                "bank_observed_monthly_emi": spec_outputs["bank_observed_monthly_emi"],
+                "declared_monthly_repayments": spec_outputs["declared_monthly_repayments"],
+                "effective_monthly_debt_service": spec_outputs["effective_monthly_debt_service"],
+                "debt_service_basis": spec_outputs["debt_service_basis"],
+                "audited_ebitda_inr": spec_outputs["audited_ebitda_inr"],
+                "proposed_emi": spec_outputs["proposed_emi"],
+                "dscr_existing_only": spec_outputs["dscr_existing_only"],
+                "dscr_after_proposed_loan": spec_outputs["dscr_after_proposed_loan"],
                 "dscr_bank_verified": metrics.get("dscr_bank_verified"),
                 "foir": metrics.get("foir"),
                 "gst_vs_bank_mismatch_pct": mismatch,
                 "nayak_mpbf_limit_inr": metrics.get("nayak_mpbf_limit_inr"),
+                "data_quality": spec_outputs["data_quality"],
+                "flags": spec_outputs["flags"],
                 "is_financial_evidence_complete": doc_quality.is_financial_evidence_complete,
                 "missing_financial_docs": doc_quality.missing_financial_docs,
                 "insufficient_financial_records": doc_quality.insufficient_financial_records,
                 "ocr_discrepancies_count": len(ocr_reconciliation.discrepancies),
                 "supplemented_domains": merged_inputs["supplemented_domains"],
+                "business_sales_inr": cat_summary.business_sales_inr,
+                "operating_expenses_inr": cat_summary.operating_expenses_inr,
+                "operating_expense_evidence_sufficient": cat_summary.operating_expense_evidence_sufficient,
+                "unverified_recurring_obligations_count": len(tx_analysis["unverified_recurring_obligations"]),
             },
         )
 
         ended_at = datetime.now(UTC)
         out = CashFlowAnalysisOutput(
+            application_id=spec_outputs["application_id"],
+            cash_available_for_debt_service=spec_outputs["cash_available_for_debt_service"],
+            existing_monthly_debt_service=spec_outputs["existing_monthly_debt_service"],
+            bank_observed_monthly_emi=spec_outputs["bank_observed_monthly_emi"],
+            declared_monthly_repayments=spec_outputs["declared_monthly_repayments"],
+            effective_monthly_debt_service=spec_outputs["effective_monthly_debt_service"],
+            debt_service_basis=spec_outputs["debt_service_basis"],
+            audited_ebitda_inr=spec_outputs["audited_ebitda_inr"],
+            proposed_emi=spec_outputs["proposed_emi"],
+            dscr_existing_only=spec_outputs["dscr_existing_only"],
+            dscr_after_proposed_loan=spec_outputs["dscr_after_proposed_loan"],
+            data_quality=spec_outputs["data_quality"],
+            flags=spec_outputs["flags"],
+            evidence_refs=spec_outputs["evidence_refs"],
+            transaction_categorization=cat_summary,
+            monthly_cashflow=tx_analysis["monthly_cashflow"],
+            recurring_operating_expenses=tx_analysis["recurring_operating_expenses"],
+            recurring_debt_obligations=tx_analysis["recurring_debt_obligations"],
+            unverified_recurring_obligations=tx_analysis["unverified_recurring_obligations"],
+            average_monthly_business_inflow_inr=tx_analysis["average_monthly_business_inflow_inr"],
+            average_monthly_operating_expense_inr=tx_analysis["average_monthly_operating_expense_inr"],
+            average_monthly_debt_repayment_inr=tx_analysis["average_monthly_debt_repayment_inr"],
+            average_monthly_net_cash_flow_inr=tx_analysis["average_monthly_net_cash_flow_inr"],
+            average_monthly_balance_inr=tx_analysis["average_monthly_balance_inr"],
+            categorized_transactions_lineage=tx_analysis["categorized_transactions_lineage"],
             metrics=metrics,
             narrative=llm_resp.content,
             document_quality=doc_quality,
@@ -1208,7 +2166,7 @@ class CashFlowAnalysisAgent(BaseUnderwritingAgent):
             status=AgentExecutionStatus.COMPLETED if llm_resp.fallback_level == "primary" else AgentExecutionStatus.FALLBACK_APPLIED,
             confidence=0.92,
             findings=all_findings,
-            evidence_references=evidence_refs,
+            evidence_references=spec_outputs["evidence_refs"],
             output_payload=out,
             started_at=started_at,
             ended_at=ended_at,
