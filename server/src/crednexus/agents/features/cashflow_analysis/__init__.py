@@ -7,7 +7,12 @@ from crednexus.agents.features.cashflow_analysis.prompts import (
     CASHFLOW_AGENT_ROLE,
     CASHFLOW_SYSTEM_PROMPT,
 )
-from crednexus.agents.features.cashflow_analysis.schemas import CashFlowAnalysisOutput
+from crednexus.agents.features.cashflow_analysis.schemas import (
+    CashFlowAnalysisOutput,
+    DocumentQualitySummary,
+    OcrDiscrepancyItem,
+    OcrReconciliationSummary,
+)
 from crednexus.agents.features.cashflow_analysis.tools import CashFlowToolkit
 
 __all__ = [
@@ -18,4 +23,7 @@ __all__ = [
     "CashFlowAnalysisAgent",
     "CashFlowAnalysisOutput",
     "CashFlowToolkit",
+    "DocumentQualitySummary",
+    "OcrDiscrepancyItem",
+    "OcrReconciliationSummary",
 ]
