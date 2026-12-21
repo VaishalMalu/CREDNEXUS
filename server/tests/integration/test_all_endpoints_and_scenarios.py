@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
+import time
 from pathlib import Path
 
 import pytest
 from litestar.testing import AsyncTestClient
 
-from crednexus.infrastructure.database.session import reset_engine
+from crednexus.infrastructure.database.session import get_engine, reset_engine
 from crednexus.shared.config import get_settings
 
 
@@ -161,6 +163,33 @@ async def test_all_endpoints_and_scenarios_a_to_f(tmp_path: Path):
             files={"data": ("slide.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00IEND\xaeB`\x82", "image/png")},
         )
         assert bad_doc.status_code == 201
-        assert bad_doc.json()["processing_status"] == "NEEDS_REVIEW"
-        assert bad_doc.json()["extraction"]["doc_type_match"] is False
-        assert bad_doc.json()["extraction"]["ocr_confidence"] < 0.5
+        bad_doc_payload = bad_doc.json()
+        assert bad_doc_payload["processing_status"] == "QUEUED"
+        bad_doc_id = bad_doc_payload["document_id"]
+
+        terminal_statuses = {"EXTRACTED", "NEEDS_REVIEW", "FAILED"}
+        status_payload = None
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline:
+            status_res = await client.get(f"/api/v1/documents/{bad_doc_id}/status", headers=off_h)
+            assert status_res.status_code == 200
+            candidate = status_res.json()
+            if candidate["processing_status"] in terminal_statuses:
+                status_payload = candidate
+                break
+            await asyncio.sleep(0.05)
+
+        assert status_payload is not None, (
+            f"Document '{bad_doc_id}' did not reach a terminal status within 10s"
+        )
+        assert status_payload["processing_status"] == "NEEDS_REVIEW"
+        assert status_payload["ocr_confidence"] < 0.5
+
+        extraction_res = await client.get(f"/api/v1/documents/{bad_doc_id}/extraction", headers=off_h)
+        assert extraction_res.status_code == 200
+        extraction_payload = extraction_res.json()["extraction"]
+        assert extraction_payload["doc_type_match"] is False
+        assert extraction_payload["ocr_confidence"] < 0.5
+
+    await get_engine().dispose()
+    reset_engine()

@@ -1,3 +1,4 @@
+
 [project]
 name = "crednexus"
 version = "2.0.0"
@@ -56,6 +57,11 @@ dev = [
 [tool.uv]
 package = false
 default-groups = ["dev"]
+
+[tool.pytest.ini_options]
+pythonpath = [".", "src"]
+asyncio_mode = "auto"
+testpaths = ["tests", "src/crednexus/modules"]
 
 [tool.ruff]
 line-length = 100
