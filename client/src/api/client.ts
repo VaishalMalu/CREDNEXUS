@@ -104,6 +104,15 @@ class ApiClient {
     });
   }
 
+  extractDocumentPreview(docType: string, file: File) {
+    const fd = new FormData();
+    fd.append('data', file);
+    return this.request<any>(
+      `/documents/extract-preview?doc_type=${encodeURIComponent(docType)}`,
+      { method: 'POST', body: fd }
+    );
+  }
+
   uploadDocument(caseId: string, docType: string, file: File, linkedGapId?: string) {
     const fd = new FormData();
     fd.append('data', file);
@@ -112,6 +121,18 @@ class ApiClient {
       `/documents/upload?case_id=${encodeURIComponent(caseId)}&doc_type=${encodeURIComponent(docType)}${gapParam}`,
       { method: 'POST', body: fd }
     );
+  }
+
+  getDocumentStatus(documentId: string) {
+    return this.request<any>(`/documents/${encodeURIComponent(documentId)}/status`);
+  }
+
+  getDocumentExtraction(documentId: string) {
+    return this.request<any>(`/documents/${encodeURIComponent(documentId)}/extraction`);
+  }
+
+  getDocumentEvidence(documentId: string) {
+    return this.request<any>(`/documents/${encodeURIComponent(documentId)}/evidence`);
   }
 
   getCaseWorkspace(caseId: string) {

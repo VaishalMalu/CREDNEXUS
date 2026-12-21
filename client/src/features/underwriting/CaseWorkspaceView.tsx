@@ -915,6 +915,17 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
       {tab === 'docs' && (
         <>
           <SurfaceCard
+            eyebrow="Borrower Profile"
+            title={data.enterprise_name || 'Applicant Enterprise'}
+          >
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs text-slate-700">
+              <div><span className="text-slate-500">Sector:</span> <strong>{data.sector || 'N/A'}</strong></div>
+              <div><span className="text-slate-500">State:</span> <strong>{data.state || 'N/A'}</strong></div>
+              <div><span className="text-slate-500">Vintage:</span> <strong>{data.vintage_years != null ? `${data.vintage_years} yrs` : 'N/A'}</strong></div>
+              <div><span className="text-slate-500">Requested:</span> <strong>{data.requested_amount ? `₹${Number(data.requested_amount).toLocaleString('en-IN')}` : 'N/A'}</strong></div>
+            </div>
+          </SurfaceCard>
+          <SurfaceCard
             eyebrow="Document Verification Checklist"
             title="Required Borrower Documents"
           >
