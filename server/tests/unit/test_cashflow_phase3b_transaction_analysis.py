@@ -17,7 +17,7 @@ from agents.cashflow_analysis.transaction_analyzer import (
     CAT_UNCATEGORIZED_UNKNOWN,
     analyze_bank_transactions,
 )
-from shared.contracts.agent_contract import SharedCaseBlackboard
+from agents.core.contract import SharedCaseBlackboard
 
 
 def _six_month_complete_bank_context(

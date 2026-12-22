@@ -23,6 +23,14 @@ from agents.cashflow_analysis.schemas import (
 from agents.cashflow_analysis.tools import CashFlowToolkit
 from agents.cashflow_analysis.transaction_analyzer import analyze_bank_transactions
 from agents.core.base import BaseUnderwritingAgent, _hash_payload
+from agents.core.contract import (
+    AgentExecutionRequest,
+    AgentExecutionResult,
+    AgentExecutionStatus,
+    AgentFindingDTO,
+    FindingSeverity,
+    SharedCaseBlackboard,
+)
 from agents.core.guardrails import default_agent_guardrails
 from agents.core.runtime import build_agno_specialist, run_agno_specialist
 from modules.document_intelligence.application.services.pdf_extractor import (
@@ -32,14 +40,6 @@ from modules.document_intelligence.domain.schemas import ExtractedCaseDocumentPa
 from modules.financial_engine.application.services.calculator import (
     calculate_emi,
     compute_case_financial_metrics,
-)
-from shared.contracts.agent_contract import (
-    AgentExecutionRequest,
-    AgentExecutionResult,
-    AgentExecutionStatus,
-    AgentFindingDTO,
-    FindingSeverity,
-    SharedCaseBlackboard,
 )
 
 DEFAULT_OCR_CONFIDENCE_THRESHOLD = 0.70

@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 
 from agents.core.tool_registry import GLOBAL_TOOL_REGISTRY
-from shared.config import get_settings
+from config import get_settings
 
 ROLE_ALLOWED_TAGS: dict[str, set[str]] = {
     "document_agent": {"document", "kyb", "checklist"},

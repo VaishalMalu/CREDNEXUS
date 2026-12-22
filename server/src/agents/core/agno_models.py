@@ -10,7 +10,7 @@ from typing import Any
 from agno.models.base import Model as AgnoBaseModel
 from agno.models.response import ModelResponse as AgnoModelResponse
 
-from shared.config import PlatformSettings
+from config import PlatformSettings
 
 logger = logging.getLogger(__name__)
 

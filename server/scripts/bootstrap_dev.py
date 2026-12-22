@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import func, insert, inspect, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import get_settings
 from infrastructure.database.models import (
     BankTransactionORM,
     BorrowerORM,
@@ -34,8 +35,7 @@ from infrastructure.database.models import (
     UserORM,
 )
 from infrastructure.database.session import Base, get_engine, get_session_factory
-from shared.config import get_settings
-from shared.security.password import hash_password
+from infrastructure.security.password import hash_password
 
 
 def _dec(v: str | None) -> Decimal | None:

@@ -71,7 +71,7 @@ def test_rbi_20_lakh_collateral_free_cap_kfs_and_stp_routing():
 @pytest.mark.asyncio
 async def test_tool_registry_and_adversarial_a2a_objection_loop():
     from agents.core.tool_registry import GLOBAL_TOOL_REGISTRY
-    from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
+    from agents.orchestrator import MasterUnderwritingOrchestrator
 
     schemas = GLOBAL_TOOL_REGISTRY.list_schemas()
     assert len(schemas) == 5

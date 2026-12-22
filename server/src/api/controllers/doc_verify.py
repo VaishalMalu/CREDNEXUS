@@ -9,16 +9,17 @@ from litestar import Controller, Request, get, post
 from litestar.exceptions import NotAuthorizedException, NotFoundException
 from litestar.params import Parameter
 
-from agents.doc_verify import get_default_rules, resolve_review_item, verify_application
+from agents.doc_verify import get_default_rules, resolve_review_item
 from agents.doc_verify.schemas import (
     ReviewResolutionRequest,
     VerifyApplicationRequest,
 )
 from agents.doc_verify.validators import RAPIDFUZZ_AVAILABLE
+from agents.orchestrator import get_orchestrator
+from config import PlatformSettings, get_platform_settings
 from database.doc_verify_store import InMemoryDocVerifyStore, SupabaseDocVerifyStore
 from database.supabase import build_supabase_client
-from shared.config import PlatformSettings, get_platform_settings
-from shared.exceptions import ConfigurationError
+from infrastructure.exceptions import ConfigurationError
 
 _store: Any = None
 
@@ -89,7 +90,7 @@ class DocVerifyController(Controller):
             if idem_header and not data.idempotency_key
             else data
         )
-        result = await verify_application(
+        result = await get_orchestrator().run_doc_verify(
             payload,
             store=get_doc_verify_store(settings),
             settings=settings,

@@ -23,9 +23,9 @@ from api.controllers import (
     VoiceController,
 )
 from api.middlewares import SecurityHeadersMiddleware, provide_db_session
+from config import get_platform_settings, get_settings
+from infrastructure.exceptions import CredNexusError
 from scripts.bootstrap_dev import init_dev_database_if_needed
-from shared.config import get_platform_settings, get_settings
-from shared.exceptions import CredNexusError
 
 logger = logging.getLogger("crednexus.api")
 

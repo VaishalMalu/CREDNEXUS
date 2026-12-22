@@ -20,14 +20,14 @@ from infrastructure.database.models import (
     VideoSessionORM,
     VoiceInteractionORM,
 )
+from infrastructure.exceptions import NotFoundError
 from infrastructure.llm.provider import LLMProviderRouter
+from infrastructure.security.rbac import UserRole, require_roles
 from modules.approval_audit.application.services.audit_service import append_audit_event
 from modules.video_verification.application.services.video_service import get_default_checklist
 from modules.voice_verification.application.services.voice_service import (
     generate_voice_assistant_reply,
 )
-from shared.exceptions import NotFoundError
-from shared.security.rbac import UserRole, require_roles
 
 from ..middlewares.auth import get_current_user
 from ..schemas.verification import (

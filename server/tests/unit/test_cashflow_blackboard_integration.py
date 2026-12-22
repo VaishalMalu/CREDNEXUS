@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 from agents.cashflow_analysis import CashFlowAnalysisAgent
+from agents.core.contract import AgentExecutionStatus, SharedCaseBlackboard
 from agents.document_intelligence import DocumentIntelligenceAgent
-from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
-from shared.contracts.agent_contract import AgentExecutionStatus, SharedCaseBlackboard
+from agents.orchestrator import MasterUnderwritingOrchestrator
 
 
 def _base_borrower() -> dict:

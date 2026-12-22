@@ -8,8 +8,8 @@ from typing import Any
 
 import httpx
 
-from shared.config import PlatformSettings, get_platform_settings
-from shared.exceptions import ConfigurationError, RepositoryError
+from config import PlatformSettings, get_platform_settings
+from infrastructure.exceptions import ConfigurationError, RepositoryError
 
 logger = logging.getLogger(__name__)
 

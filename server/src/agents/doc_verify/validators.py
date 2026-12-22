@@ -29,7 +29,7 @@ from agents.doc_verify.schemas import (
     VerificationDecision,
     VerificationIssue,
 )
-from shared.security.pii_masker import mask_gstin, mask_pan
+from infrastructure.security.pii_masker import mask_gstin, mask_pan
 
 try:
     from rapidfuzz import fuzz as _rf_fuzz  # type: ignore

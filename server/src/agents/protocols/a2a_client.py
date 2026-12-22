@@ -26,7 +26,7 @@ from agents.protocols.a2a_protocol import (
     TaskState,
     TextPart,
 )
-from shared.config import get_settings
+from config import get_settings
 
 
 class A2ARuntimeClient:

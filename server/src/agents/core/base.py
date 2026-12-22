@@ -10,14 +10,14 @@ from abc import ABC, abstractmethod
 from datetime import UTC, datetime
 from typing import Any
 
-from infrastructure.llm.provider import LLMProviderRouter
-from shared.contracts.agent_contract import (
+from agents.core.contract import (
     A2AMessage,
     AgentExecutionRequest,
     AgentExecutionResult,
     AgentExecutionStatus,
     SharedCaseBlackboard,
 )
+from infrastructure.llm.provider import LLMProviderRouter
 
 
 def _hash_payload(payload: Any) -> str:

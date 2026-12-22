@@ -13,17 +13,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agents.core.runtime import AGNO_AVAILABLE
-from agents.underwriting_pipeline import (
+from agents.orchestrator import (
     PIPELINE_ORDER,
     MasterUnderwritingOrchestrator,
 )
+from config import get_settings
 from infrastructure.database.models import LendingPolicyORM, SectorBenchmarkORM
 from infrastructure.integrations.account_aggregator import (
     create_aa_consent_handle,
     fetch_aa_financial_information,
 )
 from infrastructure.integrations.digilocker import fetch_digilocker_documents
-from shared.config import get_settings
 
 from ..middlewares.auth import get_current_user
 from ..schemas.aa import AAConsentRequest, AAFetchRequest, DigiLockerFetchRequest

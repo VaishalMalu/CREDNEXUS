@@ -13,16 +13,16 @@ from agents.borrower_verification.prompts import (
 )
 from agents.borrower_verification.tools import BorrowerVerificationToolkit
 from agents.core.base import BaseUnderwritingAgent, _hash_payload
-from agents.core.guardrails import default_agent_guardrails
-from agents.core.runtime import build_agno_specialist
-from modules.voice_verification.application.services.voice_service import (
-    generate_voice_assistant_reply,
-)
-from shared.contracts.agent_contract import (
+from agents.core.contract import (
     AgentExecutionRequest,
     AgentExecutionResult,
     AgentExecutionStatus,
     SharedCaseBlackboard,
+)
+from agents.core.guardrails import default_agent_guardrails
+from agents.core.runtime import build_agno_specialist
+from modules.voice_verification.application.services.voice_service import (
+    generate_voice_assistant_reply,
 )
 
 

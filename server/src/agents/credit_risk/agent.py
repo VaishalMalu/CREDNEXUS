@@ -7,6 +7,12 @@ from datetime import UTC, datetime
 from typing import Any
 
 from agents.core.base import BaseUnderwritingAgent, _hash_payload
+from agents.core.contract import (
+    AgentExecutionRequest,
+    AgentExecutionResult,
+    AgentExecutionStatus,
+    SharedCaseBlackboard,
+)
 from agents.core.guardrails import default_agent_guardrails
 from agents.core.runtime import build_agno_specialist
 from agents.credit_risk.prompts import (
@@ -17,12 +23,6 @@ from agents.credit_risk.prompts import (
 from agents.credit_risk.tools import CreditRiskToolkit
 from modules.credit_risk.application.services.classical_scorers import score_thin_file_pd
 from modules.credit_risk.application.services.risk_engine import assess_credit_risk
-from shared.contracts.agent_contract import (
-    AgentExecutionRequest,
-    AgentExecutionResult,
-    AgentExecutionStatus,
-    SharedCaseBlackboard,
-)
 
 
 class CreditRiskAgent(BaseUnderwritingAgent):

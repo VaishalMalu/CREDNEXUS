@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 from agents.cashflow_analysis import CashFlowAnalysisAgent
-from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
+from agents.core.contract import AgentExecutionStatus, SharedCaseBlackboard
+from agents.orchestrator import MasterUnderwritingOrchestrator
 from modules.financial_engine.application.services.calculator import calculate_emi
-from shared.contracts.agent_contract import AgentExecutionStatus, SharedCaseBlackboard
 
 
 def _full_financial_context(*, rate_pct: float | None = 12.0, tenure_months: int | None = 36) -> dict:

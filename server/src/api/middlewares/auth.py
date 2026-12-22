@@ -8,8 +8,8 @@ from litestar import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.database.session import get_session_factory
-from shared.exceptions import AuthenticationError
-from shared.security.jwt_auth import AuthenticatedUser, decode_access_token
+from infrastructure.exceptions import AuthenticationError
+from infrastructure.security.jwt_auth import AuthenticatedUser, decode_access_token
 
 
 async def provide_db_session() -> AsyncIterator[AsyncSession]:

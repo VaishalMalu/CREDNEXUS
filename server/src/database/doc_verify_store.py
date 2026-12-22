@@ -23,9 +23,9 @@ from agents.doc_verify.schemas import (
     VerificationResult,
 )
 from database.supabase import SupabaseRestClient
-from shared.audit import AuditEvent
-from shared.exceptions import ApplicationNotFoundError, ReviewItemNotFoundError
-from shared.security.output_guard import DEFAULT_EXTERNAL_NOTICE
+from infrastructure.audit import AuditEvent
+from infrastructure.exceptions import ApplicationNotFoundError, ReviewItemNotFoundError
+from infrastructure.security.output_guard import DEFAULT_EXTERNAL_NOTICE
 
 
 class SupabaseDocVerifyStore:

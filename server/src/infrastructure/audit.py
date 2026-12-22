@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from shared.security.pii_masker import mask_pii
+from infrastructure.security.pii_masker import mask_pii
 
 logger = logging.getLogger("crednexus.audit")
 

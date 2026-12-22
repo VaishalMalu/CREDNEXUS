@@ -16,16 +16,16 @@ from agents.cashflow_analysis import (
     compute_verified_case_financials,
 )
 from agents.cashflow_analysis import CashFlowAnalysisAgent as LegacyShimCashFlowAgent
+from agents.core.contract import SharedCaseBlackboard
 from agents.core.tool_registry import GLOBAL_TOOL_REGISTRY, FinancialMetricsToolInput
-from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
+from agents.orchestrator import MasterUnderwritingOrchestrator
+from config import get_settings
 from infrastructure.database.session import reset_engine
 from modules.financial_engine.application.services.calculator import (
     calculate_emi,
     compute_case_financial_metrics,
     simulate_financial_scenario,
 )
-from shared.config import get_settings
-from shared.contracts.agent_contract import SharedCaseBlackboard
 
 
 def _six_month_bank_context(

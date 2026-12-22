@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from shared.security.pii_masker import mask_pii
-from shared.security.prompt_injection_guard import scan_untrusted_text
+from infrastructure.security.pii_masker import mask_pii
+from infrastructure.security.prompt_injection_guard import scan_untrusted_text
 
 try:
     from agno.guardrails import BaseGuardrail  # type: ignore

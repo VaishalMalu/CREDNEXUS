@@ -7,6 +7,12 @@ from datetime import UTC, datetime
 from typing import Any
 
 from agents.core.base import BaseUnderwritingAgent, _hash_payload
+from agents.core.contract import (
+    AgentExecutionRequest,
+    AgentExecutionResult,
+    AgentExecutionStatus,
+    SharedCaseBlackboard,
+)
 from agents.core.guardrails import default_agent_guardrails
 from agents.core.runtime import build_agno_specialist
 from agents.fraud_investigation.prompts import (
@@ -18,12 +24,6 @@ from agents.fraud_investigation.schemas import FraudInvestigationOutput
 from agents.fraud_investigation.tools import FraudInvestigationToolkit
 from modules.fraud_investigation.application.services.fraud_detector import (
     investigate_transactions,
-)
-from shared.contracts.agent_contract import (
-    AgentExecutionRequest,
-    AgentExecutionResult,
-    AgentExecutionStatus,
-    SharedCaseBlackboard,
 )
 
 

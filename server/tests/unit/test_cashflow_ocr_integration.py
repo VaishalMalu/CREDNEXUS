@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from agents.cashflow_analysis import CashFlowAnalysisAgent
+from agents.core.contract import AgentExecutionStatus, SharedCaseBlackboard
 from modules.document_intelligence.domain.schemas import (
     BankStatementFields,
     BankTransactionLineItem,
@@ -15,7 +16,6 @@ from modules.document_intelligence.domain.schemas import (
     ItrFinancialFields,
     SourceLineagePointer,
 )
-from shared.contracts.agent_contract import AgentExecutionStatus, SharedCaseBlackboard
 
 
 def _base_borrower() -> dict:

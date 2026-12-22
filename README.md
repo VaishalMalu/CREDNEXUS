@@ -255,7 +255,7 @@ CREDNEXUS/
 │   ├── data/                # Local SQLite DB, uploads, CAM PDFs, video sessions
 │   ├── migrations/          # Supabase / PostgreSQL DDL and seed SQL
 │   ├── scripts/             # Dev bootstrap & dataset ingestion scripts
-│   ├── src/                 # main.py, api/, agents/, database/, infrastructure/, modules/, shared/
+│   ├── src/                 # main.py, config.py, agents/ (with orchestrator.py), api/, database/, infrastructure/, modules/
 │   ├── tests/               # unit, integration, security tests
 │   └── pyproject.toml
 ├── docker/                  # Dockerfile.api & Dockerfile.web

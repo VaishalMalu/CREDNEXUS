@@ -17,6 +17,10 @@ from typing import Any
 from agno.agent import Agent
 from agno.workflow import Condition, Step, StepInput, StepOutput, Workflow
 
+from agents.core.agno_models import (
+    DeterministicFallbackModel,
+    build_agno_model,
+)
 from agents.core.guardrails import default_agent_guardrails
 from agents.doc_verify.prompts import (
     REASONING_AGENT_INSTRUCTIONS,
@@ -60,20 +64,19 @@ from agents.doc_verify.validators import (
     validate_pan_value,
     validate_udyam_value,
 )
-from shared.agno import (
-    DeterministicFallbackModel,
-    build_agno_model,
-)
-from shared.audit import AuditEvent, build_audit_event, compute_snapshot_hash
-from shared.config import PlatformSettings, get_platform_settings, load_yaml_config
-from shared.exceptions import DeterministicLockViolationError
-from shared.security.output_guard import (
+from config import PlatformSettings, get_platform_settings, load_yaml_config
+from infrastructure.audit import AuditEvent, build_audit_event, compute_snapshot_hash
+from infrastructure.exceptions import DeterministicLockViolationError
+from infrastructure.security.output_guard import (
     DEFAULT_EXTERNAL_NOTICE,
     scrub_authenticity_claims,
     verify_source_immutability,
 )
-from shared.security.pii_masker import mask_pii
-from shared.security.prompt_injection_guard import scan_document_fields, wrap_untrusted_payload
+from infrastructure.security.pii_masker import mask_pii
+from infrastructure.security.prompt_injection_guard import (
+    scan_document_fields,
+    wrap_untrusted_payload,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -301,6 +304,28 @@ def _coerce_report(raw: Any, discrepancies: list[AmbiguousDiscrepancy]) -> LLMRe
     return _build_fallback_report(discrepancies, reason="unparseable_llm_output")
 
 
+def build_doc_verify_agent(
+    settings: PlatformSettings | None = None,
+    *,
+    model: Any | None = None,
+) -> Agent:
+    """Build the Agno ``Agent`` instance for document verification reasoning."""
+    cfg = settings or get_platform_settings()
+    if model is None:
+        model, _, _ = build_agno_model(cfg)
+    return Agent(
+        name=REASONING_AGENT_NAME,
+        role=REASONING_AGENT_ROLE,
+        model=model,
+        tools=[DocumentVerificationToolkit()],
+        instructions=REASONING_AGENT_INSTRUCTIONS,
+        pre_hooks=default_agent_guardrails(raise_on_injection=False),
+        output_schema=LLMReasoningReport,
+        markdown=False,
+        telemetry=False,
+    )
+
+
 async def _run_reasoning_agent(
     *,
     settings: PlatformSettings,
@@ -325,17 +350,7 @@ async def _run_reasoning_agent(
             fallback_reason=fb_reason,
         )
 
-    agent = Agent(
-        name=REASONING_AGENT_NAME,
-        role=REASONING_AGENT_ROLE,
-        model=model,
-        tools=[DocumentVerificationToolkit()],
-        instructions=REASONING_AGENT_INSTRUCTIONS,
-        pre_hooks=default_agent_guardrails(raise_on_injection=False),
-        output_schema=LLMReasoningReport,
-        markdown=False,
-        telemetry=False,
-    )
+    agent = build_doc_verify_agent(settings, model=model)
     payload = {
         "application_id": application_id,
         "locked_deterministic_issue_counts": summarize_issue_counts(deterministic_issues),

@@ -9,9 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.database.models import RoleORM, UserORM
-from shared.exceptions import AuthenticationError, ConflictError
-from shared.security.jwt_auth import AuthenticatedUser, create_access_token
-from shared.security.password import hash_password, verify_password
+from infrastructure.exceptions import AuthenticationError, ConflictError
+from infrastructure.security.jwt_auth import AuthenticatedUser, create_access_token
+from infrastructure.security.password import hash_password, verify_password
 
 from ..middlewares.auth import get_current_user
 from ..schemas.auth import LanguageUpdateRequest, LoginRequest, RegisterRequest

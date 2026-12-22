@@ -18,7 +18,7 @@ from typing import Any
 
 from PIL import Image
 
-from shared.config import get_settings
+from config import get_settings
 
 logger = logging.getLogger(__name__)
 

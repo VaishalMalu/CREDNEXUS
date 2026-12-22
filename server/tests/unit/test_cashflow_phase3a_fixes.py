@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from agents.cashflow_analysis import CashFlowAnalysisAgent
-from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
+from agents.core.contract import SharedCaseBlackboard
+from agents.orchestrator import MasterUnderwritingOrchestrator
 from modules.credit_risk.application.services.classical_scorers import score_thin_file_pd
 from modules.document_intelligence.domain.schemas import (
     BankStatementFields,
@@ -15,7 +16,6 @@ from modules.document_intelligence.domain.schemas import (
     ExtractedCaseDocumentPackage,
     SourceLineagePointer,
 )
-from shared.contracts.agent_contract import SharedCaseBlackboard
 
 
 def _complete_6m_context(*, ebitda: float = 1_800_000.0, rate_pct: float | None = 12.0) -> dict:

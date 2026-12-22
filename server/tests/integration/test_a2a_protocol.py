@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from litestar.testing import AsyncTestClient
 
+from config import get_settings
 from infrastructure.database.session import reset_engine
-from shared.config import get_settings
 
 
 @pytest.mark.asyncio

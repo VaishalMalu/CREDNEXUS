@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from shared.exceptions import AuthorizationError, PromptInjectionError
-from shared.security.jwt_auth import AuthenticatedUser
-from shared.security.pii_masker import mask_pii
-from shared.security.prompt_injection_guard import scan_untrusted_text
-from shared.security.rbac import UserRole, require_permission, require_roles
+from infrastructure.exceptions import AuthorizationError, PromptInjectionError
+from infrastructure.security.jwt_auth import AuthenticatedUser
+from infrastructure.security.pii_masker import mask_pii
+from infrastructure.security.prompt_injection_guard import scan_untrusted_text
+from infrastructure.security.rbac import UserRole, require_permission, require_roles
 
 
 def test_pii_masking_indian_identifiers():

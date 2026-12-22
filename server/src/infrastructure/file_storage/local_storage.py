@@ -6,8 +6,8 @@ import hashlib
 import uuid
 from pathlib import Path
 
-from shared.config import get_settings
-from shared.exceptions import ValidationError
+from config import get_settings
+from infrastructure.exceptions import ValidationError
 
 ALLOWED_MIME_TYPES = {
     "application/pdf",

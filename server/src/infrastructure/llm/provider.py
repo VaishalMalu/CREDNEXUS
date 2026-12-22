@@ -8,9 +8,9 @@ from typing import Any
 
 import httpx
 
-from shared.config import get_settings
-from shared.security.pii_masker import mask_pii
-from shared.security.prompt_injection_guard import scan_untrusted_text
+from config import get_settings
+from infrastructure.security.pii_masker import mask_pii
+from infrastructure.security.prompt_injection_guard import scan_untrusted_text
 
 
 @dataclass(frozen=True)

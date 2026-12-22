@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from shared.audit import compute_snapshot_hash
-from shared.exceptions import DeterministicLockViolationError
+from infrastructure.audit import compute_snapshot_hash
+from infrastructure.exceptions import DeterministicLockViolationError
 
 DEFAULT_EXTERNAL_NOTICE = (
     "Format, completeness, OCR quality, and cross-document checks were executed locally. "

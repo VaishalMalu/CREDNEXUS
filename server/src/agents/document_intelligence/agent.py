@@ -8,6 +8,14 @@ from datetime import UTC, datetime
 from typing import Any
 
 from agents.core.base import BaseUnderwritingAgent, _hash_payload
+from agents.core.contract import (
+    AgentExecutionRequest,
+    AgentExecutionResult,
+    AgentExecutionStatus,
+    AgentFindingDTO,
+    FindingSeverity,
+    SharedCaseBlackboard,
+)
 from agents.core.guardrails import default_agent_guardrails
 from agents.core.runtime import build_agno_specialist
 from agents.document_intelligence.prompts import (
@@ -19,14 +27,6 @@ from agents.document_intelligence.schemas import DocumentChecklistOutput
 from agents.document_intelligence.tools import DocumentIntelligenceToolkit
 from modules.document_intelligence.application.services.constitution_checklist import (
     evaluate_hdfc_msme_checklist,
-)
-from shared.contracts.agent_contract import (
-    AgentExecutionRequest,
-    AgentExecutionResult,
-    AgentExecutionStatus,
-    AgentFindingDTO,
-    FindingSeverity,
-    SharedCaseBlackboard,
 )
 
 

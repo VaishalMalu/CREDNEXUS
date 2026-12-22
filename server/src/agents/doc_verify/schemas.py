@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from shared.audit import AuditEvent  # noqa: F401 - single source of truth
+from infrastructure.audit import AuditEvent  # noqa: F401 - single source of truth
 
 
 class IssueSeverity(str, Enum):

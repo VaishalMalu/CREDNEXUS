@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 
-from shared.security.pii_masker import mask_pii
+from infrastructure.security.pii_masker import mask_pii
 
 _AADHAAR_RE = re.compile(r"\b(\d{4})[\s-]?(\d{4})[\s-]?(\d{4})\b")
 

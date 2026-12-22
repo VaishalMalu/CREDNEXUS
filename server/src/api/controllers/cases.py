@@ -27,13 +27,13 @@ from infrastructure.database.models import (
     UdyamRecordORM,
 )
 from infrastructure.database.session import get_session_factory
+from infrastructure.exceptions import AuthorizationError, NotFoundError
 from infrastructure.file_storage.local_storage import store_uploaded_bytes
+from infrastructure.security.rbac import UserRole, require_roles
 from modules.approval_audit.application.services.audit_service import append_audit_event
 from modules.document_intelligence.application.services.pdf_extractor import (
     extract_document_content,
 )
-from shared.exceptions import AuthorizationError, NotFoundError
-from shared.security.rbac import UserRole, require_roles
 
 from ..middlewares.auth import get_current_user
 from ..schemas.cases import CreateApplicationRequest

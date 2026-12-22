@@ -1,4 +1,4 @@
-"""Unit tests verifying the flat `src/agents/<agent_name>/` Agno agent structure."""
+"""Unit tests verifying the flat `src/agents/` layout, single Agno orchestrator, and no `src/shared/`."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from pathlib import Path
 
 from agents import (
     AGNO_AVAILABLE,
+    ALL_AGENT_NAMES,
     BorrowerVerificationToolkit,
     CamGenerationAgent,
     CamGenerationToolkit,
@@ -28,11 +29,19 @@ from agents import (
     build_underwriting_workflow,
 )
 from agents.core import default_agent_guardrails
-from agents.underwriting_pipeline import PIPELINE_ORDER
+from agents.orchestrator import PIPELINE_ORDER
 
 
-def test_agent_packages_and_standard_files_exist() -> None:
-    agents_root = Path(__file__).resolve().parents[2] / "src" / "agents"
+def test_server_layout_and_agent_packages() -> None:
+    src_root = Path(__file__).resolve().parents[2] / "src"
+    agents_root = src_root / "agents"
+
+    # No shared/ directory; centralized config.py and orchestrator.py
+    assert not (src_root / "shared").exists()
+    assert (src_root / "config.py").is_file()
+    assert (src_root / "main.py").is_file()
+    assert (agents_root / "orchestrator.py").is_file()
+    assert not (agents_root / "underwriting_pipeline").exists()
 
     expected_agents = [
         "doc_verify",
@@ -52,16 +61,14 @@ def test_agent_packages_and_standard_files_exist() -> None:
         assert (agent_dir / "schemas.py").is_file()
         assert (agent_dir / "tools.py").is_file()
 
-    pipeline_dir = agents_root / "underwriting_pipeline"
-    for fname in ("__init__.py", "orchestrator.py", "team.py", "workflow.py", "schemas.py"):
-        assert (pipeline_dir / fname).is_file()
-
     for core_file in (
         "__init__.py",
-        "runtime.py",
+        "agno_models.py",
         "base.py",
+        "contract.py",
         "guardrails.py",
         "memory.py",
+        "runtime.py",
         "tool_registry.py",
     ):
         assert (agents_root / "core" / core_file).is_file()
@@ -72,6 +79,7 @@ def test_agent_packages_and_standard_files_exist() -> None:
 
 def test_barrel_exports_and_pipeline_order() -> None:
     assert len(PIPELINE_ORDER) == 7
+    assert len(ALL_AGENT_NAMES) == 10
     for cls in (
         DocumentIntelligenceAgent,
         CashFlowAnalysisAgent,
@@ -103,12 +111,13 @@ def test_agno_toolkits_guardrails_team_and_workflow_wired() -> None:
 
     orch = MasterUnderwritingOrchestrator()
     assert len(orch.agents) == 7
+    assert len(orch.all_agents) == 10
 
     if AGNO_AVAILABLE:
         assert len(default_agent_guardrails()) == 2
         assert orch.agno_team is not None
-        assert len(orch.agno_team.members) == 7
+        assert len(orch.agno_team.members) == 10
         assert orch.agno_workflow is not None
         assert len(orch.agno_workflow.steps) == 7
-        assert build_underwriting_team(orch.agents) is not None
+        assert build_underwriting_team(orch.all_agents) is not None
         assert build_underwriting_workflow(orch.agents) is not None

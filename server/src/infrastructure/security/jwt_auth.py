@@ -7,8 +7,8 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 
-from shared.config import get_settings
-from shared.exceptions import AuthenticationError
+from config import get_settings
+from infrastructure.exceptions import AuthenticationError
 
 
 @dataclass(frozen=True)

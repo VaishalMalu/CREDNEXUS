@@ -11,6 +11,7 @@ from typing import Any
 from litestar import Controller, Request, Response, get, post
 from pydantic import ValidationError
 
+from agents.orchestrator import MasterUnderwritingOrchestrator
 from agents.protocols.a2a_protocol import (
     GLOBAL_A2A_TASK_STORE,
     A2AProtocolMessage,
@@ -26,10 +27,9 @@ from agents.protocols.a2a_protocol import (
     TextPart,
 )
 from agents.protocols.utcp_client import build_utcp_manual
-from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
-from shared.config import get_settings
-from shared.exceptions import NotFoundError
-from shared.security.prompt_injection_guard import scan_untrusted_text
+from config import get_settings
+from infrastructure.exceptions import NotFoundError
+from infrastructure.security.prompt_injection_guard import scan_untrusted_text
 
 logger = logging.getLogger(__name__)
 

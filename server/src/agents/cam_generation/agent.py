@@ -15,15 +15,15 @@ from agents.cam_generation.prompts import (
 from agents.cam_generation.schemas import CamGenerationOutput
 from agents.cam_generation.tools import CamGenerationToolkit
 from agents.core.base import BaseUnderwritingAgent, _hash_payload
-from agents.core.guardrails import default_agent_guardrails
-from agents.core.runtime import build_agno_specialist, run_agno_specialist
-from modules.cam_generation.application.services.cam_builder import build_cam_payload
-from shared.contracts.agent_contract import (
+from agents.core.contract import (
     AgentExecutionRequest,
     AgentExecutionResult,
     AgentExecutionStatus,
     SharedCaseBlackboard,
 )
+from agents.core.guardrails import default_agent_guardrails
+from agents.core.runtime import build_agno_specialist, run_agno_specialist
+from modules.cam_generation.application.services.cam_builder import build_cam_payload
 
 
 class CamGenerationAgent(BaseUnderwritingAgent):

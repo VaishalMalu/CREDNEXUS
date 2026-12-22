@@ -14,8 +14,8 @@ from collections.abc import AsyncIterator, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from config import get_settings
 from infrastructure.llm.provider import LLMProviderRouter, LLMResponse
-from shared.config import get_settings
 
 logger = logging.getLogger(__name__)
 

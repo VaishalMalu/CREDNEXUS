@@ -19,8 +19,8 @@ from infrastructure.database.models import (
     LoanApplicationORM,
     UdyamRecordORM,
 )
+from infrastructure.exceptions import NotFoundError, ValidationError
 from modules.approval_audit.application.services.audit_service import append_audit_event
-from shared.exceptions import NotFoundError, ValidationError
 
 
 async def fetch_digilocker_documents(

@@ -15,8 +15,8 @@ from agents import (
     VideoVerificationAgent,
     VoiceVerificationAgent,
 )
-from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
-from shared.contracts.agent_contract import AgentExecutionStatus, SharedCaseBlackboard
+from agents.core.contract import AgentExecutionStatus, SharedCaseBlackboard
+from agents.orchestrator import MasterUnderwritingOrchestrator
 
 
 @pytest.mark.asyncio
@@ -48,10 +48,11 @@ async def test_all_10_agents_execute_with_a2a_contract():
         "consent_captured": True,
     }
 
-    # 1. Test Master Orchestrator (runs 7 underwriting agents + Agno Team + bidirectional A2A)
+    # 1. Test Master Orchestrator (Agno Team spans all 10 agents; DAG executes 7 underwriting stages)
     orch = MasterUnderwritingOrchestrator()
     assert orch.agno_team is not None
-    assert len(orch.agno_team.members) == 7
+    assert len(orch.all_agents) == 10
+    assert len(orch.agno_team.members) == 10
     bb = await orch.run_case(case_id="CASE_10", borrower_id="MSME_ALL10", context=context)
     assert len(bb.execution_history) == 7
     assert len(bb.a2a_messages) >= 14  # 7 orchestrator requests + 7 specialist A2A messages (+ optional OBJECTION)

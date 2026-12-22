@@ -13,7 +13,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agents.cashflow_analysis.agent import compute_verified_case_financials
-from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
+from agents.orchestrator import MasterUnderwritingOrchestrator
 from infrastructure.database.models import (
     AgentExecutionLogORM,
     AgentFindingORM,
@@ -37,6 +37,8 @@ from infrastructure.database.models import (
     SectorBenchmarkORM,
     UdyamRecordORM,
 )
+from infrastructure.exceptions import AuthorizationError, NotFoundError
+from infrastructure.security.rbac import UserRole, require_roles
 from infrastructure.vector_store.case_memory import find_similar_historical_cases
 from modules.approval_audit.application.services.audit_service import append_audit_event
 from modules.cam_generation.application.services.cam_builder import render_cam_pdf
@@ -51,8 +53,6 @@ from modules.fraud_investigation.application.services.fraud_detector import inve
 from modules.mock_ledger.application.services.ledger_service import (
     post_sanction_to_mock_ledger,
 )
-from shared.exceptions import AuthorizationError, NotFoundError
-from shared.security.rbac import UserRole, require_roles
 
 from ..middlewares.auth import get_current_user
 from ..schemas.underwriting import (

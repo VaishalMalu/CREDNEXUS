@@ -7,6 +7,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from infrastructure.security.pii_masker import mask_pii
+from infrastructure.security.prompt_injection_guard import scan_untrusted_text
 from modules.document_intelligence.application.services.document_classifier import (
     classify_document,
 )
@@ -41,8 +43,6 @@ from modules.document_intelligence.domain.document_schemas import (
     ValidationResultItem,
 )
 from modules.document_intelligence.domain.schemas import SourceLineagePointer
-from shared.security.pii_masker import mask_pii
-from shared.security.prompt_injection_guard import scan_untrusted_text
 
 _PLAIN_TEXT_EXTS = {".txt", ".csv", ".json", ".md"}
 

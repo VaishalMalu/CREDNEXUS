@@ -21,8 +21,8 @@ from infrastructure.database.models import (
     ItrRecordORM,
     LoanApplicationORM,
 )
+from infrastructure.exceptions import NotFoundError, ValidationError
 from modules.approval_audit.application.services.audit_service import append_audit_event
-from shared.exceptions import NotFoundError, ValidationError
 
 
 async def create_aa_consent_handle(
