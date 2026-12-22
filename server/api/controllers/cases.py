@@ -235,6 +235,8 @@ class DocumentsController(Controller):
         extraction = extract_document_content(
             file_path=storage_uri,
             doc_type=doc_type,
+            document_id=f"PREVIEW_{sha256[:8].upper()}",
+            file_checksum=sha256,
         )
         return {
             "file_name": data.filename,
@@ -318,15 +320,15 @@ class DocumentsController(Controller):
                 extract_document_content,
                 file_path=storage_uri,
                 doc_type=doc_type,
+                document_id=doc_id,
+                file_checksum=sha256,
             )
             async with get_session_factory()() as bg_session:
                 bg_doc = (
                     await bg_session.execute(select(DocumentORM).where(DocumentORM.document_id == doc_id))
                 ).scalar_one_or_none()
                 if bg_doc:
-                    bg_doc.processing_status = (
-                        "NEEDS_REVIEW" if extraction.get("needs_manual_review") else "EXTRACTED"
-                    )
+                    bg_doc.processing_status = extraction.get("processing_status", "EXTRACTED")
                     bg_doc.ocr_confidence = Decimal(str(extraction.get("ocr_confidence") or 0.0))
                     await bg_session.commit()
 
@@ -422,6 +424,8 @@ class DocumentsController(Controller):
         extraction = extract_document_content(
             file_path=file_path,
             doc_type=doc.doc_type,
+            document_id=doc.document_id,
+            file_checksum=doc.sha256,
         )
         return {"document_id": doc.document_id, "case_id": doc.case_id, "extraction": extraction}
 
@@ -465,10 +469,10 @@ class DocumentsController(Controller):
         extraction = extract_document_content(
             file_path=file_path,
             doc_type=doc.doc_type,
+            document_id=doc.document_id,
+            file_checksum=doc.sha256,
         )
-        doc.processing_status = (
-            "NEEDS_REVIEW" if extraction.get("needs_manual_review") else "EXTRACTED"
-        )
+        doc.processing_status = extraction.get("processing_status", doc.processing_status)
         doc.ocr_confidence = Decimal(str(extraction.get("ocr_confidence") or 0.0))
         await append_audit_event(
             db_session,

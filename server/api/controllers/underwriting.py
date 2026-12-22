@@ -12,7 +12,6 @@ from litestar.response import File
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from crednexus.agents.features.cashflow_analysis.agent import compute_verified_case_financials
 from crednexus.agents.orchestrator.master_orchestrator import MasterUnderwritingOrchestrator
 from crednexus.infrastructure.database.models import (
     AgentExecutionLogORM,
@@ -45,6 +44,7 @@ from crednexus.modules.document_intelligence.application.services.constitution_c
 )
 from crednexus.modules.evidence_graph.application.services.graph_builder import build_evidence_graph
 from crednexus.modules.financial_engine.application.services.calculator import (
+    compute_case_financial_metrics,
     simulate_financial_scenario,
 )
 from crednexus.modules.fraud_investigation.application.services.fraud_detector import investigate_transactions
@@ -152,8 +152,14 @@ class UnderwritingController(Controller):
         if user.role_name == UserRole.BORROWER and ctx["borrower"].get("user_id") != user.user_id:
             raise AuthorizationError("Borrowers can only inspect their own cases.")
 
-        verified = compute_verified_case_financials(ctx, case_id=case_id, borrower_id=app.borrower_id)
-        metrics = verified["metrics"]
+        metrics = compute_case_financial_metrics(
+            borrower=ctx["borrower"],
+            transactions=ctx["transactions"],
+            gst_returns=ctx["gst_returns"],
+            itr_records=ctx["itr_records"],
+            financial_statements=ctx["financial_statements"],
+            bureau_record=ctx["bureau"],
+        )
         findings = (
             await db_session.execute(select(AgentFindingORM).where(AgentFindingORM.case_id == case_id))
         ).scalars().all()
@@ -253,11 +259,6 @@ class UnderwritingController(Controller):
             "borrower_queries": borrower_queries,
             "evidence_gaps": ctx["evidence_gaps"],
             "financial_metrics": metrics,
-            "cashflow_summary": {
-                **verified["spec_outputs"],
-                "transaction_categorization": verified["cat_summary"].model_dump(),
-                "monthly_cashflow": [m.model_dump() for m in verified["tx_analysis"]["monthly_cashflow"]],
-            },
             "sector_benchmark": ctx["sector_benchmark"],
             "findings": [_orm_to_dict(f) for f in findings],
             "policy_evaluations": [_orm_to_dict(p) for p in pol_evals],
@@ -467,10 +468,16 @@ class UnderwritingController(Controller):
         user = get_current_user(request)
         require_roles(user, UserRole.CREDIT_OFFICER, UserRole.ADMIN)
         _, ctx = await _load_case_context(db_session, case_id)
-        verified = compute_verified_case_financials(ctx, case_id=case_id)
-        spec_outputs = verified["spec_outputs"]
-        monthly_surplus = spec_outputs["cash_available_for_debt_service"]
-        existing_emi = spec_outputs["effective_monthly_debt_service"]
+        metrics = compute_case_financial_metrics(
+            borrower=ctx["borrower"],
+            transactions=ctx["transactions"],
+            gst_returns=ctx["gst_returns"],
+            itr_records=ctx["itr_records"],
+            financial_statements=ctx["financial_statements"],
+            bureau_record=ctx["bureau"],
+        )
+        monthly_surplus = float(metrics.get("mean_monthly_credit_inr") or 0) * 0.14
+        existing_emi = float(metrics.get("monthly_existing_emi_inr") or 0)
         return simulate_financial_scenario(
             requested_amount_inr=data.requested_amount_inr,
             tenure_months=data.tenure_months,

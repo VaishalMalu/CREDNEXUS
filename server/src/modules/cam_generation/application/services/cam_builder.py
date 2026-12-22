@@ -110,18 +110,11 @@ def render_cam_pdf(cam_payload: dict[str, Any]) -> str:
 
     fm = cam_payload["financial_metrics"]
     story.append(Paragraph("<b>3. Deterministic Financial & Reconciliation Summary</b>", styles["Heading2"]))
-    dscr_val = fm.get("dscr_bank_verified")
-    dscr_display = f"{dscr_val}x" if dscr_val is not None else "N/A"
-    foir_val = fm.get("foir")
-    foir_display = str(foir_val) if foir_val is not None else "N/A"
-    gst_gap_val = fm.get("gst_vs_bank_mismatch_pct")
-    gst_gap_display = str(gst_gap_val) if gst_gap_val is not None else "N/A"
-
     fm_rows = [
         ["Metric", "Value", "Metric", "Value"],
-        ["Bank Credits (Annualised)", f"INR {float(fm.get('annualised_bank_credits_inr') or 0):,.2f}", "DSCR (Bank Verified)", dscr_display],
-        ["GST Turnover (GSTR-3B)", f"INR {float(fm.get('gst_turnover_inr') or 0):,.2f}", "FOIR", foir_display],
-        ["GST vs Bank Mismatch", gst_gap_display, "Cheque Bounces (12m)", f"{fm.get('bounce_count_12m', 0)}"],
+        ["Bank Credits (Annualised)", f"INR {float(fm.get('annualised_bank_credits_inr') or 0):,.2f}", "DSCR (Bank Verified)", f"{fm.get('dscr_bank_verified', 'N/A')}x"],
+        ["GST Turnover (GSTR-3B)", f"INR {float(fm.get('gst_turnover_inr') or 0):,.2f}", "FOIR", f"{fm.get('foir', 'N/A')}"],
+        ["GST vs Bank Mismatch", f"{fm.get('gst_vs_bank_mismatch_pct', 'N/A')}", "Cheque Bounces (12m)", f"{fm.get('bounce_count_12m', 0)}"],
     ]
     t2 = Table(fm_rows, colWidths=[130, 120, 130, 120])
     t2.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.grey), ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey)]))

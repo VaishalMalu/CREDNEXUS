@@ -36,11 +36,6 @@ def classify_bank_narration(
     return {"label": "OPERATING_REVENUE" if credit >= debit else "OPERATING_EXPENSE", "confidence": 0.88}
 
 
-# Provisional heuristic penalty for missing DSCR (not a statistically calibrated PD adjustment):
-# strictly worse than marginal 1.0x coverage (-25.0), less severe than verified 0.0x (-125.0).
-_MISSING_DSCR_HEURISTIC_DELTA = -40.0
-
-
 def score_thin_file_pd(
     *,
     metrics: dict[str, Any],
@@ -51,15 +46,9 @@ def score_thin_file_pd(
     base_score = 650.0
     drivers: list[dict[str, Any]] = []
 
-    raw_dscr = metrics.get("dscr_bank_verified")
-    if raw_dscr is None or raw_dscr == "":
-        dscr_driver_val: float | str = "MISSING"
-        dscr_delta = _MISSING_DSCR_HEURISTIC_DELTA
-    else:
-        dscr_num = float(raw_dscr)
-        dscr_driver_val = dscr_num
-        dscr_delta = round(min(120.0, max(-150.0, (dscr_num - 1.25) * 100.0)), 1)
-    drivers.append({"feature": "dscr_bank_verified", "value": dscr_driver_val, "impact_points": dscr_delta})
+    dscr = float(metrics.get("dscr_bank_verified") or 1.0)
+    dscr_delta = round(min(120.0, max(-150.0, (dscr - 1.25) * 100.0)), 1)
+    drivers.append({"feature": "dscr_bank_verified", "value": dscr, "impact_points": dscr_delta})
 
     vintage = float(borrower.get("vintage_years") or 0.0)
     vintage_delta = round(min(80.0, max(-80.0, (vintage - 3.0) * 20.0)), 1)
