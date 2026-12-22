@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from crednexus.modules.document_intelligence.application.services.ingestion.contracts import UnifiedPageResult
+from modules.document_intelligence.application.services.ingestion.contracts import UnifiedPageResult
 
 
 class PageCache:

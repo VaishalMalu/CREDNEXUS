@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from crednexus.infrastructure.database.models import BorrowerORM, HistoricalCaseORM
+from infrastructure.database.models import BorrowerORM, HistoricalCaseORM
 
 
 @dataclass(frozen=True)

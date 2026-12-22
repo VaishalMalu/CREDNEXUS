@@ -6,8 +6,8 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-MODULES_DIR = ROOT / "src" / "crednexus" / "modules"
-SCHEMAS_DIR = ROOT / "api" / "schemas"
+MODULES_DIR = ROOT / "src" / "modules"
+SCHEMAS_DIR = ROOT / "src" / "api" / "schemas"
 
 
 def _iter_imports(py_file: Path) -> list[str]:
@@ -39,10 +39,10 @@ def test_no_cross_module_internal_imports() -> None:
         own_module = mod_dir.name
         for py_file in mod_dir.rglob("*.py"):
             for imp in _iter_imports(py_file):
-                if imp.startswith("crednexus.modules."):
+                if imp.startswith("modules."):
                     parts = imp.split(".")
-                    # parts: ["crednexus", "modules", "<other_mod>", ...]
-                    if len(parts) >= 4 and parts[2] != own_module:
+                    # parts: ["modules", "<other_mod>", ...]
+                    if len(parts) >= 3 and parts[1] != own_module:
                         violations.append(f"{py_file.relative_to(ROOT)} -> {imp}")
     assert not violations, (
         "Cross-module internal imports violate Modular Monolith boundaries "

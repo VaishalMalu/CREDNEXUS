@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import pytest
 
-from crednexus.agents.orchestrator.master_orchestrator import MasterUnderwritingOrchestrator
-from crednexus.modules.financial_engine.application.services.calculator import (
+from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
+from modules.financial_engine.application.services.calculator import (
     calculate_emi,
     simulate_financial_scenario,
 )
-from crednexus.modules.fraud_investigation.application.services.fraud_detector import (
+from modules.fraud_investigation.application.services.fraud_detector import (
     investigate_transactions,
 )
-from crednexus.modules.policy_compliance.application.services.policy_engine import evaluate_policies
-from crednexus.shared.contracts.agent_contract import AgentExecutionStatus
+from modules.policy_compliance.application.services.policy_engine import evaluate_policies
+from shared.contracts.agent_contract import AgentExecutionStatus
 
 
 def test_emi_calculation_standard():

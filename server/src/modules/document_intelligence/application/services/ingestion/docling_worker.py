@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from crednexus.modules.document_intelligence.application.services.ingestion.config import IngestionConfig
+from modules.document_intelligence.application.services.ingestion.config import IngestionConfig
 
 
 @dataclass(slots=True)

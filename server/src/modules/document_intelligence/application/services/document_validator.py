@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from crednexus.modules.document_intelligence.domain.document_schemas import (
+from modules.document_intelligence.domain.document_schemas import (
     AadhaarCardExtraction,
     BankStatementExtraction,
     GstRegistrationExtraction,

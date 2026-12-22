@@ -18,7 +18,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from crednexus.infrastructure.database.session import Base
+from infrastructure.database.session import Base
 
 
 class RoleORM(Base):

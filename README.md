@@ -203,15 +203,15 @@ erDiagram
 
 ## 5. Implemented & Verified Features (Current State)
 
-- **10 Dedicated Agent Modules (`server/src/crednexus/agents/`):** `orchestrator` (Agno `Team` + cyclic `max_hops=12` supervisor), `document_agent`, `cashflow_agent`, `fraud_agent`, `credit_risk_agent`, `policy_agent`, `loan_structuring_agent`, `cam_agent`, `voice_agent`, and `video_agent`, backed by `agno 3.2.1` (`CredNexusAgnoModel` + `arun`), Pydantic v2 `DeterministicToolRegistry`, `SharedCaseBlackboard`, and bidirectional `A2AMessage` handoffs.
-- **Official A2A Protocol (`server/api/controllers/a2a.py` & `a2a_client.py`):** Standards-compliant `GET /.well-known/agent.json` Agent Card discovery, `POST /a2a` JSON-RPC 2.0 (`tasks/send`, `tasks/get`, `tasks/cancel`) with `submitted -> working -> completed` lifecycle and `Artifact` outputs, `A2ARuntimeClient` dynamic discovery, and an adversarial **`OBJECTION`** A2A debate loop (auto-applying a 10% haircut + mandatory covenant when fraud/GST variance triggers).
+- **10 Dedicated Agent Modules (`server/src/agents/`):** `orchestrator` (Agno `Team` + cyclic `max_hops=12` supervisor), `document_agent`, `cashflow_agent`, `fraud_agent`, `credit_risk_agent`, `policy_agent`, `loan_structuring_agent`, `cam_agent`, `voice_agent`, and `video_agent`, backed by `agno 3.2.1` (`CredNexusAgnoModel` + `arun`), Pydantic v2 `DeterministicToolRegistry`, `SharedCaseBlackboard`, and bidirectional `A2AMessage` handoffs.
+- **Official A2A Protocol (`server/src/api/controllers/a2a.py` & `a2a_client.py`):** Standards-compliant `GET /.well-known/agent.json` Agent Card discovery, `POST /a2a` JSON-RPC 2.0 (`tasks/send`, `tasks/get`, `tasks/cancel`) with `submitted -> working -> completed` lifecycle and `Artifact` outputs, `A2ARuntimeClient` dynamic discovery, and an adversarial **`OBJECTION`** A2A debate loop (auto-applying a 10% haircut + mandatory covenant when fraud/GST variance triggers).
 - **Cash-Flow Quality, Intra-Month Troughs & Shadow Debt (`calculator.py`):** Inflow Purity Filter (`non_operating_credits_inr`, `inflow_purity_ratio`), Intra-Month Liquidity Troughs (`intra_month_trough_inr`, `trough_below_emi_flag`), 20% revenue shock stress (`stressed_dscr_20pct_shock`), and Shadow Debt / Informal EMI periodicity & NACH/fintech detector (`shadow_emi_detected_inr`, `true_foir_with_shadow_debt`).
 - **CredNexus Constitution-Aligned MSME Checklist, RBI 2026 Guardrails & Counterfactual Offers:** Entity-constitution & `> ₹7.5 Cr` Working Capital checklist (`constitution_checklist.py`), **RBI ₹20 Lakh collateral-free MSE cap** (effective April 1, 2026), **14-working-day SLA tracking** (`<= ₹25 Lakh`), automated **Key Fact Statement (KFS)**, **STP vs. Assisted routing**, **Turnover-Indexed Working Capital Cap (20% turnover)**, and 3 **Counterfactual Safe Counter-Offers** (`TICKET_RIGHT_SIZING`, `SEASONAL_STEP_UP_EMI`, `DEBT_CONSOLIDATION_BT`).
 - **Indian Banking KYB, Concentration Risk & Borrower Queries:** Borrower intake captures `GSTIN`, `Udyam`, and `PAN` (masked to `udyam_records` & `kyc_records`); the Officer Desk surfaces Promoter CIBIL, Commercial CMR, Inflow Purity/Shadow Debt radar, Counter-Offers, Counterparty Concentration (`top2_counterparty_concentration_pct`), and one-click **Auto-Drafted Query-to-Borrower** items citing exact `txn_id`s.
 - **Token-Aware Complexity Routing & Security:** `LLMProviderRouter` enforces `task_complexity` (`low`/`medium`/`high`) and per-case `case_token_budget`, alongside JWT + bcrypt auth, RBAC, Indian PII masking, OWASP LLM01 prompt-injection defense, SHA-256 hash-chained audit trail, and human-gated idempotent Mock Core-Banking Ledger.
 - **Document Intelligence & OCR:** PyMuPDF PDF extraction + `pytesseract` OCR adapter + semantic document-type keyword verification (`NEEDS_REVIEW` flagging) + SHA-256 duplicate detection.
 - **Loan Management & Borrower UX:** Upgraded Credit Officer Queue (`Loan Management Overview` with visual charts, tick-meter cards, pagination, quick-view modal) + post-login 3-slide Indian MSME Onboarding Tour + Account Aggregator & DigiLocker sandboxes + Real-Time SSE & Gov/Private Policy Intelligence + Interactive Evidence Graph & CAM PDF + Multilingual (`en`, `ta`, `hi`) Voice & Video KYC.
-- **Automated Dataset Bootstrap & CI/CD:** `server/api/bootstrap_dev.py` auto-loads the 1,000-case synthetic dataset when present (see [Dataset & User Guide](docs/user-guide/dataset_and_user_guide.md)) or falls back to deterministic CI seed cases (`CASE00001`, `CASE00003`, `POL001`, `POL009`, KYC/Udyam). GitHub Actions ([ci.yml](.github/workflows/ci.yml)) runs `backend-tests` and `frontend-build` on every push/PR to `main`.
+- **Automated Dataset Bootstrap & CI/CD:** `server/scripts/bootstrap_dev.py` auto-loads the 1,000-case synthetic dataset when present (see [Dataset & User Guide](docs/user-guide/dataset_and_user_guide.md)) or falls back to deterministic CI seed cases (`CASE00001`, `CASE00003`, `POL001`, `POL009`, KYC/Udyam). GitHub Actions ([ci.yml](.github/workflows/ci.yml)) runs `backend-tests` and `frontend-build` on every push/PR to `main`.
 - **Verified Test & Build Status:** `pytest -v` in `server/` (**22/22 passing** locally with dataset) and `tsc --noEmit` / `npm run build` passing in CI.
 
 ---
@@ -252,11 +252,10 @@ CREDNEXUS/
 │   ├── tsconfig.json
 │   └── vite.config.ts
 ├── server/                  # Python + Litestar + Agno modular monolith backend
-│   ├── api/                 # Litestar entrypoint, controllers, middlewares, schemas
 │   ├── data/                # Local SQLite DB, uploads, CAM PDFs, video sessions
 │   ├── migrations/          # Supabase / PostgreSQL DDL and seed SQL
-│   ├── scripts/             # Dataset ingestion scripts
-│   ├── src/crednexus/       # agents, modules, infrastructure, shared
+│   ├── scripts/             # Dev bootstrap & dataset ingestion scripts
+│   ├── src/                 # main.py, api/, agents/, database/, infrastructure/, modules/, shared/
 │   ├── tests/               # unit, integration, security tests
 │   └── pyproject.toml
 ├── docker/                  # Dockerfile.api & Dockerfile.web
@@ -293,7 +292,7 @@ cd server
 ```powershell
 # Terminal 1 — Backend API (http://127.0.0.1:8000, OpenAPI at /schema)
 cd server
-..\.venv\Scripts\python.exe -m uvicorn api.main:app --reload --port 8000
+..\.venv\Scripts\python.exe -m uvicorn main:app --app-dir src --reload --port 8000
 
 # Terminal 2 — Frontend Portal (http://localhost:5173)
 cd client
@@ -315,7 +314,7 @@ cd server
 
 ## Document Intelligence & OCR Pipeline
 
-CredNexus uses a modular, per-page routed ingestion pipeline (`server/src/crednexus/modules/document_intelligence/application/services/ingestion/`):
+CredNexus uses a modular, per-page routed ingestion pipeline (`server/src/modules/document_intelligence/application/services/ingestion/`):
 
 1. **Pre-flight (`native_text`)**: Extracts embedded PDF text & vector tables via PyMuPDF (`fitz`) and skips OCR when text density and table structure pass.
 2. **Job-Split Routing**:

@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from litestar.testing import AsyncTestClient
 
-from crednexus.infrastructure.database.session import reset_engine
-from crednexus.shared.config import get_settings
+from infrastructure.database.session import reset_engine
+from shared.config import get_settings
 
 
 @pytest.mark.asyncio
@@ -22,7 +22,7 @@ async def test_a2a_agent_card_and_jsonrpc_task_lifecycle(tmp_path: Path):
     get_settings.cache_clear()
     reset_engine()
 
-    from api.main import create_app
+    from main import create_app
 
     app = create_app()
     async with AsyncTestClient(app=app) as client:
@@ -96,7 +96,7 @@ async def test_a2a_agent_card_and_jsonrpc_task_lifecycle(tmp_path: Path):
         assert manual["utcp_version"] == "1.0.0"
         assert len(manual["tools"]) == 6
 
-        from crednexus.agents.utcp_client import UtcpClient
+        from agents.protocols.utcp_client import UtcpClient
 
         utcp = UtcpClient(env_vars={"SERVICE_TOKEN": "tok_123"})
         fraud_tools = utcp.filter_tools_for_agent(manual, "fraud_agent")

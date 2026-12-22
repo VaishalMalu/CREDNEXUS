@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from litestar.testing import AsyncTestClient
 
-from crednexus.infrastructure.database.session import reset_engine
-from crednexus.shared.config import get_settings
+from infrastructure.database.session import reset_engine
+from shared.config import get_settings
 
 
 @pytest.mark.asyncio
@@ -22,7 +22,7 @@ async def test_full_underwriting_journey(tmp_path: Path):
     get_settings.cache_clear()
     reset_engine()
 
-    from api.main import create_app
+    from main import create_app
 
     app = create_app()
     async with AsyncTestClient(app=app) as client:

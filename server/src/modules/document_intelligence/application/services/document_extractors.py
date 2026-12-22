@@ -10,11 +10,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from crednexus.modules.document_intelligence.application.services.paddle_ocr_adapter import (
+from modules.document_intelligence.application.services.paddle_ocr_adapter import (
     OCRBlock,
     OCRDocumentResult,
 )
-from crednexus.modules.document_intelligence.domain.document_schemas import (
+from modules.document_intelligence.domain.document_schemas import (
     AadhaarCardExtraction,
     BankStatementExtraction,
     BankTransactionRow,

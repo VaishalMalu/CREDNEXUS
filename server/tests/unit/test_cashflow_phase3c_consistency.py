@@ -10,22 +10,22 @@ from typing import Any
 import pytest
 from litestar.testing import AsyncTestClient
 
-from crednexus.agents.cashflow_agent.agent import CashFlowAnalysisAgent as LegacyShimCashFlowAgent
-from crednexus.agents.core.tool_registry import GLOBAL_TOOL_REGISTRY, FinancialMetricsToolInput
-from crednexus.agents.features.cashflow_analysis import (
+from agents.cashflow_analysis import (
     CashFlowAnalysisAgent,
     CashFlowToolkit,
     compute_verified_case_financials,
 )
-from crednexus.agents.features.underwriting_pipeline import MasterUnderwritingOrchestrator
-from crednexus.infrastructure.database.session import reset_engine
-from crednexus.modules.financial_engine.application.services.calculator import (
+from agents.cashflow_analysis import CashFlowAnalysisAgent as LegacyShimCashFlowAgent
+from agents.core.tool_registry import GLOBAL_TOOL_REGISTRY, FinancialMetricsToolInput
+from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
+from infrastructure.database.session import reset_engine
+from modules.financial_engine.application.services.calculator import (
     calculate_emi,
     compute_case_financial_metrics,
     simulate_financial_scenario,
 )
-from crednexus.shared.config import get_settings
-from crednexus.shared.contracts.agent_contract import SharedCaseBlackboard
+from shared.config import get_settings
+from shared.contracts.agent_contract import SharedCaseBlackboard
 
 
 def _six_month_bank_context(
@@ -317,7 +317,7 @@ async def test_phase3c_workspace_simulator_cam_and_7_agents_end_to_end(tmp_path:
     get_settings.cache_clear()
     reset_engine()
 
-    from api.main import create_app
+    from main import create_app
 
     app = create_app()
     try:

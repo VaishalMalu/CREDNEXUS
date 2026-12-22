@@ -4,30 +4,46 @@ __pycache__/
 *$py.class
 .venv/
 venv/
+env/
 *.egg-info/
 dist/
 build/
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
+.pyright_cache/
+.uv_cache/
+.cache/
+.coverage
+htmlcov/
 
 # Environment & Secrets
 .env
-.env.local
+.env.*
+!.env.example
 *.pem
 *.key
+*.p12
+*.pfx
+*.crt
+*.secret
+secrets/
 
-# Local Data & Storage
+# Local Data, Storage & Logs
 data/
 server/data/
 *.db
 *.sqlite3
+*.log
 
 # Frontend
 client/node_modules/
 client/dist/
 client/.vite/
 
-# IDE
+# IDE & OS
 .vscode/
 .idea/
 *.swp
+.DS_Store
+Thumbs.db

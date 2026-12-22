@@ -17,6 +17,7 @@ from typing import Any
 from agno.agent import Agent
 from agno.workflow import Condition, Step, StepInput, StepOutput, Workflow
 
+from agents.core.guardrails import default_agent_guardrails
 from agents.doc_verify.prompts import (
     REASONING_AGENT_INSTRUCTIONS,
     REASONING_AGENT_NAME,
@@ -59,13 +60,12 @@ from agents.doc_verify.validators import (
     validate_pan_value,
     validate_udyam_value,
 )
-from config import PlatformSettings, get_settings, load_yaml_config
 from shared.agno import (
     DeterministicFallbackModel,
     build_agno_model,
-    default_agno_guardrails,
 )
 from shared.audit import AuditEvent, build_audit_event, compute_snapshot_hash
+from shared.config import PlatformSettings, get_platform_settings, load_yaml_config
 from shared.exceptions import DeterministicLockViolationError
 from shared.security.output_guard import (
     DEFAULT_EXTERNAL_NOTICE,
@@ -331,7 +331,7 @@ async def _run_reasoning_agent(
         model=model,
         tools=[DocumentVerificationToolkit()],
         instructions=REASONING_AGENT_INSTRUCTIONS,
-        pre_hooks=default_agno_guardrails(raise_on_injection=False),
+        pre_hooks=default_agent_guardrails(raise_on_injection=False),
         output_schema=LLMReasoningReport,
         markdown=False,
         telemetry=False,
@@ -642,7 +642,7 @@ async def verify_application(
     settings: PlatformSettings | None = None,
     base_rules: ValidationRuleSet | None = None,
 ) -> VerificationResult:
-    cfg = settings or get_settings()
+    cfg = settings or get_platform_settings()
     rules = apply_rule_overrides(base_rules or get_default_rules(), request.rule_overrides)
     context = await store.get_application_context(request.application_id)
     key = compute_idempotency_key(context=context, rules=rules, explicit_key=request.idempotency_key)

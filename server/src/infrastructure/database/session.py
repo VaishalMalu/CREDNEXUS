@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
-from crednexus.shared.config import get_settings
+from shared.config import get_settings
 
 
 class Base(DeclarativeBase):

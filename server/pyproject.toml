@@ -59,9 +59,9 @@ package = false
 default-groups = ["dev"]
 
 [tool.pytest.ini_options]
-pythonpath = [".", "src"]
+pythonpath = ["src", "."]
 asyncio_mode = "auto"
-testpaths = ["tests", "src/crednexus/modules"]
+testpaths = ["tests", "src/modules"]
 
 [tool.ruff]
 line-length = 100

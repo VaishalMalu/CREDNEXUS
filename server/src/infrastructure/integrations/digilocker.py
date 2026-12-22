@@ -14,13 +14,13 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from crednexus.infrastructure.database.models import (
+from infrastructure.database.models import (
     KycRecordORM,
     LoanApplicationORM,
     UdyamRecordORM,
 )
-from crednexus.modules.approval_audit.application.services.audit_service import append_audit_event
-from crednexus.shared.exceptions import NotFoundError, ValidationError
+from modules.approval_audit.application.services.audit_service import append_audit_event
+from shared.exceptions import NotFoundError, ValidationError
 
 
 async def fetch_digilocker_documents(

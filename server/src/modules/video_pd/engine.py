@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Literal
 
-from crednexus.modules.video_pd.schemas import (
+from modules.video_pd.schemas import (
     BiometricAndGeoTelemetry,
     SpokenVsDocumentCheck,
     VideoPDReport,

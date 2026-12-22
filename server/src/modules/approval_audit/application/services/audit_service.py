@@ -11,7 +11,7 @@ from typing import Any
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from crednexus.infrastructure.database.models import AuditTrailORM
+from infrastructure.database.models import AuditTrailORM
 
 
 def _sha256_str(value: str) -> str:

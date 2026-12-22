@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from crednexus.modules.document_intelligence.application.services.constitution_checklist import (
+from modules.document_intelligence.application.services.constitution_checklist import (
     evaluate_hdfc_msme_checklist,
 )
-from crednexus.modules.loan_structuring.application.services.structuring_engine import propose_loan_structure
+from modules.loan_structuring.application.services.structuring_engine import propose_loan_structure
 
 
 def test_hdfc_checklist_proprietorship_standard_vs_pvt_ltd_gt_7_5_cr():
@@ -70,8 +70,8 @@ def test_rbi_20_lakh_collateral_free_cap_kfs_and_stp_routing():
 
 @pytest.mark.asyncio
 async def test_tool_registry_and_adversarial_a2a_objection_loop():
-    from crednexus.agents.orchestrator.master_orchestrator import MasterUnderwritingOrchestrator
-    from crednexus.agents.tool_registry import GLOBAL_TOOL_REGISTRY
+    from agents.core.tool_registry import GLOBAL_TOOL_REGISTRY
+    from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
 
     schemas = GLOBAL_TOOL_REGISTRY.list_schemas()
     assert len(schemas) == 5
@@ -106,8 +106,12 @@ async def test_tool_registry_and_adversarial_a2a_objection_loop():
 
 
 def test_inflow_purity_shadow_debt_counter_offers_and_borrower_queries():
-    from crednexus.modules.financial_engine.application.services.calculator import compute_case_financial_metrics
-    from crednexus.modules.fraud_investigation.application.services.fraud_detector import investigate_transactions
+    from modules.financial_engine.application.services.calculator import (
+        compute_case_financial_metrics,
+    )
+    from modules.fraud_investigation.application.services.fraud_detector import (
+        investigate_transactions,
+    )
 
     txns = [
         {"txn_id": "T1", "txn_date": "2025-04-02", "credit": 500_000, "debit": 0, "balance": 120_000, "counterparty": "BUYER_A", "is_cheque_return": 0},
@@ -156,7 +160,7 @@ def test_inflow_purity_shadow_debt_counter_offers_and_borrower_queries():
 
 
 def test_source_lineage_pointer_and_6_group_document_schemas():
-    from crednexus.modules.document_intelligence.domain.schemas import (
+    from modules.document_intelligence.domain.schemas import (
         EntityKybFields,
         ExtractedCaseDocumentPackage,
         LoanCollateralFields,
@@ -175,7 +179,7 @@ def test_source_lineage_pointer_and_6_group_document_schemas():
 
 
 def test_pillar3_classical_narration_classifier_and_thin_file_pd_scorer():
-    from crednexus.modules.credit_risk.application.services.classical_scorers import (
+    from modules.credit_risk.application.services.classical_scorers import (
         classify_bank_narration,
         score_thin_file_pd,
     )

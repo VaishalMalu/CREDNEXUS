@@ -16,9 +16,8 @@ COPY server/pyproject.toml server/uv.lock server/.python-version ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY server/src ./src
-COPY server/api ./api
 COPY server/migrations ./migrations
 COPY server/scripts ./scripts
 
 EXPOSE 8000
-CMD ["uv", "run", "--no-sync", "uvicorn", "main:app", "--app-dir", "src", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uv", "run", "--no-sync", "python", "-m", "uvicorn", "main:app", "--app-dir", "src", "--host", "0.0.0.0", "--port", "8000"]

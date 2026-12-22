@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from crednexus.agents.features.cashflow_analysis import CashFlowAnalysisAgent
-from crednexus.agents.features.document_intelligence import DocumentIntelligenceAgent
-from crednexus.agents.features.underwriting_pipeline import MasterUnderwritingOrchestrator
-from crednexus.shared.contracts.agent_contract import AgentExecutionStatus, SharedCaseBlackboard
+from agents.cashflow_analysis import CashFlowAnalysisAgent
+from agents.document_intelligence import DocumentIntelligenceAgent
+from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
+from shared.contracts.agent_contract import AgentExecutionStatus, SharedCaseBlackboard
 
 
 def _base_borrower() -> dict:

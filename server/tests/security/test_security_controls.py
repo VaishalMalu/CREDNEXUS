@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from crednexus.shared.exceptions import AuthorizationError, PromptInjectionError
-from crednexus.shared.security.jwt_auth import AuthenticatedUser
-from crednexus.shared.security.pii_masker import mask_pii
-from crednexus.shared.security.prompt_injection_guard import scan_untrusted_text
-from crednexus.shared.security.rbac import UserRole, require_permission, require_roles
+from shared.exceptions import AuthorizationError, PromptInjectionError
+from shared.security.jwt_auth import AuthenticatedUser
+from shared.security.pii_masker import mask_pii
+from shared.security.prompt_injection_guard import scan_untrusted_text
+from shared.security.rbac import UserRole, require_permission, require_roles
 
 
 def test_pii_masking_indian_identifiers():

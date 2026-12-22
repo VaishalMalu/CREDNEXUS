@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from crednexus.shared.exceptions import AuthorizationError
-from crednexus.shared.security.jwt_auth import AuthenticatedUser
+from shared.exceptions import AuthorizationError
+from shared.security.jwt_auth import AuthenticatedUser
 
 
 class UserRole(StrEnum):

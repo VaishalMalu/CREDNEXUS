@@ -1,5 +1,29 @@
-"""Centralized FastAPI routers (add one file + include_router per new agent)."""
+"""CredNexus Litestar API Layer (controllers, middlewares, and schemas)."""
 
-from api.doc_verify import router as doc_verify_router
+from .controllers import (
+    A2AController,
+    AccountAggregatorController,
+    AdminController,
+    ApplicationsController,
+    AuthController,
+    DocumentsController,
+    DocVerifyController,
+    UnderwritingController,
+    VideoController,
+    VideoPDController,
+    VoiceController,
+)
 
-__all__ = ["doc_verify_router"]
+__all__ = [
+    "A2AController",
+    "AccountAggregatorController",
+    "AdminController",
+    "ApplicationsController",
+    "AuthController",
+    "DocVerifyController",
+    "DocumentsController",
+    "UnderwritingController",
+    "VideoController",
+    "VideoPDController",
+    "VoiceController",
+]

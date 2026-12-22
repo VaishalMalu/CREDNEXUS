@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import date
 from typing import Any
 
-from crednexus.shared.contracts.agent_contract import AgentFindingDTO, FindingSeverity
+from shared.contracts.agent_contract import AgentFindingDTO, FindingSeverity
 
 
 def _parse_date(val: Any) -> date | None:

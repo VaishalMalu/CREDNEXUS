@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-from config import PlatformSettings, get_settings
+from shared.config import PlatformSettings, get_platform_settings
 from shared.exceptions import ConfigurationError, RepositoryError
 
 logger = logging.getLogger(__name__)
@@ -157,7 +157,7 @@ class SupabaseRestClient:
 
 def build_supabase_client(settings: PlatformSettings | None = None) -> SupabaseRestClient:
     """Instantiate a configured `SupabaseRestClient` from centralized PlatformSettings."""
-    cfg = settings or get_settings()
+    cfg = settings or get_platform_settings()
     return SupabaseRestClient(
         supabase_url=cfg.supabase_url,
         supabase_key=cfg.supabase_key,

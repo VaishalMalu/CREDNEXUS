@@ -7,8 +7,8 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 
-from crednexus.shared.config import get_settings
-from crednexus.shared.exceptions import AuthenticationError
+from shared.config import get_settings
+from shared.exceptions import AuthenticationError
 
 
 @dataclass(frozen=True)

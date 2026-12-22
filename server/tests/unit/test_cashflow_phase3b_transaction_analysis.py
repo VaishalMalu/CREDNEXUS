@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from crednexus.agents.features.cashflow_analysis.agent import CashFlowAnalysisAgent
-from crednexus.agents.features.cashflow_analysis.transaction_analyzer import (
+from agents.cashflow_analysis.agent import CashFlowAnalysisAgent
+from agents.cashflow_analysis.transaction_analyzer import (
     CAT_BUSINESS_SALES,
     CAT_EXISTING_LOAN_REPAYMENTS,
     CAT_INTERNAL_TRANSFER,
@@ -17,7 +17,7 @@ from crednexus.agents.features.cashflow_analysis.transaction_analyzer import (
     CAT_UNCATEGORIZED_UNKNOWN,
     analyze_bank_transactions,
 )
-from crednexus.shared.contracts.agent_contract import AgentExecutionStatus, SharedCaseBlackboard
+from shared.contracts.agent_contract import SharedCaseBlackboard
 
 
 def _six_month_complete_bank_context(

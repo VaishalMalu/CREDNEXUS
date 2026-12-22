@@ -1,4 +1,4 @@
-"""Shared Agno guardrails and model factory for all agents."""
+"""Shared Agno model factory for CredNexus agents."""
 
 from __future__ import annotations
 
@@ -7,50 +7,12 @@ from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
-from agno.guardrails import BaseGuardrail
 from agno.models.base import Model as AgnoBaseModel
 from agno.models.response import ModelResponse as AgnoModelResponse
 
-from config import PlatformSettings
-from shared.security.pii_masker import mask_pii
-from shared.security.prompt_injection_guard import scan_untrusted_text
+from shared.config import PlatformSettings
 
 logger = logging.getLogger(__name__)
-
-
-class PromptInjectionGuardrail(BaseGuardrail):
-    """Sanitizes untrusted text entering any Agno agent against OWASP LLM01 directives."""
-
-    def __init__(self, *, raise_on_detect: bool = False) -> None:
-        self.raise_on_detect = raise_on_detect
-        self.last_matched_rules: list[str] = []
-
-    def check(self, run_input: Any) -> None:
-        raw = getattr(run_input, "input_content", None)
-        if isinstance(raw, str):
-            res = scan_untrusted_text(raw, raise_on_detect=self.raise_on_detect)
-            self.last_matched_rules = list(res.matched_rules)
-            run_input.input_content = res.sanitized_text
-
-    async def async_check(self, run_input: Any) -> None:
-        self.check(run_input)
-
-
-class PIIGuardrail(BaseGuardrail):
-    """Masks Indian PII (PAN, GSTIN, Aadhaar, phone, email, account) before LLM calls."""
-
-    def check(self, run_input: Any) -> None:
-        raw = getattr(run_input, "input_content", None)
-        if isinstance(raw, str):
-            run_input.input_content = mask_pii(raw)
-
-    async def async_check(self, run_input: Any) -> None:
-        self.check(run_input)
-
-
-def default_agno_guardrails(*, raise_on_injection: bool = False) -> list[BaseGuardrail]:
-    """Ordered pre-hooks: prompt-injection sanitization first, then PII masking."""
-    return [PromptInjectionGuardrail(raise_on_detect=raise_on_injection), PIIGuardrail()]
 
 
 @dataclass

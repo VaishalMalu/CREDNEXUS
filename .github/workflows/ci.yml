@@ -18,8 +18,9 @@ jobs:
       - working-directory: server
         run: |
           uv sync --frozen
-          uv run --no-sync python -m compileall -q src/agents src/api src/database src/config.py src/main.py src/shared/agno.py src/shared/audit.py api/doc_verify_app.py api/controllers/doc_verify.py
-          uv run --no-sync ruff check --select F,I src/agents src/api src/database src/config.py src/main.py src/shared/agno.py src/shared/audit.py src/shared/security/output_guard.py api/doc_verify_app.py api/controllers/doc_verify.py
+          uv run --no-sync python -m compileall -q src scripts
+          uv run --no-sync ruff check --select F,I src/agents/doc_verify src/api/controllers/doc_verify.py src/api/middlewares/headers.py src/database src/main.py src/shared/agno.py src/shared/audit.py src/shared/config.py src/shared/security/output_guard.py
+          uv run --no-sync pytest -q
 
   frontend-build:
     runs-on: ubuntu-latest

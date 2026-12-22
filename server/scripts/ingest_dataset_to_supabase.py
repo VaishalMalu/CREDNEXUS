@@ -19,7 +19,6 @@ from pathlib import Path
 import psycopg
 from dotenv import load_dotenv
 
-
 TABLE_LOAD_ORDER: list[tuple[str, str]] = [
     ("borrowers.csv", "borrowers"),
     ("historical_cases.csv", "historical_cases"),

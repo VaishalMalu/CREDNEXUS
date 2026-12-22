@@ -1,12 +1,11 @@
 """Unit tests for Autonomous Video/Voice PD deterministic verification engine."""
 
-from crednexus.modules.video_pd.engine import (
-    evaluate_collateral_vision,
+from modules.video_pd.engine import (
     evaluate_geofence,
     triage_pd_decision,
     verify_spoken_facts,
 )
-from crednexus.modules.video_pd.schemas import BiometricAndGeoTelemetry, VisionCheckpointFrame
+from modules.video_pd.schemas import BiometricAndGeoTelemetry, VisionCheckpointFrame
 
 
 def test_geofence_urban_pass_and_fail() -> None:

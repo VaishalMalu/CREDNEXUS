@@ -7,9 +7,11 @@ import os
 import tempfile
 from pathlib import Path
 
-from crednexus.modules.document_intelligence.application.services.ingestion.config import IngestionConfig
-from crednexus.modules.document_intelligence.application.services.ingestion.docling_worker import EnginePageOutput
-from crednexus.modules.document_intelligence.application.services.paddle_ocr_adapter import (
+from modules.document_intelligence.application.services.ingestion.config import IngestionConfig
+from modules.document_intelligence.application.services.ingestion.docling_worker import (
+    EnginePageOutput,
+)
+from modules.document_intelligence.application.services.paddle_ocr_adapter import (
     get_paddle_ocr_adapter,
 )
 
@@ -71,10 +73,11 @@ def _run_surya_ocr(image_path: Path) -> EnginePageOutput | None:
     """Optional SuryaOCR fallback when primary OCR times out or returns empty text."""
     try:
         from PIL import Image
-        from surya.ocr import run_ocr  # type: ignore
-        from surya.model.detection.model import load_model as load_det_model, load_processor as load_det_processor  # type: ignore
+        from surya.model.detection.model import load_model as load_det_model  # type: ignore
+        from surya.model.detection.model import load_processor as load_det_processor
         from surya.model.recognition.model import load_model as load_rec_model  # type: ignore
         from surya.model.recognition.processor import load_processor as load_rec_processor  # type: ignore
+        from surya.ocr import run_ocr  # type: ignore
     except ImportError:
         return None
 

@@ -11,10 +11,12 @@ import statistics
 import time
 from pathlib import Path
 
-from crednexus.modules.document_intelligence.application.services.ingestion.config import IngestionConfig
-from crednexus.modules.document_intelligence.application.services.ingestion.docling_worker import EnginePageOutput
-from crednexus.modules.document_intelligence.application.services.ingestion.preflight import PreflightResult
-from crednexus.modules.document_intelligence.application.services.ingestion.router import IngestionRouter
+from modules.document_intelligence.application.services.ingestion.config import IngestionConfig
+from modules.document_intelligence.application.services.ingestion.docling_worker import (
+    EnginePageOutput,
+)
+from modules.document_intelligence.application.services.ingestion.preflight import PreflightResult
+from modules.document_intelligence.application.services.ingestion.router import IngestionRouter
 
 
 def _percentile(sorted_vals: list[float], pct: float) -> float:

@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from crednexus.agents.orchestrator.master_orchestrator import MasterUnderwritingOrchestrator
-from crednexus.agents.specialists import (
+from agents import (
     CamGenerationAgent,
     CashFlowAnalysisAgent,
     CreditRiskAgent,
@@ -16,7 +15,8 @@ from crednexus.agents.specialists import (
     VideoVerificationAgent,
     VoiceVerificationAgent,
 )
-from crednexus.shared.contracts.agent_contract import AgentExecutionStatus, SharedCaseBlackboard
+from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
+from shared.contracts.agent_contract import AgentExecutionStatus, SharedCaseBlackboard
 
 
 @pytest.mark.asyncio

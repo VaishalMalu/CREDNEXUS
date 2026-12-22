@@ -1,85 +1,41 @@
-"""Unit tests verifying the feature-wise Agno agent file structure & backward compatibility."""
+"""Unit tests verifying the flat `src/agents/<agent_name>/` Agno agent structure."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from crednexus.agents import (
+from agents import (
     AGNO_AVAILABLE,
+    BorrowerVerificationToolkit,
     CamGenerationAgent,
+    CamGenerationToolkit,
     CashFlowAnalysisAgent,
+    CashFlowToolkit,
     CreditRiskAgent,
+    CreditRiskToolkit,
     DocumentIntelligenceAgent,
+    DocumentIntelligenceToolkit,
     FraudInvestigationAgent,
+    FraudInvestigationToolkit,
     LoanStructuringAgent,
+    LoanStructuringToolkit,
     MasterUnderwritingOrchestrator,
     PolicyComplianceAgent,
+    PolicyComplianceToolkit,
     VideoVerificationAgent,
     VoiceVerificationAgent,
-)
-from crednexus.agents.agno_runtime import (
-    CredNexusAgnoModel as ShimCredNexusAgnoModel,
-)
-from crednexus.agents.agno_runtime import (
-    build_agno_specialist as shim_build_agno_specialist,
-)
-from crednexus.agents.core import (
-    CredNexusAgnoModel,
-    build_agno_specialist,
-    default_agent_guardrails,
-)
-from crednexus.agents.features import (
-    BorrowerVerificationToolkit,
-    CamGenerationToolkit,
-    CashFlowToolkit,
-    CreditRiskToolkit,
-    DocumentIntelligenceToolkit,
-    FraudInvestigationToolkit,
-    LoanStructuringToolkit,
-    PolicyComplianceToolkit,
     build_underwriting_team,
     build_underwriting_workflow,
 )
-from crednexus.agents.orchestrator.master_orchestrator import (
-    PIPELINE_ORDER as SHIM_PIPELINE_ORDER,
-)
-from crednexus.agents.orchestrator.master_orchestrator import (
-    MasterUnderwritingOrchestrator as ShimOrchestrator,
-)
-from crednexus.agents.specialists import (
-    CamGenerationAgent as ShimCamAgent,
-)
-from crednexus.agents.specialists import (
-    CashFlowAnalysisAgent as ShimCashFlowAgent,
-)
-from crednexus.agents.specialists import (
-    CreditRiskAgent as ShimCreditRiskAgent,
-)
-from crednexus.agents.specialists import (
-    DocumentIntelligenceAgent as ShimDocumentAgent,
-)
-from crednexus.agents.specialists import (
-    FraudInvestigationAgent as ShimFraudAgent,
-)
-from crednexus.agents.specialists import (
-    LoanStructuringAgent as ShimLoanStructuringAgent,
-)
-from crednexus.agents.specialists import (
-    PolicyComplianceAgent as ShimPolicyAgent,
-)
-from crednexus.agents.specialists import (
-    VideoVerificationAgent as ShimVideoAgent,
-)
-from crednexus.agents.specialists import (
-    VoiceVerificationAgent as ShimVoiceAgent,
-)
+from agents.core import default_agent_guardrails
+from agents.underwriting_pipeline import PIPELINE_ORDER
 
 
-def test_feature_packages_and_standard_files_exist() -> None:
-    agents_root = Path(__file__).resolve().parents[2] / "src" / "crednexus" / "agents"
-    features_root = agents_root / "features"
+def test_agent_packages_and_standard_files_exist() -> None:
+    agents_root = Path(__file__).resolve().parents[2] / "src" / "agents"
 
-    expected_specialist_features = [
+    expected_agents = [
+        "doc_verify",
         "document_intelligence",
         "cashflow_analysis",
         "fraud_investigation",
@@ -89,39 +45,45 @@ def test_feature_packages_and_standard_files_exist() -> None:
         "cam_generation",
         "borrower_verification",
     ]
-    for feature in expected_specialist_features:
-        feature_dir = features_root / feature
-        assert (feature_dir / "__init__.py").is_file()
-        assert (feature_dir / "prompts.py").is_file()
-        assert (feature_dir / "schemas.py").is_file()
-        assert (feature_dir / "tools.py").is_file()
+    for agent_name in expected_agents:
+        agent_dir = agents_root / agent_name
+        assert (agent_dir / "__init__.py").is_file()
+        assert (agent_dir / "prompts.py").is_file()
+        assert (agent_dir / "schemas.py").is_file()
+        assert (agent_dir / "tools.py").is_file()
 
-    pipeline_dir = features_root / "underwriting_pipeline"
+    pipeline_dir = agents_root / "underwriting_pipeline"
     for fname in ("__init__.py", "orchestrator.py", "team.py", "workflow.py", "schemas.py"):
         assert (pipeline_dir / fname).is_file()
 
-    for core_file in ("__init__.py", "runtime.py", "base.py", "guardrails.py", "memory.py", "tool_registry.py"):
+    for core_file in (
+        "__init__.py",
+        "runtime.py",
+        "base.py",
+        "guardrails.py",
+        "memory.py",
+        "tool_registry.py",
+    ):
         assert (agents_root / "core" / core_file).is_file()
 
     for proto_file in ("__init__.py", "a2a_protocol.py", "a2a_client.py", "utcp_client.py"):
         assert (agents_root / "protocols" / proto_file).is_file()
 
 
-def test_backward_compatible_shims_resolve_identically() -> None:
-    assert MasterUnderwritingOrchestrator is ShimOrchestrator
-    assert CredNexusAgnoModel is ShimCredNexusAgnoModel
-    assert build_agno_specialist is shim_build_agno_specialist
-    assert len(SHIM_PIPELINE_ORDER) == 7
-
-    assert DocumentIntelligenceAgent is ShimDocumentAgent
-    assert CashFlowAnalysisAgent is ShimCashFlowAgent
-    assert FraudInvestigationAgent is ShimFraudAgent
-    assert CreditRiskAgent is ShimCreditRiskAgent
-    assert PolicyComplianceAgent is ShimPolicyAgent
-    assert LoanStructuringAgent is ShimLoanStructuringAgent
-    assert CamGenerationAgent is ShimCamAgent
-    assert VoiceVerificationAgent is ShimVoiceAgent
-    assert VideoVerificationAgent is ShimVideoAgent
+def test_barrel_exports_and_pipeline_order() -> None:
+    assert len(PIPELINE_ORDER) == 7
+    for cls in (
+        DocumentIntelligenceAgent,
+        CashFlowAnalysisAgent,
+        FraudInvestigationAgent,
+        CreditRiskAgent,
+        PolicyComplianceAgent,
+        LoanStructuringAgent,
+        CamGenerationAgent,
+        VoiceVerificationAgent,
+        VideoVerificationAgent,
+    ):
+        assert cls is not None
 
 
 def test_agno_toolkits_guardrails_team_and_workflow_wired() -> None:

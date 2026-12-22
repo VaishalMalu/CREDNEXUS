@@ -18,7 +18,7 @@ from typing import Any
 
 from PIL import Image
 
-from crednexus.shared.config import get_settings
+from shared.config import get_settings
 
 logger = logging.getLogger(__name__)
 

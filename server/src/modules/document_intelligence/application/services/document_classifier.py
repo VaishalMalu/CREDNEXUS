@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from crednexus.modules.document_intelligence.domain.document_schemas import ClassificationResult
+from modules.document_intelligence.domain.document_schemas import ClassificationResult
 
 CLASSIFICATION_RULES: dict[str, tuple[str, ...]] = {
     "PAN": ("permanent account number", "income tax department", "govt. of india"),
@@ -17,6 +17,10 @@ CLASSIFICATION_RULES: dict[str, tuple[str, ...]] = {
     "BALANCE_SHEET": ("balance sheet", "total assets", "total liabilities", "shareholders funds"),
     "PROFIT_AND_LOSS": ("profit and loss", "revenue from operations", "net profit", "expenditure"),
     "BUSINESS_REGISTRATION": ("certificate of incorporation", "memorandum of association", "partnership deed", "llp"),
+}
+
+_COMPATIBLE_USER_TYPES: dict[str, set[str]] = {
+    "FINANCIAL_STATEMENT": {"BALANCE_SHEET", "PROFIT_AND_LOSS", "FINANCIAL_STATEMENT"},
 }
 
 
@@ -50,15 +54,24 @@ def classify_document(
             evidence=[],
         )
 
-    ranked = sorted(scores.items(), key=lambda kv: len(kv[1]), reverse=True)
+    normalized_user = user_selected_doc_type.upper() if user_selected_doc_type else None
+    compatible = (
+        _COMPATIBLE_USER_TYPES.get(normalized_user, {normalized_user})
+        if normalized_user
+        else set()
+    )
+    ranked = sorted(
+        scores.items(),
+        key=lambda kv: (len(kv[1]), kv[0] in compatible),
+        reverse=True,
+    )
     best_type, best_evidence = ranked[0]
     ambiguous = len(ranked) > 1 and len(ranked[1][1]) == len(best_evidence)
 
     total_keywords = max(1, len(CLASSIFICATION_RULES.get(best_type, ())))
     calc_conf = round(min(1.0, len(best_evidence) / total_keywords), 3)
 
-    normalized_user = user_selected_doc_type.upper() if user_selected_doc_type else None
-    mismatch = bool(normalized_user and normalized_user != best_type)
+    mismatch = bool(normalized_user and best_type not in compatible)
 
     return ClassificationResult(
         detected_doc_type=best_type,

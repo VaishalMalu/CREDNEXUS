@@ -6,16 +6,16 @@ from pathlib import Path
 
 import pytest
 
-from crednexus.agents.features.cashflow_analysis import CashFlowAnalysisAgent
-from crednexus.agents.features.underwriting_pipeline import MasterUnderwritingOrchestrator
-from crednexus.modules.credit_risk.application.services.classical_scorers import score_thin_file_pd
-from crednexus.modules.document_intelligence.domain.schemas import (
+from agents.cashflow_analysis import CashFlowAnalysisAgent
+from agents.underwriting_pipeline import MasterUnderwritingOrchestrator
+from modules.credit_risk.application.services.classical_scorers import score_thin_file_pd
+from modules.document_intelligence.domain.schemas import (
     BankStatementFields,
     BankTransactionLineItem,
     ExtractedCaseDocumentPackage,
     SourceLineagePointer,
 )
-from crednexus.shared.contracts.agent_contract import AgentExecutionStatus, SharedCaseBlackboard
+from shared.contracts.agent_contract import SharedCaseBlackboard
 
 
 def _complete_6m_context(*, ebitda: float = 1_800_000.0, rate_pct: float | None = 12.0) -> dict:

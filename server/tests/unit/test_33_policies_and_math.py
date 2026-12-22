@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from crednexus.modules.financial_engine.application.services.calculator import (
+from modules.financial_engine.application.services.calculator import (
     calculate_emi,
     compute_case_financial_metrics,
     generate_repayment_schedule,
 )
-from crednexus.modules.policy_compliance.application.services.policy_engine import evaluate_policies
+from modules.policy_compliance.application.services.policy_engine import evaluate_policies
 
 DATASET_DIR = Path(__file__).resolve().parents[4] / "dataset" / "crednexus_datasets"
 

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from crednexus.agents.features.cashflow_analysis import CashFlowAnalysisAgent
-from crednexus.modules.document_intelligence.domain.schemas import (
+from agents.cashflow_analysis import CashFlowAnalysisAgent
+from modules.document_intelligence.domain.schemas import (
     BankStatementFields,
     BankTransactionLineItem,
     ExtractedCaseDocumentPackage,
@@ -15,7 +15,7 @@ from crednexus.modules.document_intelligence.domain.schemas import (
     ItrFinancialFields,
     SourceLineagePointer,
 )
-from crednexus.shared.contracts.agent_contract import AgentExecutionStatus, SharedCaseBlackboard
+from shared.contracts.agent_contract import AgentExecutionStatus, SharedCaseBlackboard
 
 
 def _base_borrower() -> dict:

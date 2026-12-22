@@ -6,8 +6,8 @@ import hashlib
 import uuid
 from pathlib import Path
 
-from crednexus.shared.config import get_settings
-from crednexus.shared.exceptions import ValidationError
+from shared.config import get_settings
+from shared.exceptions import ValidationError
 
 ALLOWED_MIME_TYPES = {
     "application/pdf",

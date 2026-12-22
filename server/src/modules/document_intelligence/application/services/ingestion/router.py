@@ -9,24 +9,24 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from crednexus.modules.document_intelligence.application.services.ingestion.cache import PageCache
-from crednexus.modules.document_intelligence.application.services.ingestion.config import IngestionConfig
-from crednexus.modules.document_intelligence.application.services.ingestion.contracts import (
+from modules.document_intelligence.application.services.ingestion.cache import PageCache
+from modules.document_intelligence.application.services.ingestion.config import IngestionConfig
+from modules.document_intelligence.application.services.ingestion.contracts import (
     SourceEngine,
     UnifiedPageResult,
 )
-from crednexus.modules.document_intelligence.application.services.ingestion.docling_worker import (
+from modules.document_intelligence.application.services.ingestion.docling_worker import (
     EnginePageOutput,
     run_docling_page,
 )
-from crednexus.modules.document_intelligence.application.services.ingestion.paddle_worker import (
+from modules.document_intelligence.application.services.ingestion.paddle_worker import (
     run_paddle_page,
 )
-from crednexus.modules.document_intelligence.application.services.ingestion.preflight import (
+from modules.document_intelligence.application.services.ingestion.preflight import (
     PreflightResult,
     extract_native_page,
 )
-from crednexus.modules.document_intelligence.application.services.ingestion.redaction import (
+from modules.document_intelligence.application.services.ingestion.redaction import (
     redact_sensitive_ids,
 )
 

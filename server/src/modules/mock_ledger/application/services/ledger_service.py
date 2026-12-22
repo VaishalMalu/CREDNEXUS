@@ -13,8 +13,8 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from crednexus.infrastructure.database.models import ApprovalRecordORM, MockLedgerORM
-from crednexus.shared.exceptions import ConflictError, PolicyViolationError
+from infrastructure.database.models import ApprovalRecordORM, MockLedgerORM
+from shared.exceptions import ConflictError, PolicyViolationError
 
 
 async def post_sanction_to_mock_ledger(
