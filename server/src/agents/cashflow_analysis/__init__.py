@@ -1,8 +1,10 @@
-"""Cash-Flow Analysis feature package exports."""
+"""Cash-Flow Analysis Agno agent package exports."""
 
 from agents.cashflow_analysis.agent import (
     CashFlowAnalysisAgent,
+    build_cashflow_agent,
     compute_verified_case_financials,
+    run_cashflow_workflow,
 )
 from agents.cashflow_analysis.prompts import (
     CASHFLOW_AGENT_INSTRUCTIONS,
@@ -12,6 +14,7 @@ from agents.cashflow_analysis.prompts import (
 )
 from agents.cashflow_analysis.schemas import (
     CashFlowAnalysisOutput,
+    CashFlowNarrativeReport,
     DocumentQualitySummary,
     OcrDiscrepancyItem,
     OcrReconciliationSummary,
@@ -25,9 +28,12 @@ __all__ = [
     "CASHFLOW_SYSTEM_PROMPT",
     "CashFlowAnalysisAgent",
     "CashFlowAnalysisOutput",
+    "CashFlowNarrativeReport",
     "CashFlowToolkit",
-    "compute_verified_case_financials",
     "DocumentQualitySummary",
     "OcrDiscrepancyItem",
     "OcrReconciliationSummary",
+    "build_cashflow_agent",
+    "compute_verified_case_financials",
+    "run_cashflow_workflow",
 ]

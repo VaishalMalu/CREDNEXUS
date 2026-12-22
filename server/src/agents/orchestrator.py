@@ -1,4 +1,4 @@
-"""Unified Agno Orchestrator coordinating all CredNexus agents via Team & Workflow."""
+"""Unified Agno Orchestrator coordinating CredNexus agents via Team & Workflow."""
 
 from __future__ import annotations
 
@@ -9,10 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from agents.borrower_verification.video_agent import VideoVerificationAgent
-from agents.borrower_verification.voice_agent import VoiceVerificationAgent
-from agents.cam_generation.agent import CamGenerationAgent
-from agents.cashflow_analysis.agent import CashFlowAnalysisAgent
+from agents.cashflow_analysis import CashFlowAnalysisAgent
 from agents.core.contract import (
     A2AMessage,
     AgentExecutionResult,
@@ -25,13 +22,8 @@ from agents.core.runtime import (
     build_agno_workflow,
 )
 from agents.core.tool_registry import GLOBAL_TOOL_REGISTRY
-from agents.credit_risk.agent import CreditRiskAgent
 from agents.doc_verify import build_doc_verify_agent, verify_application
 from agents.doc_verify.schemas import VerificationResult, VerifyApplicationRequest
-from agents.document_intelligence.agent import DocumentIntelligenceAgent
-from agents.fraud_investigation.agent import FraudInvestigationAgent
-from agents.loan_structuring.agent import LoanStructuringAgent
-from agents.policy_compliance.agent import PolicyComplianceAgent
 from config import PlatformSettings
 
 try:
@@ -42,56 +34,19 @@ except ImportError:
 MAX_ORCHESTRATOR_HOPS = 12
 
 PIPELINE_ORDER: list[str] = [
-    "document_agent",
     "cashflow_agent",
-    "fraud_agent",
-    "credit_risk_agent",
-    "policy_agent",
-    "loan_structuring_agent",
-    "cam_agent",
 ]
 
 ALL_AGENT_NAMES: list[str] = [
     "doc_verify_agent",
     *PIPELINE_ORDER,
-    "voice_agent",
-    "video_agent",
 ]
 
-# Dependency map for selective Delta Recalculation:
-# Changing a specific evidence domain only re-runs affected downstream agents.
 DELTA_AFFECTED_AGENTS: dict[str, set[str]] = {
     "all": set(PIPELINE_ORDER),
-    "gst_reconciliation": {
-        "cashflow_agent",
-        "credit_risk_agent",
-        "policy_agent",
-        "loan_structuring_agent",
-        "cam_agent",
-    },
-    "bank_statement_analysis": {
-        "cashflow_agent",
-        "fraud_agent",
-        "credit_risk_agent",
-        "policy_agent",
-        "loan_structuring_agent",
-        "cam_agent",
-    },
-    "financial_spreading": {
-        "cashflow_agent",
-        "credit_risk_agent",
-        "policy_agent",
-        "loan_structuring_agent",
-        "cam_agent",
-    },
-    "credit_bureau_analysis": {
-        "fraud_agent",
-        "credit_risk_agent",
-        "policy_agent",
-        "loan_structuring_agent",
-        "cam_agent",
-    },
-    "kyc_verification": {"policy_agent", "cam_agent"},
+    "gst_reconciliation": {"cashflow_agent"},
+    "bank_statement_analysis": {"cashflow_agent"},
+    "financial_spreading": {"cashflow_agent"},
 }
 
 
@@ -117,15 +72,14 @@ def build_underwriting_team(agents: dict[str, Any]) -> Any | None:
         members=members,
         name="CredNexusAgnoTeam",
         instructions=(
-            "Coordinate all CredNexus specialist agents (document verification, underwriting, "
-            "fraud, credit risk, policy compliance, loan structuring, CAM, voice, and video) "
-            "over deterministic tools and shared case state without altering computed numbers."
+            "Coordinate all registered CredNexus specialist agents over deterministic tools "
+            "and shared case state without altering computed numbers."
         ),
     )
 
 
 def build_underwriting_workflow(agents: dict[str, Any]) -> Any | None:
-    """Build an Agno ``Workflow`` representing the 7 deterministic underwriting stages."""
+    """Build an Agno ``Workflow`` across the active pipeline agents."""
     if not AGNO_AVAILABLE or AgnoStep is None:
         return None
 
@@ -146,40 +100,22 @@ def build_underwriting_workflow(agents: dict[str, Any]) -> Any | None:
         return None
     return build_agno_workflow(
         name="CredNexusUnderwritingWorkflow",
-        description=(
-            "7-stage MSME loan underwriting workflow with deterministic calculators and A2A contracts."
-        ),
+        description="MSME loan underwriting workflow with deterministic calculators and Agno agents.",
         steps=steps,
     )
 
 
 class MasterUnderwritingOrchestrator:
-    """Single Agno orchestrator coordinating all 10 CredNexus agents."""
+    """Single Agno orchestrator coordinating all active CredNexus agents."""
 
     def __init__(self) -> None:
-        # 7 ordered underwriting DAG agents
         self.agents: dict[str, Any] = {
-            "document_agent": DocumentIntelligenceAgent(),
             "cashflow_agent": CashFlowAnalysisAgent(),
-            "fraud_agent": FraudInvestigationAgent(),
-            "credit_risk_agent": CreditRiskAgent(),
-            "policy_agent": PolicyComplianceAgent(),
-            "loan_structuring_agent": LoanStructuringAgent(),
-            "cam_agent": CamGenerationAgent(),
         }
-        # Borrower verification agents (Voice & Video PD)
-        self.verification_agents: dict[str, Any] = {
-            "voice_agent": VoiceVerificationAgent(),
-            "video_agent": VideoVerificationAgent(),
-        }
-        # Document verification Agno agent
         self.doc_verify_agent = build_doc_verify_agent()
-
-        # Unified registry of all 10 agents orchestrated via Agno Team
         self.all_agents: dict[str, Any] = {
             "doc_verify_agent": self.doc_verify_agent,
             **self.agents,
-            **self.verification_agents,
         }
         self.agno_team = build_underwriting_team(self.all_agents)
         self.agno_workflow = build_underwriting_workflow(self.agents)
@@ -202,38 +138,6 @@ class MasterUnderwritingOrchestrator:
     ) -> VerificationResult:
         """Delegate document verification through the centralized Agno orchestrator."""
         return await verify_application(request, store=store, settings=settings)
-
-    async def run_verification_agent(
-        self,
-        agent_name: str,
-        *,
-        case_id: str,
-        borrower_id: str,
-        context: dict[str, Any],
-        blackboard: SharedCaseBlackboard | None = None,
-        loop_no: int = 0,
-        trigger: str = "verification",
-    ) -> AgentExecutionResult:
-        """Run a borrower verification agent (voice_agent or video_agent) under contract."""
-        if agent_name not in self.verification_agents:
-            raise KeyError(f"Unknown verification agent '{agent_name}'.")
-        correlation_id = f"CORR_{uuid.uuid4().hex[:10].upper()}"
-        bb = blackboard or SharedCaseBlackboard(
-            case_id=case_id,
-            borrower_id=borrower_id,
-            correlation_id=correlation_id,
-            loop_no=loop_no,
-            borrower_profile=context.get("borrower", {}),
-        )
-        return await self.verification_agents[agent_name].run_with_contract(
-            case_id=case_id,
-            borrower_id=borrower_id,
-            correlation_id=correlation_id,
-            loop_no=loop_no,
-            trigger=trigger,
-            blackboard=bb,
-            context=context,
-        )
 
     async def run_agno_team(self, prompt: str) -> Any:
         """Dispatch a coordinated request directly to the unified Agno Team."""
@@ -312,45 +216,6 @@ class MasterUnderwritingOrchestrator:
                 context=context,
             )
             blackboard.execution_history.append(res)
-
-            # Dynamic Adversarial A2A Objection Loop:
-            if agent_name == "loan_structuring_agent" and hops < MAX_ORCHESTRATOR_HOPS:
-                rt_share = float(
-                    blackboard.financial_metrics.get("roundtrip_share_detected") or 0.0
-                )
-                gst_var = float(blackboard.financial_metrics.get("gst_vs_bank_mismatch_pct") or 0.0)
-                if (rt_share >= 0.15 or gst_var > 0.25) and blackboard.loan_proposal:
-                    blackboard.a2a_messages.append(
-                        A2AMessage(
-                            message_id=f"MSG_{uuid.uuid4().hex[:10].upper()}",
-                            correlation_id=correlation_id,
-                            case_id=case_id,
-                            sender_agent="fraud_agent",
-                            recipient_agent="loan_structuring_agent",
-                            message_type="OBJECTION",
-                            payload={
-                                "reason": (
-                                    "Adversarial challenge: elevated round-trip share or "
-                                    "GST-bank variance."
-                                ),
-                                "roundtrip_share_detected": rt_share,
-                                "gst_vs_bank_mismatch_pct": gst_var,
-                                "required_action": (
-                                    "Attach mandatory covenant and apply 10% risk haircut."
-                                ),
-                            },
-                        )
-                    )
-                    orig_amt = float(blackboard.loan_proposal.get("recommended_amount_inr") or 0.0)
-                    revised_amt = max(100_000.0, round(orig_amt * 0.90, -3))
-                    blackboard.loan_proposal["recommended_amount_inr"] = revised_amt
-                    mitigations = list(blackboard.loan_proposal.get("risk_mitigations") or [])
-                    mitigations.insert(
-                        0,
-                        "A2A OBJECTION COVENANT: 10% limit haircut & escrow/stock-audit "
-                        "covenant applied due to fraud/GST variance.",
-                    )
-                    blackboard.loan_proposal["risk_mitigations"] = mitigations
 
         return blackboard
 

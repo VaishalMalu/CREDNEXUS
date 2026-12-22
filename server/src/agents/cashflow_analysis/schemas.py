@@ -166,3 +166,19 @@ class CashFlowAnalysisOutput(BaseModel):
     ocr_reconciliation: OcrReconciliationSummary = Field(default_factory=OcrReconciliationSummary)
     data_sources_used: list[str] = Field(default_factory=list)
     evidence_lineage: dict[str, Any] = Field(default_factory=dict)
+
+    # Native Agno workflow reasoning & guardrail metadata (mirrors doc_verify)
+    llm_reasoning: CashFlowNarrativeReport | None = None
+    prompt_injection_flags: list[str] = Field(default_factory=list)
+    deterministic_lock_verified: bool = True
+
+
+class CashFlowNarrativeReport(BaseModel):
+    """Structured advisory-only output schema produced by the Agno CashFlow agent."""
+
+    executive_summary: str = ""
+    key_risks: list[str] = Field(default_factory=list)
+    data_quality_notes: list[str] = Field(default_factory=list)
+    discrepancy_highlights: list[str] = Field(default_factory=list)
+    recommended_follow_ups: list[str] = Field(default_factory=list)
+    fallback_reason: str | None = None

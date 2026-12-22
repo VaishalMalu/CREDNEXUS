@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+import logging
 import time
 import uuid
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from agno.agent import Agent
+from agno.workflow import Condition, Step, StepInput, StepOutput, Workflow
 
 from agents.cashflow_analysis.prompts import (
     CASHFLOW_AGENT_INSTRUCTIONS,
@@ -16,12 +23,14 @@ from agents.cashflow_analysis.prompts import (
 )
 from agents.cashflow_analysis.schemas import (
     CashFlowAnalysisOutput,
+    CashFlowNarrativeReport,
     DocumentQualitySummary,
     OcrDiscrepancyItem,
     OcrReconciliationSummary,
 )
 from agents.cashflow_analysis.tools import CashFlowToolkit
 from agents.cashflow_analysis.transaction_analyzer import analyze_bank_transactions
+from agents.core.agno_models import DeterministicFallbackModel, build_agno_model
 from agents.core.base import BaseUnderwritingAgent, _hash_payload
 from agents.core.contract import (
     AgentExecutionRequest,
@@ -32,7 +41,14 @@ from agents.core.contract import (
     SharedCaseBlackboard,
 )
 from agents.core.guardrails import default_agent_guardrails
-from agents.core.runtime import build_agno_specialist, run_agno_specialist
+from config import PlatformSettings, get_platform_settings, get_settings
+from infrastructure.audit import compute_snapshot_hash
+from infrastructure.security.output_guard import verify_source_immutability
+from infrastructure.security.pii_masker import mask_pii
+from infrastructure.security.prompt_injection_guard import (
+    scan_document_fields,
+    wrap_untrusted_payload,
+)
 from modules.document_intelligence.application.services.pdf_extractor import (
     extract_document_content,
 )
@@ -41,6 +57,8 @@ from modules.financial_engine.application.services.calculator import (
     calculate_emi,
     compute_case_financial_metrics,
 )
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_OCR_CONFIDENCE_THRESHOLD = 0.70
 _OCR_RECONCILIATION_TOLERANCE_PCT = 0.10
@@ -2017,58 +2035,221 @@ def compute_verified_case_financials(
     }
 
 
-class CashFlowAnalysisAgent(BaseUnderwritingAgent):
-    agent_id = "AGT_CASH_02"
-    agent_name = "cashflow_agent"
-    feature_name = "cashflow_analysis"
+@dataclass
+class _CashFlowReasoningOutput:
+    report: CashFlowNarrativeReport
+    narrative: str
+    provider: str
+    model: str
+    fallback_used: bool
+    fallback_reason: str | None = None
+    tokens_in: int = 0
+    tokens_out: int = 0
 
-    def __init__(
-        self,
-        *args: Any,
-        ocr_confidence_threshold: float = DEFAULT_OCR_CONFIDENCE_THRESHOLD,
-        **kwargs: Any,
-    ) -> None:
-        super().__init__(*args, **kwargs)
-        self.ocr_confidence_threshold = float(ocr_confidence_threshold)
-        self.toolkit = CashFlowToolkit()
-        self.agno_agent = build_agno_specialist(
-            name=CASHFLOW_AGENT_NAME,
-            role=CASHFLOW_AGENT_ROLE,
-            instructions=CASHFLOW_AGENT_INSTRUCTIONS,
-            llm_router=self.llm_router,
-            tools=[self.toolkit],
-            pre_hooks=default_agent_guardrails(),
+
+def _resolve_cashflow_settings(settings: PlatformSettings | None = None) -> PlatformSettings:
+    """Resolve PlatformSettings, honoring main app `deterministic_rules` when set."""
+    if settings is not None:
+        return settings
+    platform_cfg = get_platform_settings()
+    app_cfg = get_settings()
+    if app_cfg.llm_primary_provider == "deterministic_rules":
+        return platform_cfg.model_copy(
+            update={"llm_primary_provider": "deterministic_only", "enable_llm_reasoning": False}
+        )
+    return platform_cfg
+
+
+def build_cashflow_agent(
+    settings: PlatformSettings | None = None,
+    *,
+    model: Any | None = None,
+) -> Agent:
+    """Build the native Agno ``Agent`` for Cash-Flow Analysis (mirrors `doc_verify`)."""
+    cfg = _resolve_cashflow_settings(settings)
+    if model is None:
+        model, _, _ = build_agno_model(cfg)
+    return Agent(
+        name=CASHFLOW_AGENT_NAME,
+        role=CASHFLOW_AGENT_ROLE,
+        model=model,
+        tools=[CashFlowToolkit()],
+        instructions=CASHFLOW_AGENT_INSTRUCTIONS,
+        pre_hooks=default_agent_guardrails(raise_on_injection=False),
+        output_schema=CashFlowNarrativeReport,
+        markdown=False,
+        telemetry=False,
+    )
+
+
+def _build_cashflow_fallback_report(
+    summary: str,
+    flags: list[str],
+    reason: str,
+) -> CashFlowNarrativeReport:
+    return CashFlowNarrativeReport(
+        executive_summary=summary,
+        data_quality_notes=list(flags),
+        fallback_reason=reason,
+    )
+
+
+def _coerce_cashflow_report(
+    raw: Any,
+    summary: str,
+    flags: list[str],
+) -> CashFlowNarrativeReport:
+    if isinstance(raw, CashFlowNarrativeReport):
+        return raw
+    if isinstance(raw, dict):
+        return CashFlowNarrativeReport.model_validate(raw)
+    if isinstance(raw, str):
+        text = raw.strip()
+        if text.startswith("```"):
+            lines = text.splitlines()
+            text = "\n".join(lines[1:-1] if lines and lines[-1].startswith("```") else lines[1:])
+        try:
+            return CashFlowNarrativeReport.model_validate(json.loads(text.strip()))
+        except Exception:
+            return CashFlowNarrativeReport(
+                executive_summary=text or summary,
+                data_quality_notes=list(flags),
+            )
+    return _build_cashflow_fallback_report(summary, flags, reason="unparseable_llm_output")
+
+
+async def _run_cashflow_reasoning_agent(
+    *,
+    settings: PlatformSettings,
+    application_id: str,
+    det_summary: str,
+    metrics: dict[str, Any],
+    flags: list[str],
+) -> _CashFlowReasoningOutput:
+    def _fallback_factory() -> tuple[str, Any]:
+        rep = _build_cashflow_fallback_report(det_summary, flags, reason="deterministic_fallback")
+        return rep.model_dump_json(), rep
+
+    model, is_fb, fb_reason = build_agno_model(settings, fallback_factory=_fallback_factory)
+    provider = str(getattr(model, "provider", None) or settings.llm_primary_provider)
+    model_id = str(getattr(model, "id", None) or settings.llm_primary_model)
+
+    if isinstance(model, DeterministicFallbackModel):
+        return _CashFlowReasoningOutput(
+            report=_build_cashflow_fallback_report(
+                det_summary,
+                flags,
+                reason=fb_reason or "deterministic_only",
+            ),
+            narrative=det_summary,
+            provider=provider,
+            model=model_id,
+            fallback_used=is_fb,
+            fallback_reason=fb_reason,
+            tokens_in=max(1, len(det_summary.split())),
+            tokens_out=max(1, len(det_summary.split())),
         )
 
-    async def execute(
-        self,
-        request: AgentExecutionRequest,
-        blackboard: SharedCaseBlackboard,
-        context: dict[str, Any],
-    ) -> AgentExecutionResult:
-        started_at = datetime.now(UTC)
-        t0 = time.perf_counter()
+    agent = build_cashflow_agent(settings, model=model)
+    safe_metrics = json.loads(mask_pii(json.dumps(metrics, default=str)))
+    payload = {
+        "application_id": application_id,
+        "locked_financial_metrics": safe_metrics,
+        "data_quality_flags": flags,
+        "deterministic_summary": mask_pii(det_summary),
+    }
+    prompt = (
+        f"{CASHFLOW_SYSTEM_PROMPT}\n"
+        "Do NOT alter any computed ratios, EMIs, DSCRs, FOIRs, or fabricate missing values.\n\n"
+        f"{wrap_untrusted_payload(payload)}"
+    )
+    try:
+        run_out = await asyncio.wait_for(agent.arun(prompt), timeout=settings.llm_timeout_seconds)
+        report = _coerce_cashflow_report(getattr(run_out, "content", None), det_summary, flags)
+        return _CashFlowReasoningOutput(
+            report=report,
+            narrative=report.executive_summary or det_summary,
+            provider=provider,
+            model=model_id,
+            fallback_used=False,
+            tokens_in=max(1, len(prompt.split())),
+            tokens_out=max(1, len((report.executive_summary or det_summary).split())),
+        )
+    except Exception as exc:  # noqa: BLE001 - explicit logged fallback
+        reason = f"agno_cashflow_run_failed: {type(exc).__name__}"
+        logger.warning("CashFlow Agno reasoning fell back (%s)", reason)
+        return _CashFlowReasoningOutput(
+            report=_build_cashflow_fallback_report(det_summary, flags, reason=reason),
+            narrative=det_summary,
+            provider="deterministic_only",
+            model=DeterministicFallbackModel().id,
+            fallback_used=True,
+            fallback_reason=reason,
+            tokens_in=max(1, len(prompt.split())),
+            tokens_out=max(1, len(det_summary.split())),
+        )
 
+
+@dataclass
+class _CashFlowWorkflowState:
+    verified: dict[str, Any] | None = None
+    metrics_hash: str = ""
+    det_summary: str = ""
+    prompt_injection_flags: list[str] = field(default_factory=list)
+    reasoning: _CashFlowReasoningOutput | None = None
+    result: AgentExecutionResult | None = None
+
+
+async def run_cashflow_workflow(
+    *,
+    request: AgentExecutionRequest,
+    blackboard: SharedCaseBlackboard,
+    context: dict[str, Any],
+    agent: CashFlowAnalysisAgent,
+    settings: PlatformSettings | None = None,
+    ocr_confidence_threshold: float = DEFAULT_OCR_CONFIDENCE_THRESHOLD,
+    enable_llm: bool | None = None,
+) -> AgentExecutionResult:
+    """Execute Cash-Flow Analysis as a native Agno Workflow (mirrors `doc_verify`)."""
+    cfg = _resolve_cashflow_settings(settings)
+    llm_enabled = cfg.enable_llm_reasoning if enable_llm is None else enable_llm
+    started_at = datetime.now(UTC)
+    t0 = time.perf_counter()
+    st = _CashFlowWorkflowState()
+
+    def scan_security(_: StepInput) -> StepOutput:
+        for idx, doc in enumerate(context.get("documents") or []):
+            if isinstance(doc, dict):
+                flags, _ = scan_document_fields(
+                    doc.get("raw_text_preview") or "",
+                    field_prefix=f"doc[{idx}].raw_text",
+                )
+                st.prompt_injection_flags.extend(flags)
+        for idx, txn in enumerate((context.get("transactions") or [])[:200]):
+            if isinstance(txn, dict):
+                flags, _ = scan_document_fields(
+                    txn.get("narration") or "",
+                    field_prefix=f"txn[{idx}].narration",
+                )
+                st.prompt_injection_flags.extend(flags)
+        return StepOutput(content={"flags": len(st.prompt_injection_flags)})
+
+    def run_deterministic(_: StepInput) -> StepOutput:
         verified = compute_verified_case_financials(
             context,
             case_id=request.case_id,
             borrower_id=request.borrower_id,
             blackboard=blackboard,
-            ocr_confidence_threshold=self.ocr_confidence_threshold,
+            ocr_confidence_threshold=ocr_confidence_threshold,
             request=request,
         )
-        merged_inputs = verified["merged_inputs"]
-        tx_analysis = verified["tx_analysis"]
-        cat_summary = verified["cat_summary"]
+        st.verified = verified
         metrics = verified["metrics"]
-        doc_quality = verified["doc_quality"]
-        ocr_reconciliation = verified["ocr_reconciliation"]
         spec_outputs = verified["spec_outputs"]
-        all_findings = verified["all_findings"]
-
+        doc_quality = verified["doc_quality"]
         blackboard.financial_metrics = metrics
-
-        det_summary = (
+        st.metrics_hash = compute_snapshot_hash(metrics)
+        st.det_summary = (
             f"Application {spec_outputs['application_id']}: "
             f"Annualised bank credits: INR {metrics['annualised_bank_credits_inr']:,.2f}; "
             f"Cash available for debt service: {spec_outputs['cash_available_for_debt_service']}; "
@@ -2079,21 +2260,63 @@ class CashFlowAnalysisAgent(BaseUnderwritingAgent):
             f"DSCR existing only: {spec_outputs['dscr_existing_only']}; "
             f"DSCR after proposed loan: {spec_outputs['dscr_after_proposed_loan']}; "
             f"FOIR: {metrics['foir']}; GST vs Bank mismatch: {metrics['gst_vs_bank_mismatch_pct']}. "
-            f"Data quality={spec_outputs['data_quality']} (Agent 1={doc_quality.agent1_status}, flags={len(spec_outputs['flags'])})."
+            f"Data quality={spec_outputs['data_quality']} "
+            f"(Agent 1={doc_quality.agent1_status}, flags={len(spec_outputs['flags'])})."
         )
-        llm_resp = await run_agno_specialist(
-            self.agno_agent,
-            system_prompt=CASHFLOW_SYSTEM_PROMPT,
-            user_prompt=det_summary,
-            deterministic_summary=det_summary,
-            llm_router=self.llm_router,
+        return StepOutput(content={"data_quality": spec_outputs["data_quality"]})
+
+    async def run_llm(_: StepInput) -> StepOutput:
+        assert st.verified is not None
+        st.reasoning = await _run_cashflow_reasoning_agent(
+            settings=cfg,
+            application_id=st.verified["spec_outputs"]["application_id"],
+            det_summary=st.det_summary,
+            metrics=st.verified["metrics"],
+            flags=list(st.verified["spec_outputs"]["flags"]),
         )
+        return StepOutput(
+            content={"provider": st.reasoning.provider, "fallback": st.reasoning.fallback_used}
+        )
+
+    def enforce_and_finalize(_: StepInput) -> StepOutput:
+        assert st.verified is not None
+        merged_inputs = st.verified["merged_inputs"]
+        tx_analysis = st.verified["tx_analysis"]
+        cat_summary = st.verified["cat_summary"]
+        metrics = st.verified["metrics"]
+        doc_quality = st.verified["doc_quality"]
+        ocr_reconciliation = st.verified["ocr_reconciliation"]
+        spec_outputs = st.verified["spec_outputs"]
+        all_findings = st.verified["all_findings"]
+
+        verify_source_immutability(st.metrics_hash, metrics)
+
+        reasoning = st.reasoning
+        if reasoning is None:
+            reason = "configured_deterministic_only" if not llm_enabled else "reasoning_skipped"
+            reasoning = _CashFlowReasoningOutput(
+                report=_build_cashflow_fallback_report(
+                    st.det_summary,
+                    list(spec_outputs["flags"]),
+                    reason=reason,
+                ),
+                narrative=st.det_summary,
+                provider="deterministic_only",
+                model=DeterministicFallbackModel().id,
+                fallback_used=False,
+                fallback_reason=reason,
+                tokens_in=max(1, len(st.det_summary.split())),
+                tokens_out=max(1, len(st.det_summary.split())),
+            )
+
         mismatch = metrics.get("gst_vs_bank_mismatch_pct")
-        self.emit_a2a_message(
+        agent.emit_a2a_message(
             blackboard,
             request,
             recipient_agent="credit_risk_agent",
-            message_type="EVIDENCE_GAP" if mismatch is not None and mismatch > 0.25 else "FINDING_REPORT",
+            message_type=(
+                "EVIDENCE_GAP" if mismatch is not None and mismatch > 0.25 else "FINDING_REPORT"
+            ),
             payload={
                 "application_id": spec_outputs["application_id"],
                 "cash_available_for_debt_service": spec_outputs["cash_available_for_debt_service"],
@@ -2119,12 +2342,15 @@ class CashFlowAnalysisAgent(BaseUnderwritingAgent):
                 "supplemented_domains": merged_inputs["supplemented_domains"],
                 "business_sales_inr": cat_summary.business_sales_inr,
                 "operating_expenses_inr": cat_summary.operating_expenses_inr,
-                "operating_expense_evidence_sufficient": cat_summary.operating_expense_evidence_sufficient,
-                "unverified_recurring_obligations_count": len(tx_analysis["unverified_recurring_obligations"]),
+                "operating_expense_evidence_sufficient": (
+                    cat_summary.operating_expense_evidence_sufficient
+                ),
+                "unverified_recurring_obligations_count": len(
+                    tx_analysis["unverified_recurring_obligations"]
+                ),
             },
         )
 
-        ended_at = datetime.now(UTC)
         out = CashFlowAnalysisOutput(
             application_id=spec_outputs["application_id"],
             cash_available_for_debt_service=spec_outputs["cash_available_for_debt_service"],
@@ -2146,24 +2372,35 @@ class CashFlowAnalysisAgent(BaseUnderwritingAgent):
             recurring_debt_obligations=tx_analysis["recurring_debt_obligations"],
             unverified_recurring_obligations=tx_analysis["unverified_recurring_obligations"],
             average_monthly_business_inflow_inr=tx_analysis["average_monthly_business_inflow_inr"],
-            average_monthly_operating_expense_inr=tx_analysis["average_monthly_operating_expense_inr"],
+            average_monthly_operating_expense_inr=(
+                tx_analysis["average_monthly_operating_expense_inr"]
+            ),
             average_monthly_debt_repayment_inr=tx_analysis["average_monthly_debt_repayment_inr"],
             average_monthly_net_cash_flow_inr=tx_analysis["average_monthly_net_cash_flow_inr"],
             average_monthly_balance_inr=tx_analysis["average_monthly_balance_inr"],
             categorized_transactions_lineage=tx_analysis["categorized_transactions_lineage"],
             metrics=metrics,
-            narrative=llm_resp.content,
+            narrative=reasoning.narrative,
             document_quality=doc_quality,
             ocr_reconciliation=ocr_reconciliation,
             data_sources_used=merged_inputs["data_sources_used"],
             evidence_lineage=merged_inputs["evidence_lineage"],
+            llm_reasoning=reasoning.report,
+            prompt_injection_flags=sorted(set(st.prompt_injection_flags)),
+            deterministic_lock_verified=True,
         ).model_dump()
-        return AgentExecutionResult(
-            agent_id=self.agent_id,
-            agent_name=self.agent_name,
+
+        ended_at = datetime.now(UTC)
+        st.result = AgentExecutionResult(
+            agent_id=agent.agent_id,
+            agent_name=agent.agent_name,
             case_id=request.case_id,
             execution_id=request.execution_id,
-            status=AgentExecutionStatus.COMPLETED if llm_resp.fallback_level == "primary" else AgentExecutionStatus.FALLBACK_APPLIED,
+            status=(
+                AgentExecutionStatus.COMPLETED
+                if not reasoning.fallback_used
+                else AgentExecutionStatus.FALLBACK_APPLIED
+            ),
             confidence=0.92,
             findings=all_findings,
             evidence_references=spec_outputs["evidence_refs"],
@@ -2171,11 +2408,66 @@ class CashFlowAnalysisAgent(BaseUnderwritingAgent):
             started_at=started_at,
             ended_at=ended_at,
             duration_ms=int((time.perf_counter() - t0) * 1000),
-            model_provider=llm_resp.provider,
-            model_name=llm_resp.model,
-            fallback_level=llm_resp.fallback_level,
-            tokens_in=llm_resp.tokens_in,
-            tokens_out=llm_resp.tokens_out,
+            model_provider=reasoning.provider,
+            model_name=reasoning.model,
+            fallback_level="explicit_fallback" if reasoning.fallback_used else "primary",
+            tokens_in=reasoning.tokens_in,
+            tokens_out=reasoning.tokens_out,
             input_hash=_hash_payload(request.input_payload),
             output_hash=_hash_payload(metrics),
+        )
+        return StepOutput(content={"status": st.result.status.value})
+
+    workflow = Workflow(
+        name="MSMECashFlowAnalysisWorkflow",
+        description="Hybrid deterministic + conditional native Agno cash-flow analysis workflow.",
+        telemetry=False,
+        steps=[
+            Step(name="security_scan", executor=scan_security),
+            Step(name="deterministic_cashflow", executor=run_deterministic),
+            Condition(
+                name="conditional_llm_reasoning",
+                evaluator=lambda _: bool(llm_enabled),
+                steps=[Step(name="agno_reasoning_agent", executor=run_llm)],
+            ),
+            Step(name="enforce_and_finalize", executor=enforce_and_finalize),
+        ],
+    )
+    await workflow.arun(input={"case_id": request.case_id})
+    if st.result is None:
+        raise RuntimeError("CashFlow workflow completed without producing a result.")
+    return st.result
+
+
+class CashFlowAnalysisAgent(BaseUnderwritingAgent):
+    agent_id = "AGT_CASH_02"
+    agent_name = "cashflow_agent"
+    feature_name = "cashflow_analysis"
+
+    def __init__(
+        self,
+        *args: Any,
+        ocr_confidence_threshold: float = DEFAULT_OCR_CONFIDENCE_THRESHOLD,
+        settings: PlatformSettings | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        self.ocr_confidence_threshold = float(ocr_confidence_threshold)
+        self.settings = settings
+        self.toolkit = CashFlowToolkit()
+        self.agno_agent = build_cashflow_agent(self.settings)
+
+    async def execute(
+        self,
+        request: AgentExecutionRequest,
+        blackboard: SharedCaseBlackboard,
+        context: dict[str, Any],
+    ) -> AgentExecutionResult:
+        return await run_cashflow_workflow(
+            request=request,
+            blackboard=blackboard,
+            context=context,
+            agent=self,
+            settings=self.settings,
+            ocr_confidence_threshold=self.ocr_confidence_threshold,
         )
