@@ -38,11 +38,15 @@ def build_evidence_graph(
         edges.append({"source": case_id, "target": d_id, "label": "HAS_EVIDENCE"})
 
     metric_node_id = f"METRIC_{case_id}"
+    dscr_val = metrics.get("dscr_bank_verified")
+    dscr_text = f"{dscr_val}x" if dscr_val is not None else "N/A"
+    gst_gap_val = metrics.get("gst_vs_bank_mismatch_pct")
+    gst_gap_text = str(gst_gap_val) if gst_gap_val is not None else "N/A"
     nodes.append(
         {
             "id": metric_node_id,
             "type": "FINANCIAL_METRICS",
-            "label": f"DSCR: {metrics.get('dscr_bank_verified', 'N/A')}x | GST Gap: {metrics.get('gst_vs_bank_mismatch_pct', 'N/A')}",
+            "label": f"DSCR: {dscr_text} | GST Gap: {gst_gap_text}",
         }
     )
     edges.append({"source": case_id, "target": metric_node_id, "label": "CALCULATED_FROM"})

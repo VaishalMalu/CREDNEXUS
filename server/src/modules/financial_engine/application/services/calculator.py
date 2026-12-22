@@ -75,7 +75,7 @@ def compute_case_financial_metrics(
     itr_records: list[dict[str, Any]],
     financial_statements: list[dict[str, Any]],
     bureau_record: dict[str, Any] | None,
-    proposed_rate_pct: float = 11.0,
+    proposed_rate_pct: float | None = None,
 ) -> dict[str, Any]:
     """Compute all deterministic cash-flow, reconciliation, and balance-sheet ratios."""
     total_credits = sum(float(t.get("credit") or 0) for t in transactions)
@@ -183,9 +183,9 @@ def compute_case_financial_metrics(
     sorted_fs = sorted(financial_statements, key=lambda x: str(x.get("financial_year", "")), reverse=True)
     latest_fs = sorted_fs[0] if sorted_fs else {}
 
-    fs_revenue = float(latest_fs.get("revenue") or 0) if latest_fs else None
-    ebitda = float(latest_fs.get("ebitda") or 0) if latest_fs else None
-    net_worth = float(latest_fs.get("net_worth") or 0) if latest_fs else None
+    fs_revenue = float(latest_fs["revenue"]) if latest_fs and latest_fs.get("revenue") is not None else None
+    ebitda = float(latest_fs["ebitda"]) if latest_fs and latest_fs.get("ebitda") is not None else None
+    net_worth = float(latest_fs["net_worth"]) if latest_fs and latest_fs.get("net_worth") is not None else None
     wc_loans = float(latest_fs.get("working_capital_loans") or 0) if latest_fs else 0.0
     term_loans = float(latest_fs.get("term_loans") or 0) if latest_fs else 0.0
     cm_term = float(latest_fs.get("current_maturities_term_loans") or 0) if latest_fs else 0.0
@@ -208,44 +208,66 @@ def compute_case_financial_metrics(
     if latest_fs and curr_liab > 0:
         current_ratio = round(curr_assets / curr_liab, 4)
 
-    # Proposed EMI & Debt Service Coverage
+    # Proposed EMI & Debt Service Coverage (never assume missing interest rate, tenure, or 14% inflow proxy)
     req_amt = float(borrower.get("requested_amount_inr") or 0)
-    req_tenure = int(borrower.get("requested_tenure_months") or 36)
-    proposed_emi = calculate_emi(req_amt, proposed_rate_pct, req_tenure)
+    raw_tenure = borrower.get("requested_tenure_months")
+    req_tenure: int | None = int(raw_tenure) if raw_tenure is not None and int(raw_tenure) > 0 else None
+
+    raw_rate = proposed_rate_pct if proposed_rate_pct is not None else borrower.get("proposed_rate_pct")
+    eff_rate: float | None = float(raw_rate) if raw_rate is not None and float(raw_rate) > 0 else None
+
+    proposed_emi: float | None = None
+    if req_amt > 0 and eff_rate is not None and req_tenure is not None:
+        proposed_emi = calculate_emi(req_amt, eff_rate, req_tenure)
+
     monthly_existing_emi = emi_debits / max(months_present, 1)
     shadow_emi_monthly = shadow_emi_debits / max(months_present, 1)
-    total_monthly_obligations = proposed_emi + monthly_existing_emi
-    total_obligations_with_shadow = total_monthly_obligations + shadow_emi_monthly
+    total_monthly_obligations: float | None = (
+        round(proposed_emi + monthly_existing_emi, 2) if proposed_emi is not None else None
+    )
+    total_obligations_with_shadow: float | None = (
+        round(total_monthly_obligations + shadow_emi_monthly, 2)
+        if total_monthly_obligations is not None
+        else None
+    )
 
-    # Monthly cashflow proxy: use EBITDA/12 if available, else 14% margin on pure operating monthly bank credits
-    pure_monthly_credit = (operating_credits / max(months_present, 1)) if months_present > 0 else mean_monthly_credit
-    monthly_surplus = (ebitda / 12.0) if (ebitda and ebitda > 0) else (pure_monthly_credit * 0.14)
+    # Monthly cashflow capacity: verified EBITDA only (preserve positive, zero, negative/unavailable)
+    monthly_surplus: float | None = None
+    if ebitda is not None:
+        if ebitda > 0:
+            monthly_surplus = ebitda / 12.0
+        elif ebitda == 0.0:
+            monthly_surplus = 0.0
+        else:
+            monthly_surplus = None
+
     dscr_bank_verified = (
         round(monthly_surplus / total_monthly_obligations, 4)
-        if total_monthly_obligations > 0
+        if monthly_surplus is not None and total_monthly_obligations is not None and total_monthly_obligations > 0
         else None
     )
     stressed_dscr_20pct_shock = (
         round((monthly_surplus * 0.80) / total_monthly_obligations, 4)
-        if total_monthly_obligations > 0
+        if monthly_surplus is not None and total_monthly_obligations is not None and total_monthly_obligations > 0
         else None
     )
+    trough_obligations = total_monthly_obligations if total_monthly_obligations is not None else monthly_existing_emi
     trough_below_emi_flag = (
-        intra_month_trough_inr is not None and intra_month_trough_inr < total_monthly_obligations
+        intra_month_trough_inr is not None and trough_obligations > 0 and intra_month_trough_inr < trough_obligations
     )
     foir = (
         round(total_monthly_obligations / mean_monthly_credit, 4)
-        if mean_monthly_credit > 0
+        if total_monthly_obligations is not None and mean_monthly_credit > 0
         else None
     )
     true_foir_with_shadow_debt = (
         round(total_obligations_with_shadow / mean_monthly_credit, 4)
-        if mean_monthly_credit > 0
+        if total_obligations_with_shadow is not None and mean_monthly_credit > 0
         else None
     )
     avg_balance_to_emi = (
         round(avg_monthly_balance / total_monthly_obligations, 4)
-        if total_monthly_obligations > 0
+        if total_monthly_obligations is not None and total_monthly_obligations > 0
         else None
     )
 
@@ -311,15 +333,36 @@ def simulate_financial_scenario(
     requested_amount_inr: float,
     tenure_months: int,
     annual_rate_pct: float,
-    monthly_surplus_inr: float,
-    existing_monthly_emi_inr: float,
+    monthly_surplus_inr: float | None,
+    existing_monthly_emi_inr: float | None,
     cashflow_stress_pct: float = 0.0,
 ) -> dict[str, Any]:
     """Interactive scenario simulator for Credit Officers."""
-    stressed_surplus = monthly_surplus_inr * (1.0 - cashflow_stress_pct / 100.0)
     emi = calculate_emi(requested_amount_inr, annual_rate_pct, tenure_months)
-    total_emi = emi + existing_monthly_emi_inr
-    dscr = round(stressed_surplus / total_emi, 4) if total_emi > 0 else None
+    total_emi: float | None = (
+        round(emi + float(existing_monthly_emi_inr), 2)
+        if existing_monthly_emi_inr is not None
+        else None
+    )
+
+    stressed_surplus: float | None
+    if monthly_surplus_inr is None:
+        stressed_surplus = None
+    elif monthly_surplus_inr < 0:
+        # Stress on a deficit widens or preserves negative cash burn rather than shrinking the loss.
+        stressed_surplus = round(monthly_surplus_inr * (1.0 + cashflow_stress_pct / 100.0), 2)
+    else:
+        stressed_surplus = round(monthly_surplus_inr * (1.0 - cashflow_stress_pct / 100.0), 2)
+
+    dscr: float | None = None
+    if (
+        stressed_surplus is not None
+        and stressed_surplus >= 0
+        and total_emi is not None
+        and total_emi > 0
+    ):
+        dscr = round(stressed_surplus / total_emi, 4)
+
     schedule = generate_repayment_schedule(requested_amount_inr, annual_rate_pct, tenure_months, limit_rows=12)
     total_payment = round(emi * tenure_months, 2)
     total_interest = round(max(0.0, total_payment - requested_amount_inr), 2)
@@ -329,8 +372,8 @@ def simulate_financial_scenario(
         "annual_rate_pct": annual_rate_pct,
         "cashflow_stress_pct": cashflow_stress_pct,
         "proposed_emi_inr": emi,
-        "total_monthly_obligations_inr": round(total_emi, 2),
-        "stressed_monthly_surplus_inr": round(stressed_surplus, 2),
+        "total_monthly_obligations_inr": total_emi,
+        "stressed_monthly_surplus_inr": stressed_surplus,
         "projected_dscr": dscr,
         "total_interest_inr": total_interest,
         "total_repayment_inr": total_payment,
