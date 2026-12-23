@@ -15,6 +15,7 @@ from agents.doc_verify.schemas import (
 from agents.doc_verify.steps.decision import make_verification_issue
 from agents.doc_verify.steps.quality_checks import canonical_doc_type
 
+
 def _normalize_constitution_key(constitution: str | None) -> str:
     lower = (constitution or "proprietorship").strip().lower()
     if "proprietor" in lower:

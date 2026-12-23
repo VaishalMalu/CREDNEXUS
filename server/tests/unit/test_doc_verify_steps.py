@@ -17,7 +17,6 @@ from agents.doc_verify.schemas import (
     BorrowerProfile,
     DocumentRecord,
     ExternalVerificationFlags,
-    ExtractedFieldRecord as ExtractedField,
     IssueSeverity,
     LLMDiscrepancyAssessment,
     LLMReasoningReport,
@@ -27,6 +26,7 @@ from agents.doc_verify.schemas import (
     VerificationIssue,
     VerifyApplicationRequest,
 )
+from agents.doc_verify.schemas import ExtractedFieldRecord as ExtractedField
 from agents.doc_verify.steps.completeness import run_completeness_checks
 from agents.doc_verify.steps.deterministic import run_deterministic_validation
 from agents.doc_verify.steps.finalization import enforce_deterministic_lock

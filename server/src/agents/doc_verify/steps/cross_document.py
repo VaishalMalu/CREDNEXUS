@@ -20,6 +20,7 @@ from agents.doc_verify.steps.fuzzy_matching import match_addresses, match_names
 from agents.doc_verify.steps.quality_checks import canonical_doc_type
 from infrastructure.security.pii_masker import mask_gstin, mask_pan
 
+
 def _pct_variance(a: float, b: float) -> float:
     denom = max(abs(a), abs(b), 1.0)
     return round((abs(a - b) / denom) * 100.0, 2)

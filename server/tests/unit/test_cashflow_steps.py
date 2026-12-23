@@ -14,7 +14,10 @@ from agents.cashflow_analysis import (
 )
 from agents.cashflow_analysis.steps.deterministic import build_deterministic_summary
 from agents.cashflow_analysis.steps.document_quality import _assess_financial_document_quality
-from agents.cashflow_analysis.steps.input_adapter import _adapt_cashflow_input, _extract_agent1_state
+from agents.cashflow_analysis.steps.input_adapter import (
+    _adapt_cashflow_input,
+    _extract_agent1_state,
+)
 from agents.cashflow_analysis.steps.reasoning import build_cashflow_fallback_report
 from agents.cashflow_analysis.steps.security import scan_cashflow_inputs
 from config import PlatformSettings
