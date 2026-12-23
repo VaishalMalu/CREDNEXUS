@@ -4,6 +4,8 @@ from agents.cashflow_analysis.agent import (
     CashFlowAnalysisAgent,
     build_cashflow_agent,
     compute_verified_case_financials,
+    get_default_rules,
+    load_rules,
     run_cashflow_workflow,
 )
 from agents.cashflow_analysis.prompts import (
@@ -35,5 +37,7 @@ __all__ = [
     "OcrReconciliationSummary",
     "build_cashflow_agent",
     "compute_verified_case_financials",
+    "get_default_rules",
+    "load_rules",
     "run_cashflow_workflow",
 ]

@@ -12,6 +12,13 @@ from orchestration.contract import (
     FindingSeverity,
     SharedCaseBlackboard,
 )
+from orchestration.lifecycle import (
+    ReasoningRunResult,
+    build_four_stage_workflow,
+    coerce_structured_report,
+    run_conditional_reasoning,
+    scan_text_fields_for_injection,
+)
 from orchestration.memory import build_historical_memory_context
 from orchestration.models import (
     AGNO_AVAILABLE,
@@ -73,6 +80,7 @@ __all__ = [
     "DeterministicToolRegistry",
     "FindingSeverity",
     "MasterUnderwritingOrchestrator",
+    "ReasoningRunResult",
     "RegisteredTool",
     "SharedCaseBlackboard",
     "UnderwritingRunConfig",
@@ -80,10 +88,14 @@ __all__ = [
     "build_agno_orchestrator_team",
     "build_agno_specialist",
     "build_agno_workflow",
+    "build_four_stage_workflow",
     "build_historical_memory_context",
     "build_underwriting_team",
     "build_underwriting_workflow",
+    "coerce_structured_report",
     "get_orchestrator",
     "hash_payload",
     "resolve_platform_settings",
+    "run_conditional_reasoning",
+    "scan_text_fields_for_injection",
 ]

@@ -61,11 +61,39 @@ def test_server_layout_and_consolidated_packages() -> None:
     assert (infra_root / "security" / "guardrails.py").is_file()
     assert (infra_root / "security" / "__init__.py").is_file()
 
-    # Active specialist agents
+    # Active specialist agents follow standardized workflow-driven layout
     for agent_name in ("doc_verify", "cashflow_analysis"):
         agent_dir = agents_root / agent_name
-        for fname in ("__init__.py", "agent.py", "prompts.py", "schemas.py", "tools.py"):
-            assert (agent_dir / fname).is_file()
+        for fname in (
+            "__init__.py",
+            "agent.py",
+            "workflow.py",
+            "prompts.py",
+            "schemas.py",
+            "tools.py",
+            "rules.yaml",
+            "rules.py",
+        ):
+            assert (agent_dir / fname).is_file(), f"Missing {agent_name}/{fname}"
+
+        steps_dir = agent_dir / "steps"
+        assert steps_dir.is_dir(), f"Missing {agent_name}/steps/"
+        for step_file in (
+            "__init__.py",
+            "security.py",
+            "deterministic.py",
+            "reasoning.py",
+            "finalization.py",
+        ):
+            assert (steps_dir / step_file).is_file(), f"Missing {agent_name}/steps/{step_file}"
+
+        # Keep agent.py and workflow.py concise and readable
+        assert len((agent_dir / "agent.py").read_text(encoding="utf-8").splitlines()) <= 320
+        assert len((agent_dir / "workflow.py").read_text(encoding="utf-8").splitlines()) <= 220
+
+    # Monolithic legacy files removed
+    assert not (agents_root / "doc_verify" / "validators.py").exists()
+    assert not (agents_root / "cashflow_analysis" / "transaction_analyzer.py").exists()
 
 
 def test_standardized_agent_contracts_and_agno_wiring() -> None:

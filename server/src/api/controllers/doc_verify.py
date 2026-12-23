@@ -14,7 +14,7 @@ from agents.doc_verify.schemas import (
     ReviewResolutionRequest,
     VerifyApplicationRequest,
 )
-from agents.doc_verify.validators import RAPIDFUZZ_AVAILABLE
+from agents.doc_verify.steps.fuzzy_matching import RAPIDFUZZ_AVAILABLE
 from config import PlatformSettings, get_platform_settings
 from infrastructure.database.doc_verify_store import (
     InMemoryDocVerifyStore,

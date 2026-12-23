@@ -12,7 +12,7 @@ from litestar.response import File
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agents.cashflow_analysis.agent import compute_verified_case_financials
+from agents.cashflow_analysis import compute_verified_case_financials
 from infrastructure.database.models import (
     AgentExecutionLogORM,
     AgentFindingORM,

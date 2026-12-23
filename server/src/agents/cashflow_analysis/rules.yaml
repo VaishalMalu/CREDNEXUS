@@ -1,0 +1,61 @@
+# CredNexus Cash-Flow Analysis Agent Ruleset
+# Configurable thresholds, document checklists, keywords, and guard field lists.
+
+ruleset_version: "1.0.0"
+
+ocr_confidence_threshold: 0.70
+ocr_reconciliation_tolerance_pct: 0.10
+gst_bank_mismatch_gap_threshold: 0.25
+security_max_transactions_scanned: 200
+default_confidence: 0.92
+
+financial_checklist_codes:
+  - BANK_STATEMENT_6M
+  - ITR_2Y
+  - AUDITED_FS_2Y
+  - AUDITOR_DIRECTOR_REPORT
+  - FINANCIAL_PROJECTIONS
+
+financial_doc_types:
+  - BANK_STATEMENT
+  - GST_RETURN
+  - ITR
+  - FINANCIAL_STATEMENT
+
+financial_doc_keywords:
+  BANK_STATEMENT: [BANK, STATEMENT]
+  ITR: [ITR]
+  FINANCIAL_STATEMENT: [BALANCE_SHEET, FINANCIAL, PROFIT_LOSS, AUDITED]
+  GST_RETURN: [GST, GSTR]
+
+outside_liability_fields:
+  - working_capital_loans
+  - term_loans
+  - current_maturities_term_loans
+  - trade_payables
+  - other_current_liabilities
+
+debt_category_fields:
+  - working_capital_loans
+  - term_loans
+  - current_maturities_term_loans
+
+current_ratio_liab_fields:
+  - working_capital_loans
+  - current_maturities_term_loans
+  - trade_payables
+  - other_current_liabilities
+
+current_ratio_asset_fields:
+  - inventory
+  - trade_receivables
+  - cash_and_bank
+  - other_current_assets
+
+loan_term_dependent_metrics:
+  - proposed_emi_inr
+  - dscr_bank_verified
+  - stressed_dscr_20pct_shock
+  - foir
+  - avg_balance_to_emi
+  - true_foir_with_shadow_debt

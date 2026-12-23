@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from agents.cashflow_analysis.agent import CashFlowAnalysisAgent
-from agents.cashflow_analysis.transaction_analyzer import (
+from agents.cashflow_analysis import CashFlowAnalysisAgent
+from agents.cashflow_analysis.steps.transaction_analysis import (
     CAT_BUSINESS_SALES,
     CAT_EXISTING_LOAN_REPAYMENTS,
     CAT_INTERNAL_TRANSFER,

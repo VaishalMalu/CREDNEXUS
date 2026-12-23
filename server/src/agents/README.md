@@ -31,6 +31,8 @@ src/
 
 ## Adding Agent N+1
 
-1. Create `server/src/agents/<agent_name>/` with `__init__.py`, `prompts.py`, `schemas.py`, `tools.py`, and `agent.py` (subclassing `BaseUnderwritingAgent`).
+See [AGENT_DEVELOPMENT.md](../../../AGENT_DEVELOPMENT.md) for the full standardized architecture guide, four-stage Agno lifecycle, shared helpers, and testing checklist.
+
+1. Create `server/src/agents/<agent_name>/` with `__init__.py`, `agent.py`, `workflow.py`, `prompts.py`, `schemas.py`, `tools.py`, `rules.yaml`, `rules.py`, and `steps/` (`security.py`, `deterministic.py`, `reasoning.py`, `finalization.py`, plus domain step modules).
 2. Register the agent in `server/src/orchestration/orchestrator.py` (`PIPELINE_ORDER`, `DELTA_AFFECTED_AGENTS`, and `MasterUnderwritingOrchestrator.__init__`).
 3. If exposing new HTTP routes, add a thin Litestar controller under `server/src/api/controllers/` and mount it in `server/src/main.py`.
