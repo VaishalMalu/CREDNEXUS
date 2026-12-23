@@ -57,19 +57,21 @@ async def test_full_underwriting_journey(tmp_path: Path):
         assert create_res.status_code == 201
         case_id = create_res.json()["case_id"]
 
-        # 4. Run multi-agent underwriting
+        # 4. Run active underwriting agents (doc_verify_agent + cashflow_agent)
         run_res = await client.post(
             f"/api/v1/underwriting/cases/{case_id}/run",
             headers=headers,
             json={"changed_modules": None, "trigger": "e2e_test"},
         )
         assert run_res.status_code == 201
-        assert run_res.json()["cam_id"] is not None
+        execs = {e["agent_name"]: e["status"] for e in run_res.json()["executions"]}
+        assert list(execs.keys()) == ["doc_verify_agent", "cashflow_agent"]
+        assert execs["cashflow_agent"] in ("COMPLETED", "FALLBACK_APPLIED")
 
-        # 5. Download generated CAM PDF
-        pdf_res = await client.get(f"/api/v1/underwriting/cases/{case_id}/cam/pdf", headers=headers)
-        assert pdf_res.status_code == 200
-        assert pdf_res.content[:4] == b"%PDF"
+        # 5. Verify workspace reflects computed cash-flow summary
+        ws_res = await client.get(f"/api/v1/underwriting/cases/{case_id}", headers=headers)
+        assert ws_res.status_code == 200
+        assert "cashflow_summary" in ws_res.json()
 
         # 6. Human Officer Approves & Posts to Mock Ledger
         dec_res = await client.post(

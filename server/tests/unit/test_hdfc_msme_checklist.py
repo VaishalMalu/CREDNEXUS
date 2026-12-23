@@ -70,8 +70,8 @@ def test_rbi_20_lakh_collateral_free_cap_kfs_and_stp_routing():
 
 @pytest.mark.asyncio
 async def test_tool_registry_and_adversarial_a2a_objection_loop():
-    from agents.core.tool_registry import GLOBAL_TOOL_REGISTRY
-    from agents.orchestrator import MasterUnderwritingOrchestrator
+    from orchestration.orchestrator import MasterUnderwritingOrchestrator
+    from orchestration.tool_registry import GLOBAL_TOOL_REGISTRY
 
     schemas = GLOBAL_TOOL_REGISTRY.list_schemas()
     assert len(schemas) == 5
@@ -101,8 +101,10 @@ async def test_tool_registry_and_adversarial_a2a_objection_loop():
             "bureau": {"promoter_bureau_score": 730, "max_dpd_12m": 0, "written_off_flag": 0, "total_outstanding_inr": 0},
         },
     )
-    assert any(m.message_type == "OBJECTION" and m.sender_agent == "fraud_agent" for m in bb.a2a_messages)
-    assert any("A2A OBJECTION COVENANT" in m for m in bb.loan_proposal["risk_mitigations"])
+    assert any(
+        m.message_type == "EVIDENCE_GAP" and m.sender_agent == "cashflow_agent"
+        for m in bb.a2a_messages
+    )
 
 
 def test_inflow_purity_shadow_debt_counter_offers_and_borrower_queries():

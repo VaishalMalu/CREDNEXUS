@@ -30,23 +30,13 @@ from agents.cashflow_analysis.schemas import (
 )
 from agents.cashflow_analysis.tools import CashFlowToolkit
 from agents.cashflow_analysis.transaction_analyzer import analyze_bank_transactions
-from agents.core.agno_models import DeterministicFallbackModel, build_agno_model
-from agents.core.base import BaseUnderwritingAgent, _hash_payload
-from agents.core.contract import (
-    AgentExecutionRequest,
-    AgentExecutionResult,
-    AgentExecutionStatus,
-    AgentFindingDTO,
-    FindingSeverity,
-    SharedCaseBlackboard,
-)
-from agents.core.guardrails import default_agent_guardrails
-from config import PlatformSettings, get_platform_settings, get_settings
+from config import PlatformSettings
 from infrastructure.audit import compute_snapshot_hash
-from infrastructure.security.output_guard import verify_source_immutability
-from infrastructure.security.pii_masker import mask_pii
-from infrastructure.security.prompt_injection_guard import (
+from infrastructure.security import (
+    default_agent_guardrails,
+    mask_pii,
     scan_document_fields,
+    verify_source_immutability,
     wrap_untrusted_payload,
 )
 from modules.document_intelligence.application.services.pdf_extractor import (
@@ -56,6 +46,20 @@ from modules.document_intelligence.domain.schemas import ExtractedCaseDocumentPa
 from modules.financial_engine.application.services.calculator import (
     calculate_emi,
     compute_case_financial_metrics,
+)
+from orchestration.base import BaseUnderwritingAgent, hash_payload
+from orchestration.contract import (
+    AgentExecutionRequest,
+    AgentExecutionResult,
+    AgentExecutionStatus,
+    AgentFindingDTO,
+    FindingSeverity,
+    SharedCaseBlackboard,
+)
+from orchestration.models import (
+    DeterministicFallbackModel,
+    build_agno_model,
+    resolve_platform_settings,
 )
 
 logger = logging.getLogger(__name__)
@@ -372,9 +376,9 @@ def _extract_agent1_state(
     blackboard: SharedCaseBlackboard | None,
     context: dict[str, Any],
 ) -> dict[str, Any]:
-    """Read Agent 1 outputs from SharedCaseBlackboard with standalone/delta fallbacks."""
+    """Read upstream Document Verification outputs from SharedCaseBlackboard with fallbacks."""
     doc_runs = (
-        [r for r in blackboard.execution_history if r.agent_name == "document_agent"]
+        [r for r in blackboard.execution_history if r.agent_name == "doc_verify_agent"]
         if blackboard is not None
         else []
     )
@@ -401,7 +405,7 @@ def _extract_agent1_state(
         [
             m
             for m in blackboard.a2a_messages
-            if m.sender_agent == "document_agent" and m.recipient_agent == "cashflow_agent"
+            if m.sender_agent == "doc_verify_agent" and m.recipient_agent == "cashflow_agent"
         ]
         if blackboard is not None
         else []
@@ -647,8 +651,8 @@ def _collect_extracted_document_data(
         elif isinstance(candidate, dict):
             try:
                 packages.append(ExtractedCaseDocumentPackage.model_validate(candidate))
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001 - skip malformed optional package
+                logger.debug("Skipping invalid ExtractedCaseDocumentPackage: %s", exc)
 
     raw_extractions: list[dict[str, Any]] = []
     seen_doc_keys: set[str] = set()
@@ -1426,8 +1430,8 @@ def _reconcile_ocr_vs_database(
         sf = ext.get("structured_fields") if isinstance(ext.get("structured_fields"), dict) else {}
         raw_lineage = ext.get("field_lineage") if isinstance(ext.get("field_lineage"), dict) else {}
 
-        def _page_for(key: str) -> int:
-            ptr = raw_lineage.get(key)
+        def _page_for(key: str, lineage_map: dict[str, Any] = raw_lineage) -> int:
+            ptr = lineage_map.get(key)
             return int(ptr.get("page_number", 1)) if isinstance(ptr, dict) else 1
 
         if doc_type == "FINANCIAL_STATEMENT" and latest_db_fs is not None:
@@ -2047,26 +2051,13 @@ class _CashFlowReasoningOutput:
     tokens_out: int = 0
 
 
-def _resolve_cashflow_settings(settings: PlatformSettings | None = None) -> PlatformSettings:
-    """Resolve PlatformSettings, honoring main app `deterministic_rules` when set."""
-    if settings is not None:
-        return settings
-    platform_cfg = get_platform_settings()
-    app_cfg = get_settings()
-    if app_cfg.llm_primary_provider == "deterministic_rules":
-        return platform_cfg.model_copy(
-            update={"llm_primary_provider": "deterministic_only", "enable_llm_reasoning": False}
-        )
-    return platform_cfg
-
-
 def build_cashflow_agent(
     settings: PlatformSettings | None = None,
     *,
     model: Any | None = None,
 ) -> Agent:
     """Build the native Agno ``Agent`` for Cash-Flow Analysis (mirrors `doc_verify`)."""
-    cfg = _resolve_cashflow_settings(settings)
+    cfg = resolve_platform_settings(settings)
     if model is None:
         model, _, _ = build_agno_model(cfg)
     return Agent(
@@ -2110,7 +2101,8 @@ def _coerce_cashflow_report(
             text = "\n".join(lines[1:-1] if lines and lines[-1].startswith("```") else lines[1:])
         try:
             return CashFlowNarrativeReport.model_validate(json.loads(text.strip()))
-        except Exception:
+        except Exception as exc:  # noqa: BLE001 - wrap non-JSON narrative cleanly
+            logger.debug("Using raw text fallback for CashFlowNarrativeReport: %s", exc)
             return CashFlowNarrativeReport(
                 executive_summary=text or summary,
                 data_quality_notes=list(flags),
@@ -2211,13 +2203,14 @@ async def run_cashflow_workflow(
     enable_llm: bool | None = None,
 ) -> AgentExecutionResult:
     """Execute Cash-Flow Analysis as a native Agno Workflow (mirrors `doc_verify`)."""
-    cfg = _resolve_cashflow_settings(settings)
+    cfg = resolve_platform_settings(settings)
     llm_enabled = cfg.enable_llm_reasoning if enable_llm is None else enable_llm
     started_at = datetime.now(UTC)
     t0 = time.perf_counter()
     st = _CashFlowWorkflowState()
 
     def scan_security(_: StepInput) -> StepOutput:
+        step_t0 = time.perf_counter()
         for idx, doc in enumerate(context.get("documents") or []):
             if isinstance(doc, dict):
                 flags, _ = scan_document_fields(
@@ -2232,9 +2225,16 @@ async def run_cashflow_workflow(
                     field_prefix=f"txn[{idx}].narration",
                 )
                 st.prompt_injection_flags.extend(flags)
+        logger.info(
+            "[cashflow_agent] step=security_scan case_id=%s flags=%d duration_ms=%d",
+            request.case_id,
+            len(st.prompt_injection_flags),
+            int((time.perf_counter() - step_t0) * 1000),
+        )
         return StepOutput(content={"flags": len(st.prompt_injection_flags)})
 
     def run_deterministic(_: StepInput) -> StepOutput:
+        step_t0 = time.perf_counter()
         verified = compute_verified_case_financials(
             context,
             case_id=request.case_id,
@@ -2263,10 +2263,22 @@ async def run_cashflow_workflow(
             f"Data quality={spec_outputs['data_quality']} "
             f"(Agent 1={doc_quality.agent1_status}, flags={len(spec_outputs['flags'])})."
         )
+        logger.info(
+            "[cashflow_agent] step=deterministic_cashflow case_id=%s data_quality=%s dscr_existing=%s dscr_after=%s flags=%d findings=%d upstream_doc_verify=%s duration_ms=%d",
+            request.case_id,
+            spec_outputs["data_quality"],
+            spec_outputs["dscr_existing_only"],
+            spec_outputs["dscr_after_proposed_loan"],
+            len(spec_outputs["flags"]),
+            len(verified["all_findings"]),
+            doc_quality.agent1_status,
+            int((time.perf_counter() - step_t0) * 1000),
+        )
         return StepOutput(content={"data_quality": spec_outputs["data_quality"]})
 
     async def run_llm(_: StepInput) -> StepOutput:
         assert st.verified is not None
+        step_t0 = time.perf_counter()
         st.reasoning = await _run_cashflow_reasoning_agent(
             settings=cfg,
             application_id=st.verified["spec_outputs"]["application_id"],
@@ -2274,12 +2286,21 @@ async def run_cashflow_workflow(
             metrics=st.verified["metrics"],
             flags=list(st.verified["spec_outputs"]["flags"]),
         )
+        logger.info(
+            "[cashflow_agent] step=agno_reasoning_agent case_id=%s provider=%s model=%s fallback=%s duration_ms=%d",
+            request.case_id,
+            st.reasoning.provider,
+            st.reasoning.model,
+            st.reasoning.fallback_used,
+            int((time.perf_counter() - step_t0) * 1000),
+        )
         return StepOutput(
             content={"provider": st.reasoning.provider, "fallback": st.reasoning.fallback_used}
         )
 
     def enforce_and_finalize(_: StepInput) -> StepOutput:
         assert st.verified is not None
+        step_t0 = time.perf_counter()
         merged_inputs = st.verified["merged_inputs"]
         tx_analysis = st.verified["tx_analysis"]
         cat_summary = st.verified["cat_summary"]
@@ -2313,7 +2334,7 @@ async def run_cashflow_workflow(
         agent.emit_a2a_message(
             blackboard,
             request,
-            recipient_agent="credit_risk_agent",
+            recipient_agent="orchestrator",
             message_type=(
                 "EVIDENCE_GAP" if mismatch is not None and mismatch > 0.25 else "FINDING_REPORT"
             ),
@@ -2413,8 +2434,18 @@ async def run_cashflow_workflow(
             fallback_level="explicit_fallback" if reasoning.fallback_used else "primary",
             tokens_in=reasoning.tokens_in,
             tokens_out=reasoning.tokens_out,
-            input_hash=_hash_payload(request.input_payload),
-            output_hash=_hash_payload(metrics),
+            input_hash=hash_payload(request.input_payload),
+            output_hash=hash_payload(metrics),
+        )
+        logger.info(
+            "[cashflow_agent] step=enforce_and_finalize case_id=%s status=%s a2a_type=%s data_quality=%s llm_ran=%s duration_ms=%d total_ms=%d",
+            request.case_id,
+            st.result.status.value,
+            "EVIDENCE_GAP" if mismatch is not None and mismatch > 0.25 else "FINDING_REPORT",
+            spec_outputs["data_quality"],
+            st.reasoning is not None,
+            int((time.perf_counter() - step_t0) * 1000),
+            st.result.duration_ms,
         )
         return StepOutput(content={"status": st.result.status.value})
 

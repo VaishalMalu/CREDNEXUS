@@ -1,20 +1,18 @@
-"""Agno Agent, Team & Workflow Runtime Adapter for CredNexus.
+"""Consolidated Agno Model Factory, Router Adapter, and Team/Workflow Builders.
 
-Bridges ``agno.agent.Agent``, ``agno.team.Team``, and ``agno.workflow.Workflow``
-(Agno 3.3+) with CredNexus's ``LLMProviderRouter`` so every feature specialist
-and orchestrator runs through Agno's native execution lifecycle (``arun``) with
-PII masking, prompt-injection defense, Ollama/OpenAI-compatible HTTP routing,
-and explicit deterministic fallback.
+Unifies the previously separate ``agno_models.py`` and ``runtime.py`` modules so
+every specialist agent and the orchestrator share a single model initialization,
+fallback, and native Agno construction path.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Iterator, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from config import get_settings
+from config import PlatformSettings, get_platform_settings, get_settings
 from infrastructure.llm.provider import LLMProviderRouter, LLMResponse
 
 logger = logging.getLogger(__name__)
@@ -36,6 +34,46 @@ except ImportError:
     AGNO_AVAILABLE = False
 
 
+@dataclass
+class DeterministicFallbackModel(AgnoBaseModel):  # type: ignore[misc]
+    """Agno-compatible fallback model when deterministic mode is set or LLM init fails."""
+
+    id: str = "crednexus-deterministic-v1"
+    name: str | None = "DeterministicFallbackModel"
+    provider: str | None = "deterministic_only"
+    fallback_reason: str = "deterministic_only_mode"
+    response_factory: Callable[[], tuple[str, Any]] | None = field(default=None, repr=False)
+
+    def _build(self) -> Any:
+        if self.response_factory is not None:
+            content, parsed = self.response_factory()
+            if AGNO_AVAILABLE and AgnoModelResponse is not None:
+                return AgnoModelResponse(role="assistant", content=content, parsed=parsed)
+            return content
+        body = f'{{"fallback_reason": "{self.fallback_reason}"}}'
+        if AGNO_AVAILABLE and AgnoModelResponse is not None:
+            return AgnoModelResponse(role="assistant", content=body)
+        return body
+
+    def invoke(self, *args: Any, **kwargs: Any) -> Any:
+        return self._build()
+
+    async def ainvoke(self, *args: Any, **kwargs: Any) -> Any:
+        return self._build()
+
+    def invoke_stream(self, *args: Any, **kwargs: Any) -> Iterator[Any]:
+        yield self._build()
+
+    async def ainvoke_stream(self, *args: Any, **kwargs: Any) -> AsyncIterator[Any]:
+        yield self._build()
+
+    def _parse_provider_response(self, response: Any, **kwargs: Any) -> Any:
+        return self._build()
+
+    def _parse_provider_response_delta(self, response_delta: Any) -> Any:
+        return self._build()
+
+
 if AGNO_AVAILABLE:
 
     @dataclass
@@ -53,8 +91,14 @@ if AGNO_AVAILABLE:
             system_parts: list[str] = []
             user_parts: list[str] = []
             for msg in messages or []:
-                role = getattr(msg, "role", None) or (msg.get("role") if isinstance(msg, dict) else "user")
-                raw_content = getattr(msg, "content", None) if not isinstance(msg, dict) else msg.get("content")
+                role = getattr(msg, "role", None) or (
+                    msg.get("role") if isinstance(msg, dict) else "user"
+                )
+                raw_content = (
+                    getattr(msg, "content", None)
+                    if not isinstance(msg, dict)
+                    else msg.get("content")
+                )
                 text = str(raw_content or "").strip()
                 if not text:
                     continue
@@ -63,7 +107,8 @@ if AGNO_AVAILABLE:
                 elif role == "user":
                     user_parts.append(text)
             sys_prompt = "\n".join(system_parts) or (
-                "You are a CredNexus MSME underwriting specialist. Never alter deterministic numbers."
+                "You are a CredNexus MSME underwriting specialist. "
+                "Never alter deterministic numbers."
             )
             usr_prompt = "\n".join(user_parts) or self.deterministic_summary
             return sys_prompt, usr_prompt
@@ -122,27 +167,114 @@ else:
             self.last_llm_response: LLMResponse | None = None
 
 
+def resolve_platform_settings(settings: PlatformSettings | None = None) -> PlatformSettings:
+    """Resolve PlatformSettings, honoring main app `deterministic_rules` when set."""
+    if settings is not None:
+        return settings
+    platform_cfg = get_platform_settings()
+    app_cfg = get_settings()
+    if app_cfg.llm_primary_provider == "deterministic_rules":
+        return platform_cfg.model_copy(
+            update={"llm_primary_provider": "deterministic_only", "enable_llm_reasoning": False}
+        )
+    return platform_cfg
+
+
+def build_agno_model(
+    settings: PlatformSettings | None = None,
+    *,
+    fallback_factory: Callable[[], tuple[str, Any]] | None = None,
+) -> tuple[Any, bool, str | None]:
+    """Return `(model, is_fallback, fallback_reason)` for the configured provider."""
+    cfg = resolve_platform_settings(settings)
+    provider = cfg.llm_primary_provider
+
+    def _fallback(reason: str, is_fb: bool = True) -> tuple[Any, bool, str]:
+        if is_fb:
+            logger.warning("Falling back to deterministic model (%s)", reason)
+        return (
+            DeterministicFallbackModel(fallback_reason=reason, response_factory=fallback_factory),
+            is_fb,
+            reason,
+        )
+
+    if not cfg.enable_llm_reasoning or provider in ("deterministic_only", "deterministic_rules"):
+        reason = (
+            "llm_reasoning_disabled"
+            if not cfg.enable_llm_reasoning
+            else "configured_deterministic_only"
+        )
+        return _fallback(reason, is_fb=provider not in ("deterministic_only", "deterministic_rules"))
+
+    try:
+        if provider == "ollama":
+            from agno.models.ollama import Ollama  # type: ignore
+
+            return (
+                Ollama(
+                    id=cfg.llm_primary_model,
+                    host=cfg.ollama_base_url,
+                    options={"temperature": 0.1},
+                ),
+                False,
+                None,
+            )
+        if provider in ("openai", "openai_compatible"):
+            if not cfg.openai_api_key:
+                return _fallback("openai_api_key_missing")
+            from agno.models.openai import OpenAIChat  # type: ignore
+
+            kwargs: dict[str, Any] = {
+                "id": cfg.llm_primary_model,
+                "api_key": cfg.openai_api_key,
+                "temperature": 0.1,
+            }
+            if cfg.openai_base_url:
+                kwargs["base_url"] = cfg.openai_base_url
+            return OpenAIChat(**kwargs), False, None
+        if provider == "google":
+            if not cfg.google_api_key:
+                return _fallback("google_api_key_missing")
+            from agno.models.google import Gemini  # type: ignore
+
+            return (
+                Gemini(
+                    id=cfg.llm_primary_model,
+                    api_key=cfg.google_api_key,
+                    temperature=0.1,
+                ),
+                False,
+                None,
+            )
+    except Exception as exc:  # noqa: BLE001 - explicit logged fallback
+        return _fallback(f"{provider}_model_init_failed: {type(exc).__name__}")
+
+    return _fallback(f"unknown_provider:{provider}")
+
+
 def build_agno_specialist(
     name: str,
     instructions: str | list[str],
     llm_router: LLMProviderRouter | None = None,
     *,
     role: str | None = None,
+    model: Any | None = None,
     tools: Sequence[Any] | None = None,
     pre_hooks: Sequence[Any] | None = None,
     output_schema: type[Any] | None = None,
     telemetry: bool = False,
 ) -> Any | None:
-    """Instantiate an Agno ``Agent`` wired to ``CredNexusAgnoModel`` and optional tools/guardrails."""
+    """Instantiate a native Agno ``Agent`` with optional tools, guardrails, and schema."""
     if not AGNO_AVAILABLE or AgnoAgent is None:
         return None
-    settings = get_settings()
-    model = CredNexusAgnoModel(
-        id=settings.llm_primary_model,
-        name=f"{name}Model",
-        provider=settings.llm_primary_provider,
-        llm_router=llm_router or LLMProviderRouter(),
-    )
+    if model is None:
+        settings = get_settings()
+        model = CredNexusAgnoModel(
+            id=settings.llm_primary_model,
+            name=f"{name}Model",
+            provider=settings.llm_primary_provider,
+            llm_router=llm_router or LLMProviderRouter(),
+        )
     kwargs: dict[str, Any] = {
         "name": name,
         "model": model,
@@ -169,7 +301,7 @@ def build_agno_orchestrator_team(
     instructions: str | None = None,
     telemetry: bool = False,
 ) -> Any | None:
-    """Instantiate an Agno ``Team`` coordinating all underwriting specialists."""
+    """Instantiate a native Agno ``Team`` coordinating all registered specialists."""
     if not AGNO_AVAILABLE or AgnoTeam is None:
         return None
     valid_members = [m for m in members if m is not None]
@@ -188,8 +320,8 @@ def build_agno_orchestrator_team(
         model=model,
         instructions=instructions
         or (
-            "Coordinate specialist MSME underwriting agents over the shared blackboard "
-            "and synthesize deterministic evidence without altering computed numbers."
+            "Coordinate registered MSME underwriting specialist agents over the shared "
+            "blackboard and synthesize deterministic evidence without altering computed numbers."
         ),
         markdown=False,
         telemetry=telemetry,
@@ -202,45 +334,7 @@ def build_agno_workflow(
     *,
     description: str = "",
 ) -> Any | None:
-    """Instantiate an Agno ``Workflow`` when Agno is installed."""
+    """Instantiate a native Agno ``Workflow`` when Agno is installed."""
     if not AGNO_AVAILABLE or AgnoWorkflow is None:
         return None
-    return AgnoWorkflow(name=name, description=description, steps=steps)
-
-
-async def run_agno_specialist(
-    agno_agent: Any | None,
-    *,
-    system_prompt: str,
-    user_prompt: str,
-    deterministic_summary: str,
-    llm_router: LLMProviderRouter,
-) -> LLMResponse:
-    """Execute ``agno_agent.arun(...)`` and return verified ``LLMResponse`` telemetry."""
-    if agno_agent is not None and AGNO_AVAILABLE:
-        model = getattr(agno_agent, "model", None)
-        if isinstance(model, CredNexusAgnoModel):
-            model.deterministic_summary = deterministic_summary
-            model.last_llm_response = None
-        try:
-            run_output = await agno_agent.arun(user_prompt)
-            if isinstance(model, CredNexusAgnoModel) and model.last_llm_response is not None:
-                return model.last_llm_response
-            content = str(getattr(run_output, "content", "") or "").strip() or deterministic_summary
-            return LLMResponse(
-                content=content,
-                provider=str(getattr(model, "provider", None) or "agno_runtime"),
-                model=str(getattr(model, "id", None) or "agno-agent"),
-                fallback_level="primary",
-                latency_ms=0,
-                tokens_in=max(1, len(user_prompt.split())),
-                tokens_out=max(1, len(content.split())),
-            )
-        except Exception as exc:  # noqa: BLE001 - explicit fallback to deterministic router
-            logger.warning("Agno specialist run fell back to LLMProviderRouter: %s", exc)
-
-    return await llm_router.generate_explanation(
-        system_prompt=system_prompt,
-        user_prompt=user_prompt,
-        deterministic_summary=deterministic_summary,
-    )
+    return AgnoWorkflow(name=name, description=description, steps=steps, telemetry=False)

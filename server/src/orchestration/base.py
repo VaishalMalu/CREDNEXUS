@@ -1,4 +1,4 @@
-"""Base A2A-compatible Agent abstraction for CredNexus feature agents."""
+"""Base A2A-compatible Agent abstraction for CredNexus specialist agents."""
 
 from __future__ import annotations
 
@@ -10,19 +10,24 @@ from abc import ABC, abstractmethod
 from datetime import UTC, datetime
 from typing import Any
 
-from agents.core.contract import (
+from infrastructure.llm.provider import LLMProviderRouter
+from orchestration.contract import (
     A2AMessage,
     AgentExecutionRequest,
     AgentExecutionResult,
     AgentExecutionStatus,
     SharedCaseBlackboard,
 )
-from infrastructure.llm.provider import LLMProviderRouter
 
 
-def _hash_payload(payload: Any) -> str:
+def hash_payload(payload: Any) -> str:
+    """Compute a compact SHA-256 hash of a JSON-serializable payload."""
     raw = json.dumps(payload, sort_keys=True, default=str)
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+    return hashlib.sha256(raw.encode()).hexdigest()[:32]
+
+
+# Backwards-compatible internal alias
+_hash_payload = hash_payload
 
 
 class BaseUnderwritingAgent(ABC):
@@ -92,8 +97,7 @@ class BaseUnderwritingAgent(ABC):
         started_at = datetime.now(UTC)
         start_perf = time.perf_counter()
         try:
-            result = await self.execute(req, blackboard, context)
-            return result
+            return await self.execute(req, blackboard, context)
         except Exception as exc:  # noqa: BLE001 - isolate specialist failures into FAILED contract
             ended_at = datetime.now(UTC)
             return AgentExecutionResult(
@@ -108,6 +112,6 @@ class BaseUnderwritingAgent(ABC):
                 duration_ms=int((time.perf_counter() - start_perf) * 1000),
                 model_provider="none",
                 model_name="none",
-                input_hash=_hash_payload(req.input_payload),
+                input_hash=hash_payload(req.input_payload),
                 output_hash="",
             )

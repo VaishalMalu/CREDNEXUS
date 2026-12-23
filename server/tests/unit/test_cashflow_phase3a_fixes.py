@@ -7,8 +7,6 @@ from pathlib import Path
 import pytest
 
 from agents.cashflow_analysis import CashFlowAnalysisAgent
-from agents.core.contract import SharedCaseBlackboard
-from agents.orchestrator import MasterUnderwritingOrchestrator
 from modules.credit_risk.application.services.classical_scorers import score_thin_file_pd
 from modules.document_intelligence.domain.schemas import (
     BankStatementFields,
@@ -16,6 +14,8 @@ from modules.document_intelligence.domain.schemas import (
     ExtractedCaseDocumentPackage,
     SourceLineagePointer,
 )
+from orchestration.contract import SharedCaseBlackboard
+from orchestration.orchestrator import MasterUnderwritingOrchestrator
 
 
 def _complete_6m_context(*, ebitda: float = 1_800_000.0, rate_pct: float | None = 12.0) -> dict:
@@ -147,12 +147,12 @@ async def test_fix3_existing_debt_three_values_distinct_and_available_to_credit_
     assert bb.financial_metrics["dscr_bank_verified"] > out["dscr_after_proposed_loan"]
     assert any(f.category == "EXISTING_DEBT_MISMATCH" for f in cf_res.findings)
 
-    # Verify CreditRiskAgent received all 3 debt fields via A2A & logged limitation
-    debt_ctx = bb.risk_assessment["debt_service_context"]
-    assert debt_ctx["bank_observed_monthly_emi"] == 30_000.0
-    assert debt_ctx["declared_monthly_repayments"] == 50_000.0
-    assert debt_ctx["effective_monthly_debt_service"] == 50_000.0
-    assert any("Borrower-declared monthly repayments" in lim for lim in bb.risk_assessment["data_limitations"])
+    # Verify CashFlow emitted all 3 debt fields via A2A to orchestrator
+    cf_msg = next(m for m in bb.a2a_messages if m.sender_agent == "cashflow_agent")
+    assert cf_msg.recipient_agent == "orchestrator"
+    assert cf_msg.payload["bank_observed_monthly_emi"] == 30_000.0
+    assert cf_msg.payload["declared_monthly_repayments"] == 50_000.0
+    assert cf_msg.payload["effective_monthly_debt_service"] == 50_000.0
 
 
 @pytest.mark.asyncio
@@ -338,11 +338,6 @@ async def test_fix8_orchestrator_missing_rate_with_active_dscr_policy_and_cam_na
     orch = MasterUnderwritingOrchestrator()
     bb = await orch.run_case(case_id="CASE_POL_NA", borrower_id="BORR_FIX_01", context=ctx)
 
-    assert len(bb.execution_history) == 7
+    assert [r.agent_name for r in bb.execution_history] == ["doc_verify_agent", "cashflow_agent"]
     assert bb.financial_metrics["dscr_bank_verified"] is None
-    assert bb.policy_evaluations[0]["policy_id"] == "POL008"
-    assert bb.policy_evaluations[0]["result"] == "DATA_MISSING"
-    dscr_drv = next(d for d in bb.risk_assessment["shap_feature_drivers"] if d["feature"] == "dscr_bank_verified")
-    assert dscr_drv["value"] == "MISSING"
-    assert "Nonex" not in bb.cam_summary["executive_summary"]
-    assert "N/A" in bb.cam_summary["executive_summary"]
+    assert bb.financial_metrics["proposed_emi_inr"] is None

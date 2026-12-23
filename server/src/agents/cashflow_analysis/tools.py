@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from agents.core.tool_registry import AgnoToolkit
 from modules.financial_engine.application.services.calculator import (
     compute_case_financial_metrics,
     simulate_financial_scenario,
 )
+from orchestration.tool_registry import AgnoToolkit
 
 
 class CashFlowToolkit(AgnoToolkit):

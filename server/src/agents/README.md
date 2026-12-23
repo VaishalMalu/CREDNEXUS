@@ -1,37 +1,36 @@
-# CredNexus Agno Agent Architecture
+# CredNexus Agent Architecture
 
-Every agent lives under `server/src/agents/<agent_name>/` and is orchestrated centrally via **Agno** (`Team` + `Workflow`) in `server/src/agents/orchestrator.py`.
+Specialist agents live under `server/src/agents/<agent_name>/` and implement `BaseUnderwritingAgent` from `server/src/orchestration/`.
 
 ## Directory Layout
 
 ```text
 src/
-├── agents/
-│   ├── orchestrator.py           # Unified Agno Team (all 10 agents) & Workflow orchestrator
-│   ├── core/                     # Agno runtime, models, base contract, guardrails, memory, tool registry
-│   ├── protocols/                # A2A & UTCP protocols
-│   ├── doc_verify/               # Document verification agent (rules.yaml, validators, Agno agent)
-│   ├── document_intelligence/    # AGT_DOC_01: OCR/document completeness & MSME checklist
-│   ├── cashflow_analysis/        # AGT_CASH_02: DSCR, FOIR, GST-vs-Bank & Nayak MPBF
-│   ├── fraud_investigation/      # AGT_FRAUD_03: Circular round-tripping & transaction graph
-│   ├── credit_risk/              # AGT_RISK_04: Risk scorecard & thin-file PD scoring
-│   ├── policy_compliance/        # AGT_POL_05: 33 RBI & institutional policy rules
-│   ├── loan_structuring/         # AGT_STR_06: Loan sizing, KFS, 20L cap & STP routing
-│   ├── cam_generation/           # AGT_CAM_07: Credit Appraisal Memo synthesis
-│   └── borrower_verification/    # AGT_VOICE_08 + AGT_VIDEO_09: Multilingual Voice & Video PD
-├── api/
-│   ├── controllers/
-│   ├── middlewares/
-│   └── schemas/
-├── database/
-├── infrastructure/               # DB session/models, storage, integrations, LLM, security, audit, exceptions
-├── modules/
-├── config.py
-└── main.py
+├── main.py                           # Single Litestar entrypoint
+├── config.py                         # Application & agent settings
+├── api/                              # Consolidated HTTP layer (controllers, middlewares, schemas)
+├── orchestration/                    # Shared multi-agent infrastructure (extensible to N agents)
+│   ├── base.py                       # BaseUnderwritingAgent contract
+│   ├── contract.py                   # SharedCaseBlackboard, A2AMessage, AgentExecutionResult
+│   ├── memory.py                     # Historical case memory helper
+│   ├── models.py                     # Unified Agno model factory, CredNexusAgnoModel, fallback
+│   ├── orchestrator.py               # MasterUnderwritingOrchestrator + Agno Team/Workflow + gate
+│   ├── protocols/                    # A2A JSON-RPC 2.0 & UTCP manual/client
+│   └── tool_registry.py              # GLOBAL_TOOL_REGISTRY + AgnoToolkit
+├── agents/                           # Active specialist agents
+│   ├── doc_verify/                   # AGT_DOC_01: Document verification & readiness gate
+│   └── cashflow_analysis/            # AGT_CASH_02: Cash-flow, DSCR, FOIR, GST-vs-Bank
+├── infrastructure/
+│   ├── audit.py                      # Hash-chained audit events
+│   ├── exceptions.py                 # Domain exception hierarchy
+│   ├── database/                     # SQLAlchemy session/models + Supabase DocVerifyStore
+│   ├── llm/provider.py               # LLMProviderRouter
+│   └── security/                     # PII masker, prompt-injection, output & Agno guardrails
+└── modules/                          # Pure deterministic domain engines
 ```
 
-## Adding a New Agent
+## Adding Agent N+1
 
-1. Create `server/src/agents/<agent_name>/` with `__init__.py`, `prompts.py`, `schemas.py`, `tools.py`, and `agent.py`.
-2. Register the agent in `server/src/agents/orchestrator.py` (`ALL_AGENT_NAMES`, `MasterUnderwritingOrchestrator.__init__`, and `PIPELINE_ORDER`/`DELTA_AFFECTED_AGENTS` if part of the underwriting DAG).
-3. Add a thin Litestar controller under `server/src/api/controllers/<agent_name>.py`, export it from `server/src/api/controllers/__init__.py`, and mount it in `server/src/main.py`.
+1. Create `server/src/agents/<agent_name>/` with `__init__.py`, `prompts.py`, `schemas.py`, `tools.py`, and `agent.py` (subclassing `BaseUnderwritingAgent`).
+2. Register the agent in `server/src/orchestration/orchestrator.py` (`PIPELINE_ORDER`, `DELTA_AFFECTED_AGENTS`, and `MasterUnderwritingOrchestrator.__init__`).
+3. If exposing new HTTP routes, add a thin Litestar controller under `server/src/api/controllers/` and mount it in `server/src/main.py`.

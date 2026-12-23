@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from agents.core.contract import AgentExecutionStatus
-from agents.orchestrator import MasterUnderwritingOrchestrator
 from modules.financial_engine.application.services.calculator import (
     calculate_emi,
     simulate_financial_scenario,
@@ -14,6 +12,8 @@ from modules.fraud_investigation.application.services.fraud_detector import (
     investigate_transactions,
 )
 from modules.policy_compliance.application.services.policy_engine import evaluate_policies
+from orchestration.contract import AgentExecutionStatus
+from orchestration.orchestrator import MasterUnderwritingOrchestrator
 
 
 def test_emi_calculation_standard():
@@ -104,7 +104,5 @@ async def test_delta_recalculation_skips_unchanged_agents():
         trigger="gst_evidence_updated",
     )
     statuses = {r.agent_name: r.status for r in bb.execution_history}
-    assert statuses["document_agent"] == AgentExecutionStatus.SKIPPED_UNCHANGED
-    assert statuses["fraud_agent"] == AgentExecutionStatus.SKIPPED_UNCHANGED
+    assert statuses["doc_verify_agent"] == AgentExecutionStatus.SKIPPED_UNCHANGED
     assert statuses["cashflow_agent"] != AgentExecutionStatus.SKIPPED_UNCHANGED
-    assert statuses["cam_agent"] != AgentExecutionStatus.SKIPPED_UNCHANGED

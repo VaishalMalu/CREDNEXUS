@@ -108,8 +108,8 @@ async def test_all_endpoints_and_scenarios_a_to_f(tmp_path: Path):
         )
         assert delta_res.status_code == 201
         statuses = {e["agent_name"]: e["status"] for e in delta_res.json()["executions"]}
-        assert statuses["document_agent"] == "SKIPPED_UNCHANGED"
-        assert statuses["fraud_agent"] == "SKIPPED_UNCHANGED"
+        assert statuses["doc_verify_agent"] == "SKIPPED_UNCHANGED"
+        assert statuses["cashflow_agent"] != "SKIPPED_UNCHANGED"
 
         # 7. Financial Simulator endpoint
         sim_res = await client.post(

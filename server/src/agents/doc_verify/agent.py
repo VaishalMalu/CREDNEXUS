@@ -10,6 +10,7 @@ import os
 import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -17,11 +18,6 @@ from typing import Any
 from agno.agent import Agent
 from agno.workflow import Condition, Step, StepInput, StepOutput, Workflow
 
-from agents.core.agno_models import (
-    DeterministicFallbackModel,
-    build_agno_model,
-)
-from agents.core.guardrails import default_agent_guardrails
 from agents.doc_verify.prompts import (
     REASONING_AGENT_INSTRUCTIONS,
     REASONING_AGENT_NAME,
@@ -64,18 +60,31 @@ from agents.doc_verify.validators import (
     validate_pan_value,
     validate_udyam_value,
 )
-from config import PlatformSettings, get_platform_settings, load_yaml_config
+from config import PlatformSettings, load_yaml_config
 from infrastructure.audit import AuditEvent, build_audit_event, compute_snapshot_hash
 from infrastructure.exceptions import DeterministicLockViolationError
-from infrastructure.security.output_guard import (
+from infrastructure.security import (
     DEFAULT_EXTERNAL_NOTICE,
+    default_agent_guardrails,
+    mask_pii,
+    scan_document_fields,
     scrub_authenticity_claims,
     verify_source_immutability,
-)
-from infrastructure.security.pii_masker import mask_pii
-from infrastructure.security.prompt_injection_guard import (
-    scan_document_fields,
     wrap_untrusted_payload,
+)
+from orchestration.base import BaseUnderwritingAgent, hash_payload
+from orchestration.contract import (
+    AgentExecutionRequest,
+    AgentExecutionResult,
+    AgentExecutionStatus,
+    AgentFindingDTO,
+    FindingSeverity,
+    SharedCaseBlackboard,
+)
+from orchestration.models import (
+    DeterministicFallbackModel,
+    build_agno_model,
+    resolve_platform_settings,
 )
 
 logger = logging.getLogger(__name__)
@@ -310,7 +319,7 @@ def build_doc_verify_agent(
     model: Any | None = None,
 ) -> Agent:
     """Build the Agno ``Agent`` instance for document verification reasoning."""
-    cfg = settings or get_platform_settings()
+    cfg = resolve_platform_settings(settings)
     if model is None:
         model, _, _ = build_agno_model(cfg)
     return Agent(
@@ -430,6 +439,7 @@ async def run_verification_workflow(
     )
 
     def scan_security(_: StepInput) -> StepOutput:
+        step_t0 = time.perf_counter()
         for doc in st.context.documents:
             for val, suffix in (
                 (doc.raw_text_preview or "", "raw_text"),
@@ -438,9 +448,17 @@ async def run_verification_workflow(
             ):
                 flags, _ = scan_document_fields(val, field_prefix=f"{doc.document_id}.{suffix}")
                 st.prompt_injection_flags.extend(flags)
+        logger.info(
+            "[doc_verify_agent] step=security_scan app_id=%s docs=%d flags=%d duration_ms=%d",
+            st.context.application_id,
+            len(st.context.documents),
+            len(st.prompt_injection_flags),
+            int((time.perf_counter() - step_t0) * 1000),
+        )
         return StepOutput(content={"flags": len(st.prompt_injection_flags)})
 
     def run_deterministic(_: StepInput) -> StepOutput:
+        step_t0 = time.perf_counter()
         ctx = st.context.model_copy(deep=True)
         q_iss, q_rev, summaries = run_quality_checks(ctx.documents, st.rules, st.counter)
         st.issues.extend(q_iss)
@@ -511,9 +529,19 @@ async def run_verification_workflow(
         st.issues.extend(x_iss)
         st.review_items.extend(x_rev)
         st.locked_issues = [i.model_copy(deep=True) for i in st.issues]
+        logger.info(
+            "[doc_verify_agent] step=deterministic_validation app_id=%s issues=%d ambiguous=%d review_items=%d completeness=%.1f%% duration_ms=%d",
+            st.context.application_id,
+            len(st.issues),
+            len(st.ambiguous),
+            len(st.review_items),
+            st.completeness.completeness_pct if st.completeness else 0.0,
+            int((time.perf_counter() - step_t0) * 1000),
+        )
         return StepOutput(content={"issues": len(st.issues), "ambiguous": len(st.ambiguous)})
 
     async def run_llm(_: StepInput) -> StepOutput:
+        step_t0 = time.perf_counter()
         out = await _run_reasoning_agent(
             settings=st.settings,
             application_id=st.context.application_id,
@@ -529,9 +557,19 @@ async def run_verification_workflow(
             fallback_used=out.fallback_used,
             fallback_reason=out.fallback_reason,
         )
+        logger.info(
+            "[doc_verify_agent] step=agno_reasoning_agent app_id=%s provider=%s model=%s fallback=%s warnings=%d duration_ms=%d",
+            st.context.application_id,
+            out.provider,
+            out.model,
+            out.fallback_used,
+            len(warnings),
+            int((time.perf_counter() - step_t0) * 1000),
+        )
         return StepOutput(content={"provider": out.provider, "fallback": out.fallback_used})
 
     def enforce_and_decide(_: StepInput) -> StepOutput:
+        step_t0 = time.perf_counter()
         verify_source_immutability(st.source_snapshot_hash, st.context.model_dump(mode="json"))
         enforce_deterministic_lock(st.locked_issues, st.issues)
 
@@ -596,6 +634,17 @@ async def run_verification_workflow(
             llm_fallback_reason=st.reasoning.fallback_reason if st.reasoning else None,
             duration_ms=int((time.perf_counter() - st.started_at) * 1000),
         )
+        logger.info(
+            "[doc_verify_agent] step=enforce_and_decide app_id=%s verification_id=%s decision=%s ready=%s issue_counts=%s llm_ran=%s duration_ms=%d total_ms=%d",
+            st.context.application_id,
+            st.verification_id,
+            decision.value,
+            handoff.ready,
+            st.result.issue_counts,
+            st.reasoning is not None,
+            int((time.perf_counter() - step_t0) * 1000),
+            st.result.duration_ms,
+        )
         return StepOutput(content=st.result.model_dump(mode="json"))
 
     workflow = Workflow(
@@ -657,7 +706,7 @@ async def verify_application(
     settings: PlatformSettings | None = None,
     base_rules: ValidationRuleSet | None = None,
 ) -> VerificationResult:
-    cfg = settings or get_platform_settings()
+    cfg = resolve_platform_settings(settings)
     rules = apply_rule_overrides(base_rules or get_default_rules(), request.rule_overrides)
     context = await store.get_application_context(request.application_id)
     key = compute_idempotency_key(context=context, rules=rules, explicit_key=request.idempotency_key)
@@ -750,3 +799,122 @@ async def resolve_review_item(
         details={"field_name": updated.field_name, "review_status": updated.review_status},
     )
     return updated
+
+
+_ISSUE_TO_FINDING_SEVERITY: dict[IssueSeverity, FindingSeverity] = {
+    IssueSeverity.CRITICAL: FindingSeverity.CRITICAL,
+    IssueSeverity.HIGH: FindingSeverity.HIGH,
+    IssueSeverity.MEDIUM: FindingSeverity.MEDIUM,
+    IssueSeverity.LOW: FindingSeverity.LOW,
+}
+
+
+class DocVerifyAgent(BaseUnderwritingAgent):
+    """Standardized BaseUnderwritingAgent wrapper for the Document Verification workflow."""
+
+    agent_id = "AGT_DOC_01"
+    agent_name = "doc_verify_agent"
+    feature_name = "doc_verify"
+
+    def __init__(
+        self,
+        *args: Any,
+        settings: PlatformSettings | None = None,
+        base_rules: ValidationRuleSet | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        self.settings = settings
+        self.base_rules = base_rules
+        self.toolkit = DocumentVerificationToolkit()
+        self.agno_agent = build_doc_verify_agent(self.settings)
+
+    async def execute(
+        self,
+        request: AgentExecutionRequest,
+        blackboard: SharedCaseBlackboard,
+        context: dict[str, Any],
+    ) -> AgentExecutionResult:
+        started_at = datetime.now(UTC)
+        t0 = time.perf_counter()
+
+        cfg = resolve_platform_settings(self.settings)
+        rules = self.base_rules or get_default_rules()
+        app_ctx = context.get("doc_verify_context")
+        if app_ctx is None and context.get("doc_verify_store") is not None:
+            app_ctx = await context["doc_verify_store"].get_application_context(request.case_id)
+        if not isinstance(app_ctx, ApplicationContext):
+            raise ValueError(
+                "DocVerifyAgent requires context['doc_verify_context'] (ApplicationContext) "
+                "or context['doc_verify_store']."
+            )
+
+        idem_key = compute_idempotency_key(context=app_ctx, rules=rules)
+        result = await run_verification_workflow(
+            context=app_ctx,
+            rules=rules,
+            settings=cfg,
+            idempotency_key=idem_key,
+            enable_llm=context.get("enable_llm_reasoning"),
+        )
+
+        # Populate blackboard handoff for downstream agents (e.g. cashflow_agent)
+        blackboard.extracted_fields["doc_verify_result"] = result.model_dump(mode="json")
+        blackboard.extracted_fields["doc_verify_handoff"] = result.handoff_payload.model_dump(
+            mode="json"
+        )
+        blackboard.extracted_fields["financial_analysis_ready"] = result.financial_analysis_ready
+
+        self.emit_a2a_message(
+            blackboard,
+            request,
+            recipient_agent="cashflow_agent" if result.financial_analysis_ready else "orchestrator",
+            message_type="FINDING_REPORT" if result.financial_analysis_ready else "EVIDENCE_GAP",
+            payload={
+                "verification_id": result.verification_id,
+                "decision": result.decision.value,
+                "financial_analysis_ready": result.financial_analysis_ready,
+                "readiness_reason": result.readiness_reason,
+                "issue_counts": result.issue_counts,
+            },
+        )
+
+        findings = [
+            AgentFindingDTO(
+                finding_id=iss.issue_id,
+                agent_name=self.agent_name,
+                category=iss.category,
+                severity=_ISSUE_TO_FINDING_SEVERITY.get(iss.severity, FindingSeverity.MEDIUM),
+                confidence=result.overall_confidence,
+                title=iss.rule_id,
+                explanation=iss.message,
+                source_document_refs=([iss.document_id] if iss.document_id else [])
+                + list(iss.related_document_ids),
+                recommended_action=iss.recommended_action or None,
+            )
+            for iss in result.issues
+        ]
+        ended_at = datetime.now(UTC)
+        return AgentExecutionResult(
+            agent_id=self.agent_id,
+            agent_name=self.agent_name,
+            case_id=request.case_id,
+            execution_id=request.execution_id,
+            status=(
+                AgentExecutionStatus.FALLBACK_APPLIED
+                if result.llm_fallback_used
+                else AgentExecutionStatus.COMPLETED
+            ),
+            confidence=result.overall_confidence,
+            findings=findings,
+            evidence_references=list(result.handoff_payload.verified_document_ids),
+            output_payload=result.model_dump(mode="json"),
+            started_at=started_at,
+            ended_at=ended_at,
+            duration_ms=int((time.perf_counter() - t0) * 1000),
+            model_provider=result.llm_provider or "deterministic_only",
+            model_name=result.llm_model or DeterministicFallbackModel().id,
+            fallback_level="explicit_fallback" if result.llm_fallback_used else "primary",
+            input_hash=hash_payload(request.input_payload),
+            output_hash=hash_payload({"verification_id": result.verification_id}),
+        )

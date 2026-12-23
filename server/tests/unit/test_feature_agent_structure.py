@@ -1,123 +1,95 @@
-"""Unit tests verifying the flat `src/agents/` layout, single Agno orchestrator, and no `src/shared/`."""
+"""Architectural tests verifying the refactored server layout and standardized contracts."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from agents import (
-    AGNO_AVAILABLE,
-    ALL_AGENT_NAMES,
-    BorrowerVerificationToolkit,
-    CamGenerationAgent,
-    CamGenerationToolkit,
     CashFlowAnalysisAgent,
     CashFlowToolkit,
-    CreditRiskAgent,
-    CreditRiskToolkit,
-    DocumentIntelligenceAgent,
-    DocumentIntelligenceToolkit,
-    FraudInvestigationAgent,
-    FraudInvestigationToolkit,
-    LoanStructuringAgent,
-    LoanStructuringToolkit,
+    DocVerifyAgent,
+    build_cashflow_agent,
+    build_doc_verify_agent,
+)
+from agents.doc_verify.tools import DocumentVerificationToolkit
+from infrastructure.security import default_agent_guardrails
+from orchestration import (
+    AGNO_AVAILABLE,
+    ALL_AGENT_NAMES,
+    PIPELINE_ORDER,
+    BaseUnderwritingAgent,
     MasterUnderwritingOrchestrator,
-    PolicyComplianceAgent,
-    PolicyComplianceToolkit,
-    VideoVerificationAgent,
-    VoiceVerificationAgent,
     build_underwriting_team,
     build_underwriting_workflow,
 )
-from agents.core import default_agent_guardrails
-from agents.orchestrator import PIPELINE_ORDER
 
 
-def test_server_layout_and_agent_packages() -> None:
+def test_server_layout_and_consolidated_packages() -> None:
     src_root = Path(__file__).resolve().parents[2] / "src"
     agents_root = src_root / "agents"
+    orch_root = src_root / "orchestration"
+    infra_root = src_root / "infrastructure"
 
-    # No shared/ directory; centralized config.py and orchestrator.py
+    # Legacy duplicate dirs removed
     assert not (src_root / "shared").exists()
+    assert not (src_root / "database").exists()
+    assert not (agents_root / "core").exists()
+    assert not (agents_root / "orchestrator.py").exists()
+
+    # Single entrypoint & config
     assert (src_root / "config.py").is_file()
     assert (src_root / "main.py").is_file()
-    assert (agents_root / "orchestrator.py").is_file()
-    assert not (agents_root / "underwriting_pipeline").exists()
 
-    expected_agents = [
-        "doc_verify",
-        "document_intelligence",
-        "cashflow_analysis",
-        "fraud_investigation",
-        "credit_risk",
-        "policy_compliance",
-        "loan_structuring",
-        "cam_generation",
-        "borrower_verification",
-    ]
-    for agent_name in expected_agents:
-        agent_dir = agents_root / agent_name
-        assert (agent_dir / "__init__.py").is_file()
-        assert (agent_dir / "prompts.py").is_file()
-        assert (agent_dir / "schemas.py").is_file()
-        assert (agent_dir / "tools.py").is_file()
-
-    for core_file in (
+    # Consolidated orchestration layer
+    for fname in (
         "__init__.py",
-        "agno_models.py",
         "base.py",
         "contract.py",
-        "guardrails.py",
         "memory.py",
-        "runtime.py",
+        "models.py",
+        "orchestrator.py",
         "tool_registry.py",
     ):
-        assert (agents_root / "core" / core_file).is_file()
+        assert (orch_root / fname).is_file()
 
-    for proto_file in ("__init__.py", "a2a_protocol.py", "a2a_client.py", "utcp_client.py"):
-        assert (agents_root / "protocols" / proto_file).is_file()
+    for proto_file in ("__init__.py", "a2a_protocol.py", "utcp_client.py"):
+        assert (orch_root / "protocols" / proto_file).is_file()
 
+    # Consolidated database & security layers
+    assert (infra_root / "database" / "supabase.py").is_file()
+    assert (infra_root / "database" / "doc_verify_store.py").is_file()
+    assert (infra_root / "security" / "guardrails.py").is_file()
+    assert (infra_root / "security" / "__init__.py").is_file()
 
-def test_barrel_exports_and_pipeline_order() -> None:
-    assert len(PIPELINE_ORDER) == 7
-    assert len(ALL_AGENT_NAMES) == 10
-    for cls in (
-        DocumentIntelligenceAgent,
-        CashFlowAnalysisAgent,
-        FraudInvestigationAgent,
-        CreditRiskAgent,
-        PolicyComplianceAgent,
-        LoanStructuringAgent,
-        CamGenerationAgent,
-        VoiceVerificationAgent,
-        VideoVerificationAgent,
-    ):
-        assert cls is not None
+    # Active specialist agents
+    for agent_name in ("doc_verify", "cashflow_analysis"):
+        agent_dir = agents_root / agent_name
+        for fname in ("__init__.py", "agent.py", "prompts.py", "schemas.py", "tools.py"):
+            assert (agent_dir / fname).is_file()
 
 
-def test_agno_toolkits_guardrails_team_and_workflow_wired() -> None:
-    toolkits = [
-        DocumentIntelligenceToolkit(),
-        CashFlowToolkit(),
-        FraudInvestigationToolkit(),
-        CreditRiskToolkit(),
-        PolicyComplianceToolkit(),
-        LoanStructuringToolkit(),
-        CamGenerationToolkit(),
-        BorrowerVerificationToolkit(),
-    ]
-    for tk in toolkits:
+def test_standardized_agent_contracts_and_agno_wiring() -> None:
+    assert PIPELINE_ORDER == ["doc_verify_agent", "cashflow_agent"]
+    assert ALL_AGENT_NAMES == ["doc_verify_agent", "cashflow_agent"]
+
+    assert issubclass(DocVerifyAgent, BaseUnderwritingAgent)
+    assert issubclass(CashFlowAnalysisAgent, BaseUnderwritingAgent)
+    assert build_doc_verify_agent is not None
+    assert build_cashflow_agent is not None
+
+    for tk in (DocumentVerificationToolkit(), CashFlowToolkit()):
         assert tk.name
         assert len(tk.tools) >= 1
 
     orch = MasterUnderwritingOrchestrator()
-    assert len(orch.agents) == 7
-    assert len(orch.all_agents) == 10
+    assert list(orch.agents.keys()) == ["doc_verify_agent", "cashflow_agent"]
+    assert list(orch.all_agents.keys()) == ["doc_verify_agent", "cashflow_agent"]
 
     if AGNO_AVAILABLE:
         assert len(default_agent_guardrails()) == 2
         assert orch.agno_team is not None
-        assert len(orch.agno_team.members) == 10
+        assert len(orch.agno_team.members) == 2
         assert orch.agno_workflow is not None
-        assert len(orch.agno_workflow.steps) == 7
+        assert len(orch.agno_workflow.steps) == 2
         assert build_underwriting_team(orch.all_agents) is not None
         assert build_underwriting_workflow(orch.agents) is not None

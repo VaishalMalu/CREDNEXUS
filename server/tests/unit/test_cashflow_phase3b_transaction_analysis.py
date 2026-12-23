@@ -17,7 +17,7 @@ from agents.cashflow_analysis.transaction_analyzer import (
     CAT_UNCATEGORIZED_UNKNOWN,
     analyze_bank_transactions,
 )
-from agents.core.contract import SharedCaseBlackboard
+from orchestration.contract import SharedCaseBlackboard
 
 
 def _six_month_complete_bank_context(
@@ -311,9 +311,9 @@ async def test_phase3b_separates_confirmed_emis_recurring_opex_and_unverified_na
     assert any(f.category == "UNVERIFIED_RECURRING_OBLIGATIONS" for f in res.findings)
     assert len(out["monthly_cashflow"]) == 6
 
-    # 36 metrics keys preserved + single A2A message to credit_risk_agent preserved
+    # 36 metrics keys preserved + single A2A message to orchestrator preserved
     assert len(bb.financial_metrics) == 36
-    cf_a2a = [m for m in bb.a2a_messages if m.sender_agent == "cashflow_agent" and m.recipient_agent == "credit_risk_agent"]
+    cf_a2a = [m for m in bb.a2a_messages if m.sender_agent == "cashflow_agent" and m.recipient_agent == "orchestrator"]
     assert len(cf_a2a) == 1
     assert cf_a2a[0].payload["business_sales_inr"] == 3_000_000.0
     assert cf_a2a[0].payload["operating_expenses_inr"] == 1_800_000.0

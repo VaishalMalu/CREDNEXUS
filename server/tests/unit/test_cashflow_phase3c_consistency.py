@@ -16,9 +16,6 @@ from agents.cashflow_analysis import (
     compute_verified_case_financials,
 )
 from agents.cashflow_analysis import CashFlowAnalysisAgent as LegacyShimCashFlowAgent
-from agents.core.contract import SharedCaseBlackboard
-from agents.core.tool_registry import GLOBAL_TOOL_REGISTRY, FinancialMetricsToolInput
-from agents.orchestrator import MasterUnderwritingOrchestrator
 from config import get_settings
 from infrastructure.database.session import reset_engine
 from modules.financial_engine.application.services.calculator import (
@@ -26,6 +23,9 @@ from modules.financial_engine.application.services.calculator import (
     compute_case_financial_metrics,
     simulate_financial_scenario,
 )
+from orchestration.contract import SharedCaseBlackboard
+from orchestration.orchestrator import MasterUnderwritingOrchestrator
+from orchestration.tool_registry import GLOBAL_TOOL_REGISTRY, FinancialMetricsToolInput
 
 
 def _six_month_bank_context(
@@ -244,30 +244,26 @@ def test_unknown_effective_debt_service_never_converted_to_zero_and_simulator_pr
 async def test_no_stale_dscr_leakage_to_credit_risk_and_policy_on_missing_and_negative_cashflow() -> None:
     orch = MasterUnderwritingOrchestrator()
 
-    # 1) Missing operating expense evidence (6M inflows only, no FS) -> DSCR stays None across Agent 2, Risk, and Policy
+    # 1) Missing operating expense evidence (6M inflows only, no FS) -> DSCR stays None
     ctx_missing_opex = _six_month_bank_context(sales=500_000.0, opex=None, rate_pct=12.0, tenure=36, ebitda=None)
     bb_miss = await orch.run_case(case_id="CASE_MISS_OPEX", borrower_id="BORR_P3C", context=ctx_missing_opex)
     assert bb_miss.financial_metrics["dscr_bank_verified"] is None
-    assert bb_miss.risk_assessment["debt_service_context"]["cash_available_for_debt_service"] is None
-    assert any(d["feature"] == "dscr_bank_verified" and d["value"] == "MISSING" for d in bb_miss.risk_assessment["shap_feature_drivers"])
-    assert any(p["parameter"] == "dscr_bank_verified" and p["result"] == "DATA_MISSING" for p in bb_miss.policy_evaluations)
+    cf_miss = next(r for r in bb_miss.execution_history if r.agent_name == "cashflow_agent").output_payload
+    assert cf_miss["cash_available_for_debt_service"] is None
 
-    # 2) Negative bank net operating cash flow (sales 200k < opex 350k, no FS) -> DSCR None, negative surplus noted
+    # 2) Negative bank net operating cash flow (sales 200k < opex 350k, no FS) -> DSCR None
     ctx_neg = _six_month_bank_context(sales=200_000.0, opex=350_000.0, rate_pct=12.0, tenure=36, ebitda=None)
     bb_neg = await orch.run_case(case_id="CASE_NEG_CF", borrower_id="BORR_P3C", context=ctx_neg)
     cf_neg = next(r for r in bb_neg.execution_history if r.agent_name == "cashflow_agent").output_payload
     assert cf_neg["cash_available_for_debt_service"] == -150_000.0
     assert bb_neg.financial_metrics["dscr_bank_verified"] is None
-    assert any("Negative verified monthly net operating cash flow" in lim for lim in bb_neg.risk_assessment["data_limitations"])
-    assert any(p["parameter"] == "dscr_bank_verified" and p["result"] == "DATA_MISSING" for p in bb_neg.policy_evaluations)
 
-    # 3) Positive verified bank net cash flow (sales 500k, opex 350k, no FS) -> synced DSCR across Agent 2, Risk, Policy
+    # 3) Positive verified bank net cash flow (sales 500k, opex 350k, no FS) -> synced DSCR
     ctx_pos = _six_month_bank_context(sales=500_000.0, opex=350_000.0, rate_pct=12.0, tenure=36, ebitda=None)
     bb_pos = await orch.run_case(case_id="CASE_POS_CF", borrower_id="BORR_P3C", context=ctx_pos)
     cf_pos = next(r for r in bb_pos.execution_history if r.agent_name == "cashflow_agent").output_payload
     assert cf_pos["cash_available_for_debt_service"] == 150_000.0
     assert bb_pos.financial_metrics["dscr_bank_verified"] == cf_pos["dscr_after_proposed_loan"]
-    assert any(p["parameter"] == "dscr_bank_verified" and p["result"] == "PASS" for p in bb_pos.policy_evaluations)
 
 
 def test_toolkit_registry_and_legacy_shim_consistency() -> None:
@@ -378,13 +374,8 @@ async def test_phase3c_workspace_simulator_cam_and_7_agents_end_to_end(tmp_path:
             assert run_res.status_code == 201
             exec_agents = [e["agent_name"] for e in run_res.json()["executions"]]
             assert exec_agents == [
-                "document_agent",
+                "doc_verify_agent",
                 "cashflow_agent",
-                "fraud_agent",
-                "credit_risk_agent",
-                "policy_agent",
-                "loan_structuring_agent",
-                "cam_agent",
             ]
 
             ws_portal = (await client.get(f"/api/v1/underwriting/cases/{cid}", headers=headers)).json()
@@ -392,13 +383,6 @@ async def test_phase3c_workspace_simulator_cam_and_7_agents_end_to_end(tmp_path:
             assert ws_portal["financial_metrics"]["dscr_bank_verified"] is None
             assert ws_portal["cashflow_summary"]["cash_available_for_debt_service"] is None
             assert "Nonex" not in json.dumps(ws_portal["evidence_graph"])
-            assert "Nonex" not in json.dumps(ws_portal["cam"])
-            assert "N/A" in json.dumps(ws_portal["cam"])
-            assert any(p["parameter"] == "dscr_bank_verified" and p["result"] == "DATA_MISSING" for p in ws_portal["policy_evaluations"])
-
-            pdf_res = await client.get(f"/api/v1/underwriting/cases/{cid}/cam/pdf", headers=headers)
-            assert pdf_res.status_code == 200
-            assert pdf_res.content[:4] == b"%PDF"
 
             sim_portal = await client.post(
                 f"/api/v1/underwriting/cases/{cid}/simulate",

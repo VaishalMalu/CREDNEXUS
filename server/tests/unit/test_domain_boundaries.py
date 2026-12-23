@@ -1,4 +1,4 @@
-"""Architectural fitness tests enforcing strict Modular Monolith domain boundaries."""
+"""Architectural fitness tests enforcing strict Modular Monolith & agent boundaries."""
 
 from __future__ import annotations
 
@@ -6,12 +6,15 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-MODULES_DIR = ROOT / "src" / "modules"
-SCHEMAS_DIR = ROOT / "src" / "api" / "schemas"
+SRC_DIR = ROOT / "src"
+MODULES_DIR = SRC_DIR / "modules"
+AGENTS_DIR = SRC_DIR / "agents"
+ORCH_DIR = SRC_DIR / "orchestration"
+SCHEMAS_DIR = SRC_DIR / "api" / "schemas"
 
 
 def _iter_imports(py_file: Path) -> list[str]:
-    tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+    tree = ast.parse(py_file.read_text(encoding="utf-8-sig"), filename=str(py_file))
     imports: list[str] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -22,13 +25,23 @@ def _iter_imports(py_file: Path) -> list[str]:
     return imports
 
 
-def test_domain_modules_never_import_api_layer() -> None:
+def test_domain_modules_never_import_api_or_agents() -> None:
     violations: list[str] = []
     for py_file in MODULES_DIR.rglob("*.py"):
         for mod in _iter_imports(py_file):
-            if mod == "api" or mod.startswith("api.") or mod == "apps" or mod.startswith("apps."):
+            if mod in ("api", "apps", "agents") or mod.startswith(("api.", "apps.", "agents.")):
                 violations.append(f"{py_file.relative_to(ROOT)} imports {mod}")
-    assert not violations, f"Domain modules must not import API layer: {violations}"
+    assert not violations, f"Domain modules must not import API or agent layers: {violations}"
+
+
+def test_agents_and_orchestration_never_import_api_layer() -> None:
+    violations: list[str] = []
+    for base in (AGENTS_DIR, ORCH_DIR):
+        for py_file in base.rglob("*.py"):
+            for mod in _iter_imports(py_file):
+                if mod == "api" or mod.startswith("api."):
+                    violations.append(f"{py_file.relative_to(ROOT)} imports {mod}")
+    assert not violations, f"Agents/orchestration must not import API layer: {violations}"
 
 
 def test_no_cross_module_internal_imports() -> None:
@@ -41,7 +54,6 @@ def test_no_cross_module_internal_imports() -> None:
             for imp in _iter_imports(py_file):
                 if imp.startswith("modules."):
                     parts = imp.split(".")
-                    # parts: ["modules", "<other_mod>", ...]
                     if len(parts) >= 3 and parts[1] != own_module:
                         violations.append(f"{py_file.relative_to(ROOT)} -> {imp}")
     assert not violations, (
@@ -54,6 +66,6 @@ def test_api_schemas_stay_pure_validators() -> None:
     violations: list[str] = []
     for py_file in SCHEMAS_DIR.rglob("*.py"):
         for imp in _iter_imports(py_file):
-            if imp.startswith("sqlalchemy") or imp.startswith("api.controllers"):
+            if imp.startswith(("sqlalchemy", "api.controllers")):
                 violations.append(f"{py_file.relative_to(ROOT)} imports {imp}")
     assert not violations, f"API schemas must remain pure Pydantic validators: {violations}"

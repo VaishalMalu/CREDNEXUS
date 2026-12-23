@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from agents.cashflow_analysis import CashFlowAnalysisAgent
-from agents.core.contract import AgentExecutionStatus, SharedCaseBlackboard
 from modules.document_intelligence.domain.schemas import (
     BankStatementFields,
     BankTransactionLineItem,
@@ -16,6 +15,7 @@ from modules.document_intelligence.domain.schemas import (
     ItrFinancialFields,
     SourceLineagePointer,
 )
+from orchestration.contract import AgentExecutionStatus, SharedCaseBlackboard
 
 
 def _base_borrower() -> dict:
@@ -104,7 +104,7 @@ async def test_phase2_reuses_pdf_extractor_supplements_missing_records_and_guard
     assert "DOC_FS_OCR.turnover_or_receipts_inr" in res.output_payload["evidence_lineage"]
     assert any(f.category == "INCOMPLETE_BALANCE_SHEET_COMPONENTS" for f in res.findings)
     assert len(bb.a2a_messages) == 1
-    assert bb.a2a_messages[0].recipient_agent == "credit_risk_agent"
+    assert bb.a2a_messages[0].recipient_agent == "orchestrator"
 
 
 @pytest.mark.asyncio

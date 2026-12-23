@@ -22,8 +22,8 @@ from agents.doc_verify.schemas import (
     VerificationIssue,
     VerificationResult,
 )
-from database.supabase import SupabaseRestClient
 from infrastructure.audit import AuditEvent
+from infrastructure.database.supabase import SupabaseRestClient
 from infrastructure.exceptions import ApplicationNotFoundError, ReviewItemNotFoundError
 from infrastructure.security.output_guard import DEFAULT_EXTERNAL_NOTICE
 

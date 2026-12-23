@@ -30,6 +30,17 @@ from scripts.bootstrap_dev import init_dev_database_if_needed
 logger = logging.getLogger("crednexus.api")
 
 
+def _configure_agent_logging() -> None:
+    """Ensure orchestrator, specialist agent, and audit INFO logs appear under uvicorn."""
+    if not logging.getLogger().handlers:
+        logging.basicConfig(
+            level=logging.INFO,
+            format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
+        )
+    for name in ("crednexus", "orchestration", "agents"):
+        logging.getLogger(name).setLevel(logging.INFO)
+
+
 @get("/api/v1/health", tags=["platform"])
 async def health_check() -> dict:
     settings = get_settings()
@@ -61,6 +72,7 @@ def unexpected_exception_handler(_: Request, exc: Exception) -> Response:
 
 
 def create_app() -> Litestar:
+    _configure_agent_logging()
     settings = get_settings()
     return Litestar(
         route_handlers=[

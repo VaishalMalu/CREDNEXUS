@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import date
 from typing import Any
 
-from agents.core.contract import AgentFindingDTO, FindingSeverity
+from orchestration.contract import AgentFindingDTO, FindingSeverity
 
 
 def _parse_date(val: Any) -> date | None:

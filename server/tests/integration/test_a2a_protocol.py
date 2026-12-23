@@ -82,7 +82,7 @@ async def test_a2a_agent_card_and_jsonrpc_task_lifecycle(tmp_path: Path):
         assert len(task["artifacts"]) == 1
         data_part = next(p for p in task["artifacts"][0]["parts"] if p["type"] == "data")
         assert data_part["data"]["financial_metrics"]["nayak_mpbf_limit_inr"] == 3_000_000.0
-        assert data_part["data"]["a2a_messages_count"] == 14
+        assert data_part["data"]["a2a_messages_count"] == 2
 
         # 3. Verify tasks/get
         get_res = await client.get("/a2a/tasks/TASK_TEST_01")
@@ -96,9 +96,9 @@ async def test_a2a_agent_card_and_jsonrpc_task_lifecycle(tmp_path: Path):
         assert manual["utcp_version"] == "1.0.0"
         assert len(manual["tools"]) == 6
 
-        from agents.protocols.utcp_client import UtcpClient
+        from orchestration.protocols.utcp_client import UtcpClient
 
         utcp = UtcpClient(env_vars={"SERVICE_TOKEN": "tok_123"})
-        fraud_tools = utcp.filter_tools_for_agent(manual, "fraud_agent")
-        assert [t["name"] for t in fraud_tools] == ["investigate_fraud_graph"]
+        doc_tools = utcp.filter_tools_for_agent(manual, "doc_verify_agent")
+        assert [t["name"] for t in doc_tools] == ["evaluate_hdfc_checklist"]
         assert utcp.resolve_headers({"Authorization": "Bearer ${SERVICE_TOKEN}"})["Authorization"] == "Bearer tok_123"

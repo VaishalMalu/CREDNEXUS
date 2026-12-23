@@ -11,8 +11,11 @@ from typing import Any
 from litestar import Controller, Request, Response, get, post
 from pydantic import ValidationError
 
-from agents.orchestrator import MasterUnderwritingOrchestrator
-from agents.protocols.a2a_protocol import (
+from config import get_settings
+from infrastructure.exceptions import NotFoundError
+from infrastructure.security.prompt_injection_guard import scan_untrusted_text
+from orchestration.orchestrator import MasterUnderwritingOrchestrator
+from orchestration.protocols.a2a_protocol import (
     GLOBAL_A2A_TASK_STORE,
     A2AProtocolMessage,
     AgentCapabilities,
@@ -26,10 +29,7 @@ from agents.protocols.a2a_protocol import (
     TaskState,
     TextPart,
 )
-from agents.protocols.utcp_client import build_utcp_manual
-from config import get_settings
-from infrastructure.exceptions import NotFoundError
-from infrastructure.security.prompt_injection_guard import scan_untrusted_text
+from orchestration.protocols.utcp_client import build_utcp_manual
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +50,7 @@ def _build_agent_card(base_url: str) -> AgentCard:
             AgentSkill(
                 id="msme-underwriting-pipeline",
                 name="MSME Underwriting Pipeline",
-                description="Runs all 7 underwriting specialists (document, cashflow, fraud, credit risk, policy, structuring, CAM) over a borrower payload.",
+                description="Runs registered CredNexus underwriting specialist agents (document verification and cash-flow analysis) over a borrower payload.",
                 tags=["msme", "underwriting", "dscr", "nayak-mpbf", "cam"],
             ),
             AgentSkill(
@@ -190,7 +190,7 @@ class A2AController(Controller):
                 TaskState.WORKING,
                 message=A2AProtocolMessage(
                     role="agent",
-                    parts=[TextPart(text="Executing CredNexus 7-agent underwriting pipeline...")],
+                    parts=[TextPart(text="Executing CredNexus underwriting pipeline...")],
                 ),
             )
 

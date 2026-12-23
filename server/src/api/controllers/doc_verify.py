@@ -15,11 +15,14 @@ from agents.doc_verify.schemas import (
     VerifyApplicationRequest,
 )
 from agents.doc_verify.validators import RAPIDFUZZ_AVAILABLE
-from agents.orchestrator import get_orchestrator
 from config import PlatformSettings, get_platform_settings
-from database.doc_verify_store import InMemoryDocVerifyStore, SupabaseDocVerifyStore
-from database.supabase import build_supabase_client
+from infrastructure.database.doc_verify_store import (
+    InMemoryDocVerifyStore,
+    SupabaseDocVerifyStore,
+)
+from infrastructure.database.supabase import build_supabase_client
 from infrastructure.exceptions import ConfigurationError
+from orchestration.orchestrator import get_orchestrator
 
 _store: Any = None
 

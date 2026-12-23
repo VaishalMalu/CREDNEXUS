@@ -13,7 +13,6 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agents.cashflow_analysis.agent import compute_verified_case_financials
-from agents.orchestrator import MasterUnderwritingOrchestrator
 from infrastructure.database.models import (
     AgentExecutionLogORM,
     AgentFindingORM,
@@ -53,6 +52,7 @@ from modules.fraud_investigation.application.services.fraud_detector import inve
 from modules.mock_ledger.application.services.ledger_service import (
     post_sanction_to_mock_ledger,
 )
+from orchestration.orchestrator import MasterUnderwritingOrchestrator
 
 from ..middlewares.auth import get_current_user
 from ..schemas.underwriting import (
