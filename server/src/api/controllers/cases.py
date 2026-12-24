@@ -18,6 +18,7 @@ from litestar.response import File
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import get_platform_settings, get_settings
 from infrastructure.database.models import (
     BorrowerORM,
     DocumentORM,
@@ -27,6 +28,7 @@ from infrastructure.database.models import (
     UdyamRecordORM,
 )
 from infrastructure.database.session import get_session_factory
+from infrastructure.database.supabase import build_supabase_client
 from infrastructure.exceptions import AuthorizationError, NotFoundError
 from infrastructure.file_storage.local_storage import store_uploaded_bytes
 from infrastructure.security.rbac import UserRole, require_roles
@@ -105,7 +107,123 @@ async def _run_document_extraction(doc: DocumentORM) -> dict[str, Any]:
     )
 
 
-async def _process_uploaded_ocr(doc_id: str, storage_uri: str, doc_type: str, sha256: str) -> None:
+async def _persist_ocr_to_supabase(
+    *,
+    doc_id: str,
+    case_id: str,
+    file_name: str,
+    storage_uri: str,
+    content_type: str | None,
+    sha256: str,
+    extraction: dict[str, Any],
+) -> None:
+    """Best-effort persistence of file bytes, OCR metadata, and field evidence to Supabase."""
+    app_settings = get_settings()
+    platform_settings = get_platform_settings()
+    if app_settings.database_url.startswith("sqlite") or not platform_settings.supabase_configured:
+        logger.info(
+            "[intake] step=supabase_storage doc_id=%s status=skipped reason=%s",
+            doc_id,
+            "sqlite_mode" if app_settings.database_url.startswith("sqlite") else "not_configured",
+        )
+        return
+
+    client = build_supabase_client(platform_settings)
+    object_path = f"{case_id}/{doc_id}_{Path(file_name).name.replace(' ', '_')}"
+    file_path = Path(storage_uri)
+    if file_path.exists():
+        try:
+            await client.upload_storage_object(
+                bucket="crednexus-documents",
+                object_path=object_path,
+                data=file_path.read_bytes(),
+                content_type=(content_type or "application/octet-stream").split(";")[0].strip(),
+            )
+            logger.info(
+                "[intake] step=supabase_storage doc_id=%s bucket=crednexus-documents path=%s status=ok",
+                doc_id,
+                object_path,
+            )
+        except Exception as exc:
+            logger.warning(
+                "[intake] step=supabase_storage doc_id=%s status=warning error=%s",
+                doc_id,
+                str(exc)[:200],
+            )
+
+    try:
+        await client.patch(
+            "documents",
+            params={"document_id": f"eq.{doc_id}"},
+            payload={
+                "detected_doc_type": extraction.get("detected_doc_type"),
+                "ocr_engine": extraction.get("ocr_engine"),
+                "model_version": extraction.get("model_version"),
+                "processing_time_ms": extraction.get("processing_time_ms"),
+                "fallback_used": bool(extraction.get("fallback_used", False)),
+                "fallback_reason": extraction.get("fallback_reason"),
+                "error_message": extraction.get("error_message"),
+                "extracted_payload": extraction.get("structured_data") or {},
+                "validation_results": extraction.get("validation_results") or [],
+            },
+            return_representation=False,
+        )
+    except Exception as exc:
+        logger.warning(
+            "[intake] step=supabase_metadata doc_id=%s status=warning error=%s",
+            doc_id,
+            str(exc)[:200],
+        )
+
+    evidence_rows = extraction.get("field_evidence") or []
+    if evidence_rows:
+        try:
+            await client.insert(
+                "document_field_evidence",
+                [
+                    {
+                        "document_id": doc_id,
+                        "file_checksum": sha256,
+                        "field_name": str(ev.get("field_name") or ""),
+                        "original_text": ev.get("original_text"),
+                        "normalized_value": ev.get("normalized_value"),
+                        "page_number": int(ev.get("page_number") or 1),
+                        "bbox": ev.get("bbox"),
+                        "polygon": ev.get("polygon"),
+                        "ocr_engine": str(ev.get("ocr_engine") or extraction.get("ocr_engine") or "unknown"),
+                        "model_version": str(ev.get("model_version") or extraction.get("model_version") or "unknown"),
+                        "field_confidence": ev.get("field_confidence"),
+                        "validation_status": str(ev.get("validation_status") or "NOT_VERIFIED"),
+                        "missing_reason": ev.get("missing_reason"),
+                    }
+                    for ev in evidence_rows
+                    if ev.get("field_name")
+                ],
+                return_representation=False,
+            )
+            logger.info(
+                "[intake] step=supabase_evidence doc_id=%s rows=%d status=ok",
+                doc_id,
+                len(evidence_rows),
+            )
+        except Exception as exc:
+            logger.warning(
+                "[intake] step=supabase_evidence doc_id=%s status=warning error=%s",
+                doc_id,
+                str(exc)[:200],
+            )
+
+
+async def _process_uploaded_ocr(
+    doc_id: str,
+    case_id: str,
+    file_name: str,
+    storage_uri: str,
+    content_type: str | None,
+    doc_type: str,
+    sha256: str,
+) -> None:
+    extraction: dict[str, Any] = {}
     try:
         extraction = await asyncio.to_thread(
             extract_document_content,
@@ -116,6 +234,19 @@ async def _process_uploaded_ocr(doc_id: str, storage_uri: str, doc_type: str, sh
         )
         new_status = "NEEDS_REVIEW" if extraction.get("needs_manual_review") else "EXTRACTED"
         new_conf = Decimal(str(extraction.get("ocr_confidence") or 0.0))
+        logger.info(
+            "[intake] step=ocr_classification doc_id=%s case_id=%s declared=%s detected=%s "
+            "engine=%s pages=%s conf=%.2f status=%s duration_ms=%.1f",
+            doc_id,
+            case_id,
+            doc_type,
+            extraction.get("detected_doc_type"),
+            extraction.get("ocr_engine"),
+            extraction.get("page_count"),
+            float(new_conf),
+            new_status,
+            float(extraction.get("processing_time_ms") or 0.0),
+        )
     except Exception:
         logger.exception("Background OCR failed for document %s", doc_id)
         new_status = "FAILED"
@@ -131,6 +262,17 @@ async def _process_uploaded_ocr(doc_id: str, storage_uri: str, doc_type: str, sh
             bg_doc.processing_status = new_status
             bg_doc.ocr_confidence = new_conf
             await bg_session.commit()
+
+    if extraction:
+        await _persist_ocr_to_supabase(
+            doc_id=doc_id,
+            case_id=case_id,
+            file_name=file_name,
+            storage_uri=storage_uri,
+            content_type=content_type,
+            sha256=sha256,
+            extraction=extraction,
+        )
 
 
 class ApplicationsController(Controller):
@@ -416,7 +558,26 @@ class DocumentsController(Controller):
             payload={"doc_type": doc_type, "sha256": sha256, "is_duplicate": dup is not None},
         )
 
-        task = asyncio.create_task(_process_uploaded_ocr(doc_id, storage_uri, doc_type, sha256))
+        logger.info(
+            "[intake] step=document_intake_api doc_id=%s case_id=%s doc_type=%s size_bytes=%d duplicate=%s",
+            doc_id,
+            case_id,
+            doc_type,
+            size_bytes,
+            dup is not None,
+        )
+
+        task = asyncio.create_task(
+            _process_uploaded_ocr(
+                doc_id,
+                case_id,
+                file_name,
+                storage_uri,
+                data.content_type,
+                doc_type,
+                sha256,
+            )
+        )
         _BACKGROUND_TASKS.add(task)
         task.add_done_callback(_BACKGROUND_TASKS.discard)
 

@@ -62,6 +62,10 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
   // Delta recalculation selector
   const [deltaModule, setDeltaModule] = useState('gst_reconciliation');
 
+  // Latest dual-agent pipeline test report
+  const [testReport, setTestReport] = useState<any>(null);
+  const [copiedLogs, setCopiedLogs] = useState(false);
+
   // Evidence gap request form
   const [gapDesc, setGapDesc] = useState('');
   const [gapEvidence, setGapEvidence] = useState('');
@@ -110,6 +114,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
   };
 
   useEffect(() => {
+    setTestReport(null);
     loadWorkspace();
   }, [caseId]);
 
@@ -119,11 +124,15 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
     setError(null);
     try {
       const res = await api.runUnderwriting(caseId, changedModules);
+      if (res.test_report) {
+        setTestReport(res.test_report);
+      }
       setNotice(
         changedModules
           ? `Delta recalculation completed (Loop #${res.loop_no}, Correlation ${res.correlation_id}).`
-          : `Multi-agent underwriting pipeline completed (${res.executions.length} agents).`
+          : `Multi-agent pipeline finished (${res.test_report?.overall_status || 'DONE'} · ${res.executions.length} agents · ${res.test_report?.latency?.total_ms ?? '—'} ms).`
       );
+      setTab('timeline');
       await loadWorkspace();
     } catch (err: any) {
       setError(err.message);
@@ -1491,7 +1500,188 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
 
       {/* Timeline Tab */}
       {tab === 'timeline' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="space-y-5">
+          {testReport && (() => {
+            const stageById: Record<string, any> = {};
+            for (const s of testReport.stages || []) stageById[s.id] = s;
+            const stageTone = (status: string) =>
+              status === 'PASS'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                : status === 'FAIL'
+                  ? 'border-rose-200 bg-rose-50 text-rose-900'
+                  : status === 'WARN'
+                    ? 'border-amber-200 bg-amber-50 text-amber-900'
+                    : 'border-slate-200 bg-slate-50 text-slate-700';
+            const copyLogs = async () => {
+              const text = (testReport.logs || [])
+                .map((l: any) => `${l.ts} | ${l.level} | ${l.logger} | ${l.message}`)
+                .join('\n');
+              try {
+                await navigator.clipboard.writeText(text);
+                setCopiedLogs(true);
+                setTimeout(() => setCopiedLogs(false), 1800);
+              } catch {
+                // clipboard unavailable
+              }
+            };
+            const agent1 = testReport.agents?.doc_verify_agent || {};
+            const agent2 = testReport.agents?.cashflow_agent || {};
+            return (
+              <SurfaceCard
+                title="Pipeline Execution & Final Test Report"
+                description={`Correlation ${testReport.correlation_id} · ${testReport.latency?.parallel_mode ? 'Parallel dual-agent mode' : 'Sequential mode'} · Total latency ${testReport.latency?.total_ms ?? 0} ms`}
+                action={
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold border ${
+                      testReport.overall_status === 'PASS'
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        : 'bg-rose-100 text-rose-800 border-rose-300'
+                    }`}
+                  >
+                    {testReport.overall_status === 'PASS' ? 'FINAL REPORT: PASS' : 'FINAL REPORT: FAIL'}
+                  </span>
+                }
+              >
+                <div className="space-y-4">
+                  {/* Visual Pipeline Diagram matching Intake -> OCR -> Supabase -> Agent 1 & 2 -> Output Validation -> Report */}
+                  <div className="flex flex-col items-center gap-2 rounded-xl border border-stone-200 bg-stone-50/70 p-4 text-xs">
+                    {(['intake', 'ocr', 'supabase'] as const).map((id) => {
+                      const s = stageById[id];
+                      if (!s) return null;
+                      return (
+                        <React.Fragment key={id}>
+                          <div className={`w-full max-w-md rounded-xl border px-3.5 py-2 text-center ${stageTone(s.status)}`}>
+                            <div className="font-semibold flex items-center justify-center gap-2">
+                              <span>{s.label}</span>
+                              <span className="text-[10px] font-bold uppercase opacity-80">{s.status}</span>
+                            </div>
+                            <div className="text-[11px] opacity-80 mt-0.5 break-words">{s.detail}</div>
+                          </div>
+                          <span className="text-slate-400 text-sm leading-none">↓</span>
+                        </React.Fragment>
+                      );
+                    })}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full max-w-2xl">
+                      <div className={`rounded-xl border px-3.5 py-2.5 ${stageTone(stageById.agent_1?.status || 'SKIPPED')}`}>
+                        <div className="font-semibold flex items-center justify-between gap-2">
+                          <span>Agent 1 · doc_verify</span>
+                          <span className="text-[10px] font-bold uppercase">{agent1.status}</span>
+                        </div>
+                        <div className="text-[11px] opacity-85 mt-1 space-y-0.5">
+                          <div>Decision: <strong>{agent1.decision ?? '—'}</strong> · Ready: <strong>{String(agent1.financial_analysis_ready ?? '—')}</strong></div>
+                          <div>Completeness: {agent1.completeness_pct ?? '—'}% · Findings: {agent1.findings_count ?? 0}</div>
+                          <div className="font-mono text-[10px] opacity-75">{agent1.model || '—'} · {agent1.duration_ms ?? 0} ms</div>
+                        </div>
+                      </div>
+
+                      <div className={`rounded-xl border px-3.5 py-2.5 ${stageTone(stageById.agent_2?.status || 'SKIPPED')}`}>
+                        <div className="font-semibold flex items-center justify-between gap-2">
+                          <span>Agent 2 · cashflow</span>
+                          <span className="text-[10px] font-bold uppercase">{agent2.status}</span>
+                        </div>
+                        <div className="text-[11px] opacity-85 mt-1 space-y-0.5">
+                          <div>Data Quality: <strong>{agent2.data_quality ?? '—'}</strong> · DSCR: <strong>{agent2.dscr_after_proposed_loan ?? '—'}</strong></div>
+                          <div>Flags: {(agent2.flags || []).length} · Findings: {agent2.findings_count ?? 0}</div>
+                          <div className="font-mono text-[10px] opacity-75">{agent2.model || '—'} · {agent2.duration_ms ?? 0} ms</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <span className="text-slate-400 text-sm leading-none">↓</span>
+
+                    {stageById.validation && (
+                      <div className={`w-full max-w-md rounded-xl border px-3.5 py-2 text-center ${stageTone(stageById.validation.status)}`}>
+                        <div className="font-semibold flex items-center justify-center gap-2">
+                          <span>{stageById.validation.label}</span>
+                          <span className="text-[10px] font-bold uppercase">{stageById.validation.status}</span>
+                        </div>
+                        <div className="text-[11px] opacity-80 mt-0.5">{stageById.validation.detail}</div>
+                      </div>
+                    )}
+
+                    <span className="text-slate-400 text-sm leading-none">↓</span>
+
+                    <div className={`w-full max-w-md rounded-xl border px-3.5 py-2.5 text-center ${stageTone(testReport.overall_status)}`}>
+                      <div className="font-bold">Final Test Report · {testReport.overall_status}</div>
+                      <div className="text-[11px] opacity-85 mt-0.5 tabular-nums">
+                        Errors: {(testReport.errors || []).length} · Logs: {(testReport.logs || []).length} · Total Latency: {testReport.latency?.total_ms ?? 0} ms
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Output Validation Checks */}
+                  {Array.isArray(testReport.output_validation) && testReport.output_validation.length > 0 && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      {testReport.output_validation.map((c: any) => (
+                        <div key={c.check} className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-[11px] flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-mono font-semibold text-slate-800 truncate">{c.check}</div>
+                            <div className="text-slate-500 truncate">{c.detail}</div>
+                          </div>
+                          <StatusPill label={c.status} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Errors */}
+                  {(testReport.errors || []).length > 0 && (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900 space-y-1">
+                      <div className="font-semibold">Errors ({testReport.errors.length})</div>
+                      <ul className="list-disc pl-4 space-y-0.5 font-mono text-[11px]">
+                        {testReport.errors.map((errMsg: string, idx: number) => (
+                          <li key={idx}>{errMsg}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Live Captured Agent Logs */}
+                  <div className="rounded-xl border border-slate-800 bg-slate-950 text-slate-100 overflow-hidden">
+                    <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800 text-[11px]">
+                      <span className="font-semibold text-slate-200">
+                        Captured Agent Execution Logs ({(testReport.logs || []).length} lines)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={copyLogs}
+                        className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-medium text-slate-200 hover:bg-slate-800 cursor-pointer"
+                      >
+                        {copiedLogs ? 'Copied' : 'Copy Logs'}
+                      </button>
+                    </div>
+                    <div className="max-h-64 overflow-y-auto p-3 font-mono text-[11px] space-y-1">
+                      {(testReport.logs || []).length === 0 ? (
+                        <div className="text-slate-400">No logs captured for this run.</div>
+                      ) : (
+                        testReport.logs.map((entry: any, idx: number) => (
+                          <div key={idx} className="leading-snug break-all">
+                            <span className="text-slate-500">{String(entry.ts || '').slice(11, 19)}</span>{' '}
+                            <span
+                              className={
+                                entry.level === 'ERROR'
+                                  ? 'text-rose-400 font-semibold'
+                                  : entry.level === 'WARNING'
+                                    ? 'text-amber-400 font-semibold'
+                                    : 'text-emerald-400'
+                              }
+                            >
+                              {entry.level}
+                            </span>{' '}
+                            <span className="text-sky-300">{entry.logger}</span>{' '}
+                            <span className="text-slate-100">{entry.message}</span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </SurfaceCard>
+            );
+          })()}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <SurfaceCard
             title="Agent Execution History"
             description="Latency, loop count, and model fallback trace."
@@ -1550,6 +1740,7 @@ export const CaseWorkspaceView: React.FC<Props> = ({ caseId, language, onBack })
               </div>
             )}
           </SurfaceCard>
+          </div>
         </div>
       )}
 

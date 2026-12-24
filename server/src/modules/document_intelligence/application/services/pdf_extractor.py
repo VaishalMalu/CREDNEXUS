@@ -30,7 +30,9 @@ from modules.document_intelligence.application.services.document_validator impor
     validate_udyam,
 )
 from modules.document_intelligence.application.services.ingestion import (
+    IngestionConfig,
     IngestionRouter,
+    PageCache,
 )
 from modules.document_intelligence.application.services.paddle_ocr_adapter import (
     OCRBlock,
@@ -45,6 +47,7 @@ from modules.document_intelligence.domain.document_schemas import (
 from modules.document_intelligence.domain.schemas import SourceLineagePointer
 
 _PLAIN_TEXT_EXTS = {".txt", ".csv", ".json", ".md"}
+_SHARED_PAGE_CACHE = PageCache()
 
 
 def _compute_sha256(path: Path) -> str:
@@ -181,7 +184,11 @@ def extract_document_content(
             except Exception:
                 page_numbers = [1]
 
-        router = IngestionRouter()
+        ingestion_cfg = IngestionConfig.from_env()
+        router = IngestionRouter(
+            config=ingestion_cfg,
+            cache=PageCache(ingestion_cfg.cache_dir) if ingestion_cfg.cache_dir else _SHARED_PAGE_CACHE,
+        )
         routed_pages = router.process_document(
             file_path=path,
             doc_id=document_id,

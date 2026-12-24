@@ -5,6 +5,7 @@ from __future__ import annotations
 import concurrent.futures
 import os
 import tempfile
+import threading
 from pathlib import Path
 
 from modules.document_intelligence.application.services.ingestion.config import IngestionConfig
@@ -14,6 +15,26 @@ from modules.document_intelligence.application.services.ingestion.docling_worker
 from modules.document_intelligence.application.services.paddle_ocr_adapter import (
     get_paddle_ocr_adapter,
 )
+
+_RAPID_OCR_ENGINE: object | None = None
+_RAPID_OCR_INIT_LOCK = threading.Lock()
+_RAPID_OCR_RUN_LOCK = threading.Lock()
+
+
+def _get_rapid_ocr_engine() -> object | None:
+    """Lazily initialize and cache a single RapidOCR ONNX engine instance."""
+    global _RAPID_OCR_ENGINE
+    if _RAPID_OCR_ENGINE is not None:
+        return _RAPID_OCR_ENGINE
+    with _RAPID_OCR_INIT_LOCK:
+        if _RAPID_OCR_ENGINE is not None:
+            return _RAPID_OCR_ENGINE
+        try:
+            from rapidocr import RapidOCR  # type: ignore
+        except ImportError:
+            return None
+        _RAPID_OCR_ENGINE = RapidOCR()
+        return _RAPID_OCR_ENGINE
 
 
 def _render_pdf_page_to_png(file_path: Path, page_number: int, dpi: int, out_dir: Path) -> Path:
@@ -29,17 +50,19 @@ def _render_pdf_page_to_png(file_path: Path, page_number: int, dpi: int, out_dir
 
 
 def _run_fast_cpu_ocr(image_path: Path) -> EnginePageOutput | None:
-    """Use RapidOCR (ONNXRuntime) on CPU for sub-2s scanned ID/certificate OCR."""
+    """Use cached RapidOCR (ONNXRuntime) on CPU for fast scanned ID/certificate OCR."""
+    engine = _get_rapid_ocr_engine()
+    if engine is None:
+        return None
     try:
         import numpy as np
         from PIL import Image
-        from rapidocr import RapidOCR  # type: ignore
     except ImportError:
         return None
 
-    engine = RapidOCR()
     img = np.array(Image.open(image_path).convert("RGB"))
-    res = engine(img)
+    with _RAPID_OCR_RUN_LOCK:
+        res = engine(img)  # type: ignore[operator]
     lines: list[str] = []
     boxes: list[list[float]] = []
     confs: list[float] = []

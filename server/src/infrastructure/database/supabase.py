@@ -154,6 +154,45 @@ class SupabaseRestClient:
             prefer="return=representation" if return_representation else "return=minimal",
         )
 
+    async def upload_storage_object(
+        self,
+        *,
+        bucket: str,
+        object_path: str,
+        data: bytes,
+        content_type: str = "application/octet-stream",
+        upsert: bool = True,
+    ) -> dict[str, Any]:
+        """Upload raw bytes to a Supabase Storage bucket using the service role key."""
+        base_url = self._rest_base.removesuffix("/rest/v1")
+        url = f"{base_url}/storage/v1/object/{bucket}/{object_path.lstrip('/')}"
+        headers = {
+            "apikey": self._headers["apikey"],
+            "Authorization": self._headers["Authorization"],
+            "Content-Type": content_type,
+            "x-upsert": "true" if upsert else "false",
+        }
+        try:
+            if self._external_client is not None:
+                resp = await self._external_client.post(
+                    url, content=data, headers=headers, timeout=self._timeout
+                )
+            else:
+                async with httpx.AsyncClient(timeout=self._timeout) as client:
+                    resp = await client.post(url, content=data, headers=headers)
+            if resp.status_code >= 400:
+                raise RepositoryError(
+                    f"Supabase Storage upload failed ({bucket}/{object_path}): HTTP {resp.status_code}",
+                    details={"status_code": resp.status_code, "body": resp.text[:500]},
+                )
+            return resp.json() if resp.text else {"Key": f"{bucket}/{object_path}"}
+        except RepositoryError:
+            raise
+        except httpx.HTTPError as exc:
+            raise RepositoryError(
+                f"Supabase Storage network error ({bucket}/{object_path}): {exc}"
+            ) from exc
+
 
 def build_supabase_client(settings: PlatformSettings | None = None) -> SupabaseRestClient:
     """Instantiate a configured `SupabaseRestClient` from centralized PlatformSettings."""

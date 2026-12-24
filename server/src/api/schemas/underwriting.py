@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 class RunUnderwritingRequest(BaseModel):
     changed_modules: list[str] | None = None
     trigger: str = "manual_officer_run"
+    parallel_agents: bool = True
+    enforce_doc_verify_gate: bool = False
 
 
 class EvidenceGapRequest(BaseModel):

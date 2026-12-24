@@ -7,6 +7,7 @@ import logging
 from litestar import Litestar, Request, Response, get
 from litestar.config.cors import CORSConfig
 from litestar.di import Provide
+from litestar.exceptions import HTTPException
 from litestar.openapi import OpenAPIConfig
 
 from api.controllers import (
@@ -63,6 +64,13 @@ def crednexus_exception_handler(_: Request, exc: CredNexusError) -> Response:
     )
 
 
+def http_exception_handler(_: Request, exc: HTTPException) -> Response:
+    return Response(
+        content={"error_code": f"HTTP_{exc.status_code}", "message": exc.detail},
+        status_code=exc.status_code,
+    )
+
+
 def unexpected_exception_handler(_: Request, exc: Exception) -> Response:
     logger.exception("Unhandled server error: %s", exc)
     return Response(
@@ -93,6 +101,7 @@ def create_app() -> Litestar:
         middleware=[SecurityHeadersMiddleware],
         exception_handlers={
             CredNexusError: crednexus_exception_handler,
+            HTTPException: http_exception_handler,
             Exception: unexpected_exception_handler,
         },
         cors_config=CORSConfig(

@@ -16,7 +16,7 @@ class IngestionConfig:
 
     # Rendering & timeouts
     paddle_render_dpi: int = 175  # 150-200 DPI for scanned IDs/certs
-    paddle_page_timeout_s: float = 12.0
+    paddle_page_timeout_s: float = 45.0
     docling_page_timeout_s: float = 20.0
 
     # Quality-gated escalation
@@ -42,7 +42,7 @@ class IngestionConfig:
             preflight_min_chars=int(os.getenv("INGESTION_PREFLIGHT_MIN_CHARS", "120")),
             preflight_min_alnum_ratio=float(os.getenv("INGESTION_PREFLIGHT_MIN_ALNUM_RATIO", "0.45")),
             paddle_render_dpi=dpi,
-            paddle_page_timeout_s=float(os.getenv("INGESTION_PADDLE_TIMEOUT_S", "12.0")),
+            paddle_page_timeout_s=float(os.getenv("INGESTION_PADDLE_TIMEOUT_S", "45.0")),
             docling_page_timeout_s=float(os.getenv("INGESTION_DOCLING_TIMEOUT_S", "20.0")),
             confidence_threshold=float(os.getenv("INGESTION_CONFIDENCE_THRESHOLD", "0.72")),
             enable_escalation=os.getenv("INGESTION_ENABLE_ESCALATION", "true").lower() == "true",

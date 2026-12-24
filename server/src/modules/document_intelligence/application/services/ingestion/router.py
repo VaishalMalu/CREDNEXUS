@@ -174,6 +174,22 @@ class IngestionRouter:
                 chosen_engine = secondary
                 chosen_out = secondary_out
 
+        # Fallback: recover rich embedded PDF text when external OCR engines are unavailable.
+        if (
+            not chosen_out.text.strip()
+            and pre.reason == "malformed_vector_tables"
+            and len(pre.text.strip()) >= self.config.preflight_min_chars
+        ):
+            chosen_engine = "native_text"
+            chosen_out = EnginePageOutput(
+                text=pre.text,
+                table_rows=pre.table_rows,
+                bbox=pre.bbox,
+                confidence=max(pre.confidence, 0.82),
+            )
+            escalated = True
+            escalation_reason = escalation_reason or "fallback_to_native_text"
+
         result = UnifiedPageResult(
             doc_id=doc_id,
             page=page_number,
